@@ -10,6 +10,7 @@ import app.linkpoint.core.chat.ChatIntelligenceEngine
 import app.linkpoint.core.chat.ExtractiveChatDigestEngine
 import app.linkpoint.core.chat.SecondLifeSmartReplyRanker
 import app.linkpoint.core.chat.SmartReplyResult
+import app.linkpoint.viewer.NotificationPrivacyPolicy
 import app.linkpoint.viewer.locale.AppLocaleController
 import com.google.android.gms.tasks.Task
 import com.google.common.util.concurrent.ListenableFuture
@@ -281,12 +282,14 @@ class MlKitChatIntelligenceEngine constructor(
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val smartReplyTimeoutMs: Long = ChatIntelligenceEngine.SMART_REPLY_TIMEOUT_MS,
     private val nativeMlKitAllowedProvider: () -> Boolean = { true },
+    private val displayPrivacyPolicyProvider: () -> NotificationPrivacyPolicy = { NotificationPrivacyPolicy.UNRESTRICTED },
 ) : ChatIntelligenceEngine {
     constructor(
         context: Context,
         governance: ChatAiModelGovernance? = null,
         computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
         nativeMlKitAllowedProvider: () -> Boolean = { true },
+        displayPrivacyPolicyProvider: () -> NotificationPrivacyPolicy = { NotificationPrivacyPolicy.UNRESTRICTED },
     ) : this(
         summarizerBackend = AndroidGenAiSummarizerBackend(context.applicationContext),
         smartReplyBackend = AndroidMlKitSmartReplyBackend(),
@@ -294,6 +297,7 @@ class MlKitChatIntelligenceEngine constructor(
         computeDispatcher = computeDispatcher,
         smartReplyTimeoutMs = ChatIntelligenceEngine.SMART_REPLY_TIMEOUT_MS,
         nativeMlKitAllowedProvider = nativeMlKitAllowedProvider,
+        displayPrivacyPolicyProvider = displayPrivacyPolicyProvider,
     )
 
     private fun isNativeMlKitAllowed(): Boolean = nativeMlKitAllowedProvider() && (governance?.isNativeMlKitAllowed() != false)
@@ -319,7 +323,7 @@ class MlKitChatIntelligenceEngine constructor(
         allowTier1Download: Boolean,
     ): ChatDigestResult = withContext(computeDispatcher) {
         val fallback = ExtractiveChatDigestEngine.summarize(request)
-        if (fallback.messageCount == 0 || !isNativeMlKitAllowed()) {
+        if (fallback.messageCount == 0 || !isNativeMlKitAllowed() || displayPrivacyPolicyProvider().requiresPrivateVisibility) {
             return@withContext fallback
         }
 

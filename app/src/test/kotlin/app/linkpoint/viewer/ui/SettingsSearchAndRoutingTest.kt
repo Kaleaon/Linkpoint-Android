@@ -103,7 +103,6 @@ class SettingsSearchAndRoutingTest {
                 SETTINGS_LOCAL_REGION_PANEL_KEY,
                 SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY,
                 SETTINGS_SECURITY_PANEL_KEY,
-                SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
                 SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
                 SETTINGS_DIAGNOSTICS_PANEL_KEY,
             ),
@@ -274,7 +273,6 @@ class SettingsSearchAndRoutingTest {
                 SETTINGS_MATURITY_PANEL_KEY,
                 SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY,
                 SETTINGS_SECURITY_PANEL_KEY,
-                SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
             ),
             keysFor("safety"),
         )
@@ -774,7 +772,6 @@ class SettingsSearchAndRoutingTest {
                 SETTINGS_MATURITY_PANEL_KEY,
                 SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY,
                 SETTINGS_SECURITY_PANEL_KEY,
-                SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
             ),
             filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.ACCOUNT_SAFETY).map { it.key },
         )
@@ -1457,5 +1454,77 @@ class SettingsSearchAndRoutingTest {
             val _ = prefsList.performScrollToNode(hasTestTag("${panelKey}_header"))
             val _ = composeRule.onNodeWithTag("${panelKey}_header").assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun subSectionSearchAutoExpandAndManualTogglePrecedence() {
+        // Default collapsed sub-sections stay collapsed when search query is blank.
+        assertFalse(
+            resolveSettingsSubSectionExpanded(
+                sectionId = SettingsSubSectionIds.GRAPHICS_LIGHTING_AA_SSAO_SSR,
+                searchQuery = "",
+            ),
+        )
+        assertFalse(
+            resolveSettingsSubSectionExpanded(
+                sectionId = SettingsSubSectionIds.CHAT_PRIVACY_LOOKAT,
+                searchQuery = "",
+            ),
+        )
+
+        // Searching "SSAO" auto-expands the Anti-Aliasing/SSAO/SSR sub-section and leaves unrelated collapsed sections closed.
+        assertTrue(
+            resolveSettingsSubSectionExpanded(
+                sectionId = SettingsSubSectionIds.GRAPHICS_LIGHTING_AA_SSAO_SSR,
+                searchQuery = "SSAO",
+            ),
+        )
+        assertFalse(
+            resolveSettingsSubSectionExpanded(
+                sectionId = SettingsSubSectionIds.GRAPHICS_LIGHTING_AURORA_SHADERS,
+                searchQuery = "SSAO",
+            ),
+        )
+
+        // Searching "LookAt" auto-expands the LookAt Privacy sub-section.
+        assertTrue(
+            resolveSettingsSubSectionExpanded(
+                sectionId = SettingsSubSectionIds.CHAT_PRIVACY_LOOKAT,
+                searchQuery = "LookAt",
+            ),
+        )
+
+        // Manual toggles take precedence over search auto-expand (both collapse and expand).
+        assertFalse(
+            resolveSettingsSubSectionExpanded(
+                sectionId = SettingsSubSectionIds.GRAPHICS_LIGHTING_AA_SSAO_SSR,
+                searchQuery = "SSAO",
+                manualOverrides = mapOf(SettingsSubSectionIds.GRAPHICS_LIGHTING_AA_SSAO_SSR to false),
+            ),
+        )
+        assertTrue(
+            resolveSettingsSubSectionExpanded(
+                sectionId = SettingsSubSectionIds.GRAPHICS_LIGHTING_AURORA_SHADERS,
+                searchQuery = "SSAO",
+                manualOverrides = mapOf(SettingsSubSectionIds.GRAPHICS_LIGHTING_AURORA_SHADERS to true),
+            ),
+        )
+
+        // Top-level Settings panel search also matches SSAO (Graphics) and LookAt (Security).
+        val ssaoPanels = filterSettingsPanels(
+            descriptors = SETTINGS_PANEL_DESCRIPTORS,
+            query = "SSAO",
+            titleProvider = { "" },
+            subtitleProvider = { "" },
+        ).map { it.key }
+        assertTrue(SETTINGS_GRAPHICS_PANEL_KEY in ssaoPanels)
+
+        val lookAtPanels = filterSettingsPanels(
+            descriptors = SETTINGS_PANEL_DESCRIPTORS,
+            query = "LookAt",
+            titleProvider = { "" },
+            subtitleProvider = { "" },
+        ).map { it.key }
+        assertTrue(SETTINGS_SECURITY_PANEL_KEY in lookAtPanels)
     }
 }

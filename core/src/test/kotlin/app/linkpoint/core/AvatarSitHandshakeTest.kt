@@ -1942,12 +1942,72 @@ class AvatarSitHandshakeTest {
                     grid.controlFlagsReceived.none { flags -> (flags and yawControlMask) != 0L },
                 )
 
-                // Explicit turn control while seated MUST still emit YAW_POS / YAW_NEG to steer the vehicle.
+                // Seated cameraHeadingOnly = false throttle, fire, and mouselook toggle must keep bodyYaw locked while emitting flags.
+                grid.controlFlagsReceived.clear()
+                session.setMovement(
+                    forward = 1,
+                    strafe = 0,
+                    yaw = seatedYawBeforeDrag + 0.75f,
+                    turn = 0,
+                    mouselook = false,
+                    cameraHeadingOnly = false,
+                )
+                grid.awaitCondition(what = "Seated throttle AT_POS received") {
+                    it.controlFlagsReceived.any { flags -> (flags and AgentControl.AT_POS) != 0L }
+                }
+                assertEquals(
+                    "Seated throttle must keep bodyYaw anchored",
+                    seatedYawBeforeDrag,
+                    session.bodyYawRadians,
+                    1e-4f,
+                )
+
                 grid.controlFlagsReceived.clear()
                 session.setMovement(
                     forward = 0,
                     strafe = 0,
-                    yaw = -0.2f,
+                    yaw = seatedYawBeforeDrag - 0.55f,
+                    turn = 0,
+                    mouselook = false,
+                    primaryFire = true,
+                    cameraHeadingOnly = false,
+                )
+                grid.awaitCondition(what = "Seated primary fire LBUTTON_DOWN received") {
+                    it.controlFlagsReceived.any { flags -> (flags and AgentControl.LBUTTON_DOWN) != 0L }
+                }
+                assertEquals(
+                    "Seated primary fire must keep bodyYaw anchored",
+                    seatedYawBeforeDrag,
+                    session.bodyYawRadians,
+                    1e-4f,
+                )
+
+                grid.controlFlagsReceived.clear()
+                session.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    yaw = seatedYawBeforeDrag + 0.45f,
+                    turn = 0,
+                    mouselook = true,
+                    primaryFire = false,
+                    cameraHeadingOnly = false,
+                )
+                grid.awaitCondition(what = "Seated mouselook toggle MOUSELOOK received") {
+                    it.controlFlagsReceived.any { flags -> (flags and AgentControl.MOUSELOOK) != 0L }
+                }
+                assertEquals(
+                    "Seated mouselook toggle must keep bodyYaw anchored",
+                    seatedYawBeforeDrag,
+                    session.bodyYawRadians,
+                    1e-4f,
+                )
+
+                // Explicit turn control while seated MUST still emit YAW_POS / YAW_NEG to steer the vehicle while keeping bodyYaw locked.
+                grid.controlFlagsReceived.clear()
+                session.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    yaw = seatedYawBeforeDrag + 0.35f,
                     turn = 1,
                     mouselook = false,
                     cameraHeadingOnly = false,
@@ -1955,12 +2015,18 @@ class AvatarSitHandshakeTest {
                 grid.awaitCondition(what = "Explicit turn YAW_POS received") {
                     it.controlFlagsReceived.any { flags -> (flags and AgentControl.YAW_POS) != 0L }
                 }
+                assertEquals(
+                    "Seated explicit left turn must keep bodyYaw anchored",
+                    seatedYawBeforeDrag,
+                    session.bodyYawRadians,
+                    1e-4f,
+                )
 
                 grid.controlFlagsReceived.clear()
                 session.setMovement(
                     forward = 0,
                     strafe = 0,
-                    yaw = -0.8f,
+                    yaw = seatedYawBeforeDrag - 0.8f,
                     turn = -1,
                     mouselook = false,
                     cameraHeadingOnly = false,
@@ -1968,8 +2034,14 @@ class AvatarSitHandshakeTest {
                 grid.awaitCondition(what = "Explicit turn YAW_NEG received") {
                     it.controlFlagsReceived.any { flags -> (flags and AgentControl.YAW_NEG) != 0L }
                 }
+                assertEquals(
+                    "Seated explicit right turn must keep bodyYaw anchored",
+                    seatedYawBeforeDrag,
+                    session.bodyYawRadians,
+                    1e-4f,
+                )
 
-                // Stand up and verify ground-sit locks passive bodyYaw while standing passive camera heading still works.
+                // Stand up and verify ground-sit locks bodyYaw for both passive and active movement inputs while standing updates work.
                 assertTrue(session.standUp())
                 val _ = session.isSeated.awaitState(what = "avatar standing after seated drag test") { !it }
                 session.setMovement(
@@ -1994,8 +2066,93 @@ class AvatarSitHandshakeTest {
                 )
                 assertEquals(0.2f, session.bodyYawRadians, 1e-4f)
 
+                grid.controlFlagsReceived.clear()
+                session.setMovement(
+                    forward = 1,
+                    strafe = 0,
+                    yaw = 1.3f,
+                    turn = 0,
+                    mouselook = false,
+                    cameraHeadingOnly = false,
+                )
+                grid.awaitCondition(what = "Ground-sitting throttle AT_POS received") {
+                    it.controlFlagsReceived.any { flags -> (flags and AgentControl.AT_POS) != 0L }
+                }
+                assertEquals(
+                    "Ground-sitting throttle must keep bodyYaw anchored",
+                    0.2f,
+                    session.bodyYawRadians,
+                    1e-4f,
+                )
+
+                grid.controlFlagsReceived.clear()
+                session.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    yaw = -0.9f,
+                    turn = 0,
+                    mouselook = true,
+                    primaryFire = true,
+                    cameraHeadingOnly = false,
+                )
+                grid.awaitCondition(what = "Ground-sitting mouselook fire received") {
+                    it.controlFlagsReceived.any { flags ->
+                        (flags and AgentControl.MOUSELOOK) != 0L &&
+                            (flags and AgentControl.ML_LBUTTON_DOWN) != 0L
+                    }
+                }
+                assertEquals(
+                    "Ground-sitting fire and mouselook toggle must keep bodyYaw anchored",
+                    0.2f,
+                    session.bodyYawRadians,
+                    1e-4f,
+                )
+
+                grid.controlFlagsReceived.clear()
+                session.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    yaw = -1.2f,
+                    turn = 1,
+                    mouselook = false,
+                    primaryFire = false,
+                    cameraHeadingOnly = false,
+                )
+                grid.awaitCondition(what = "Ground-sitting explicit turn YAW_POS received") {
+                    it.controlFlagsReceived.any { flags -> (flags and AgentControl.YAW_POS) != 0L }
+                }
+                assertEquals(
+                    "Ground-sitting explicit turn must keep bodyYaw anchored",
+                    0.2f,
+                    session.bodyYawRadians,
+                    1e-4f,
+                )
+
                 assertTrue(session.standUp())
                 val _ = session.isGroundSitting.awaitState(what = "avatar standing after ground-sit") { !it }
+                session.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    yaw = 0.45f,
+                    turn = 0,
+                    mouselook = false,
+                    cameraHeadingOnly = false,
+                )
+                assertEquals(
+                    "Standing cameraHeadingOnly=false must resume updating bodyYaw",
+                    0.45f,
+                    session.bodyYawRadians,
+                    1e-4f,
+                )
+                session.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    yaw = 0.2f,
+                    turn = 0,
+                    mouselook = false,
+                    cameraHeadingOnly = false,
+                )
+                assertEquals(0.2f, session.bodyYawRadians, 1e-4f)
 
                 // Script-blocked yaw prevents passive bodyYaw changes in the blocked direction only.
                 val blockYawPosBody = WireWriter()

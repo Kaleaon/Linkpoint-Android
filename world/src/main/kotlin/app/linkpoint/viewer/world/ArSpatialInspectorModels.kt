@@ -1,14 +1,21 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -59,6 +66,8 @@ data class ArSpatialRenderablePrim(
     val localRotation: Quat,
     val scale: Vec3,
     val textures: TextureEntry?,
+    val pbrByFace: Map<Int, ResolvedPbr> = emptyMap(),
+    val legacyMaterialsByFace: Map<Int, LegacyMaterial> = emptyMap(),
 )
 
 /**
@@ -106,6 +115,9 @@ sealed interface ArSpatialInspectorSubject {
         override val boundsSizeMeters: Vec3,
         override val lodTriangleCounts: Map<ArSpatialMeshLod, Int>,
         override val landImpact: Int? = null,
+        val faceTextureIds: Map<Int, UUID> = emptyMap(),
+        val faceDiffuseColors: Map<Int, FloatArray> = emptyMap(),
+        val embeddedTextureBytesById: Map<UUID, ByteArray> = emptyMap(),
     ) : ArSpatialInspectorSubject {
         override val primCount: Int? = null
         override val supportsLodSwitching: Boolean = true
@@ -113,11 +125,26 @@ sealed interface ArSpatialInspectorSubject {
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
             if (other !is MeshUpload) return false
-            return title == other.title &&
-                llMeshBytes.contentEquals(other.llMeshBytes) &&
-                boundsSizeMeters == other.boundsSizeMeters &&
-                lodTriangleCounts == other.lodTriangleCounts &&
-                landImpact == other.landImpact
+            if (title != other.title ||
+                !llMeshBytes.contentEquals(other.llMeshBytes) ||
+                boundsSizeMeters != other.boundsSizeMeters ||
+                lodTriangleCounts != other.lodTriangleCounts ||
+                landImpact != other.landImpact ||
+                faceTextureIds != other.faceTextureIds ||
+                faceDiffuseColors.keys != other.faceDiffuseColors.keys ||
+                embeddedTextureBytesById.keys != other.embeddedTextureBytesById.keys
+            ) {
+                return false
+            }
+            for ((faceIdx, color) in faceDiffuseColors) {
+                val otherColor = other.faceDiffuseColors[faceIdx] ?: return false
+                if (!color.contentEquals(otherColor)) return false
+            }
+            for ((id, bytes) in embeddedTextureBytesById) {
+                val otherBytes = other.embeddedTextureBytesById[id] ?: return false
+                if (!bytes.contentEquals(otherBytes)) return false
+            }
+            return true
         }
 
         override fun hashCode(): Int {
@@ -126,6 +153,17 @@ sealed interface ArSpatialInspectorSubject {
             result = 31 * result + boundsSizeMeters.hashCode()
             result = 31 * result + lodTriangleCounts.hashCode()
             result = 31 * result + (landImpact ?: 0)
+            result = 31 * result + faceTextureIds.hashCode()
+            var diffuseHash = 0
+            for ((faceIdx, color) in faceDiffuseColors) {
+                diffuseHash += faceIdx.hashCode() xor color.contentHashCode()
+            }
+            result = 31 * result + diffuseHash
+            var embeddedHash = 0
+            for ((id, bytes) in embeddedTextureBytesById) {
+                embeddedHash += id.hashCode() xor bytes.contentHashCode()
+            }
+            result = 31 * result + embeddedHash
             return result
         }
     }
@@ -164,11 +202,16 @@ object ArSpatialSubjectAdapter {
         scene: SceneStore,
         advisoryLandImpact: Int?,
         title: String,
+        baseMaterialLookup: (UUID) -> GltfMaterial? = { null },
     ): ArSpatialInspectorSubject.OfflineBuild {
         val prims = scene.snapshot().sortedBy { it.localId }
-        val (normalized, bounds) = normalizeSimObjects(prims) { obj ->
-            scene.worldTransform(obj) ?: (obj.position to obj.rotation)
-        }
+        val (normalized, bounds) = normalizeSimObjects(
+            prims = prims,
+            worldTransformResolver = { obj -> scene.worldTransform(obj) ?: (obj.position to obj.rotation) },
+            overridesForObject = scene::overridesFor,
+            legacyMaterialsForObject = scene::localLegacyMaterialsFor,
+            baseMaterialLookup = baseMaterialLookup,
+        )
         return ArSpatialInspectorSubject.OfflineBuild(
             title = title.ifBlank { "Build Studio Linkset" },
             prims = normalized,
@@ -183,8 +226,17 @@ object ArSpatialSubjectAdapter {
         advisoryLandImpact: Int?,
         title: String,
         worldTransformResolver: (SimObject) -> Pair<Vec3, Quat> = { it.position to it.rotation },
+        overridesForObject: (Long) -> Map<Int, MaterialOverride>? = { null },
+        legacyMaterialsForObject: (Long) -> Map<Int, LegacyMaterial>? = { null },
+        baseMaterialLookup: (UUID) -> GltfMaterial? = { null },
     ): ArSpatialInspectorSubject.OfflineBuild {
-        val (normalized, bounds) = normalizeSimObjects(prims, worldTransformResolver)
+        val (normalized, bounds) = normalizeSimObjects(
+            prims = prims,
+            worldTransformResolver = worldTransformResolver,
+            overridesForObject = overridesForObject,
+            legacyMaterialsForObject = legacyMaterialsForObject,
+            baseMaterialLookup = baseMaterialLookup,
+        )
         return ArSpatialInspectorSubject.OfflineBuild(
             title = title.ifBlank { "Build Studio Linkset" },
             prims = normalized,
@@ -203,10 +255,38 @@ object ArSpatialSubjectAdapter {
         lowTriangles: Int,
         lowestTriangles: Int,
         landImpact: Int? = null,
+        resolvedFaces: List<MeshUploadEncoder.ResolvedFaceDescriptor> = emptyList(),
+        embeddedTextures: List<ByteArray> = emptyList(),
+        faceTextureIds: Map<Int, UUID> = emptyMap(),
     ): ArSpatialInspectorSubject.MeshUpload {
         val sx = sanitizeDimension(boundsSizeMeters.getOrElse(0) { 1f })
         val sy = sanitizeDimension(boundsSizeMeters.getOrElse(1) { 1f })
         val sz = sanitizeDimension(boundsSizeMeters.getOrElse(2) { 1f })
+        val syntheticIdsByIndex = LinkedHashMap<Int, UUID>(embeddedTextures.size)
+        val embeddedById = LinkedHashMap<UUID, ByteArray>(embeddedTextures.size)
+        embeddedTextures.forEachIndexed { idx, bytes ->
+            if (bytes.isNotEmpty()) {
+                val id = syntheticMeshUploadTextureId(idx)
+                syntheticIdsByIndex[idx] = id
+                embeddedById[id] = bytes.copyOf()
+            }
+        }
+        val mergedFaceTextures = LinkedHashMap<Int, UUID>(faceTextureIds.size + resolvedFaces.size)
+        val faceDiffuseColors = LinkedHashMap<Int, FloatArray>(resolvedFaces.size)
+        resolvedFaces.forEachIndexed { faceIdx, descriptor ->
+            val syntheticId = syntheticIdsByIndex[descriptor.textureIndex]
+            if (syntheticId != null) {
+                mergedFaceTextures[faceIdx] = syntheticId
+            }
+            if (descriptor.diffuseColor.size >= 4) {
+                faceDiffuseColors[faceIdx] = descriptor.diffuseColor.copyOf(4)
+            }
+        }
+        for ((faceIdx, explicitId) in faceTextureIds) {
+            if (explicitId != FaceAppearance.NULL_ID) {
+                mergedFaceTextures[faceIdx] = explicitId
+            }
+        }
         return ArSpatialInspectorSubject.MeshUpload(
             title = title.ifBlank { "Mesh Upload" },
             llMeshBytes = llMeshBytes.copyOf(),
@@ -218,27 +298,38 @@ object ArSpatialSubjectAdapter {
                 ArSpatialMeshLod.LOWEST to lowestTriangles.coerceAtLeast(0),
             ),
             landImpact = landImpact?.takeIf { it > 0 },
+            faceTextureIds = mergedFaceTextures,
+            faceDiffuseColors = faceDiffuseColors,
+            embeddedTextureBytesById = embeddedById,
         )
     }
 
+    internal fun syntheticMeshUploadTextureId(textureIndex: Int): UUID = UUID.nameUUIDFromBytes("linkpoint-ar-mesh-upload-texture:$textureIndex".toByteArray(Charsets.UTF_8))
+
     /**
      * Build a normalized [ArSpatialInspectorSubject.WorldObject] by cloning the linkset containing
-     * [targetObject] from [scene] (root + linked children) while preserving cached texture UUIDs.
+     * [targetObject] from [scene] (root + linked children) while preserving cached texture UUIDs,
+     * PBR material overrides, and legacy materials.
      */
     fun fromWorldObject(
         scene: SceneStore,
         targetObject: SimObject,
         title: String,
         landImpact: Int?,
+        baseMaterialLookup: (UUID) -> GltfMaterial? = { null },
     ): ArSpatialInspectorSubject.WorldObject {
         val root = scene.linksetRoot(targetObject) ?: targetObject
         val allInScene = scene.snapshot()
         val linkset = allInScene.filter { obj ->
             obj.localId == root.localId || obj.parentId == root.localId
         }.ifEmpty { listOf(targetObject) }
-        val (normalized, bounds) = normalizeSimObjects(linkset) { obj ->
-            scene.worldTransform(obj) ?: (obj.position to obj.rotation)
-        }
+        val (normalized, bounds) = normalizeSimObjects(
+            prims = linkset,
+            worldTransformResolver = { obj -> scene.worldTransform(obj) ?: (obj.position to obj.rotation) },
+            overridesForObject = scene::overridesFor,
+            legacyMaterialsForObject = scene::localLegacyMaterialsFor,
+            baseMaterialLookup = baseMaterialLookup,
+        )
         return ArSpatialInspectorSubject.WorldObject(
             title = title.ifBlank { "World Object" },
             prims = normalized,
@@ -316,6 +407,9 @@ object ArSpatialSubjectAdapter {
     internal fun normalizeSimObjects(
         prims: List<SimObject>,
         worldTransformResolver: (SimObject) -> Pair<Vec3, Quat>,
+        overridesForObject: (Long) -> Map<Int, MaterialOverride>? = { null },
+        legacyMaterialsForObject: (Long) -> Map<Int, LegacyMaterial>? = { null },
+        baseMaterialLookup: (UUID) -> GltfMaterial? = { null },
     ): Pair<List<ArSpatialRenderablePrim>, Vec3> {
         if (prims.isEmpty()) {
             return emptyList<ArSpatialRenderablePrim>() to Vec3(0.5f, 0.5f, 0.5f)
@@ -354,6 +448,13 @@ object ArSpatialSubjectAdapter {
             sanitizeDimension(maxZ - minZ),
         )
         val normalized = resolved.map { (obj, worldPos, worldRot) ->
+            val overrides = overridesForObject(obj.localId)
+            val pbrByFace = resolvePrimPbrByFace(
+                obj = obj,
+                overrides = overrides,
+                baseMaterialLookup = baseMaterialLookup,
+            )
+            val legacyMaterialsByFace = legacyMaterialsForObject(obj.localId).orEmpty()
             ArSpatialRenderablePrim(
                 localId = obj.localId,
                 params = obj.params,
@@ -369,9 +470,40 @@ object ArSpatialSubjectAdapter {
                     sanitizeDimension(obj.scale.z),
                 ),
                 textures = obj.textures,
+                pbrByFace = pbrByFace,
+                legacyMaterialsByFace = legacyMaterialsByFace,
             )
         }
         return normalized to bounds
+    }
+
+    private fun resolvePrimPbrByFace(
+        obj: SimObject,
+        overrides: Map<Int, MaterialOverride>?,
+        baseMaterialLookup: (UUID) -> GltfMaterial?,
+    ): Map<Int, ResolvedPbr> {
+        val faceIndices = LinkedHashSet<Int>()
+        obj.materialIds.forEachIndexed { idx, id ->
+            if (id != FaceAppearance.NULL_ID) {
+                val _ = faceIndices.add(idx)
+            }
+        }
+        if (overrides != null) {
+            for (faceIdx in overrides.keys) {
+                val _ = faceIndices.add(faceIdx)
+            }
+        }
+        if (faceIndices.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<Int, ResolvedPbr>(faceIndices.size)
+        for (faceIdx in faceIndices) {
+            val baseId = obj.materialIds.getOrNull(faceIdx)?.takeUnless { it == FaceAppearance.NULL_ID }
+            val override = overrides?.get(faceIdx)
+            val baseMat = baseId?.let(baseMaterialLookup)
+            if (baseMat != null || override != null) {
+                out[faceIdx] = ResolvedPbr.resolve(baseMat, override)
+            }
+        }
+        return out
     }
 
     private fun rotatedHalfExtents(scale: Vec3, rotation: Quat): Triple<Float, Float, Float> {

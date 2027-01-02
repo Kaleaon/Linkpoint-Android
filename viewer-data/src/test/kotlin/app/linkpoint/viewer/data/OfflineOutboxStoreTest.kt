@@ -5,6 +5,7 @@ import app.linkpoint.core.inventory.NotecardParser
 import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -1569,5 +1570,83 @@ class OfflineOutboxStoreTest {
         assertEquals(OfflineOutboxLoadResult.EncryptionUnavailable, coldStore.loadItemsResult(scope))
         assertTrue(coldStore.enqueueNotecardDraft(scope, "Blocked", "", "Must fail closed") is OfflineOutboxResult.Error)
         assertTrue(outboxFile.readBytes().contentEquals(tampered))
+    }
+
+    @Test
+    fun updateStudioBuildSyncPreservesProvenanceUnlessRegionChangesAndUpdatesInPlaceApproval() {
+        val rootDir = File(tempFolder.root, "studio_build_provenance_update")
+        val key = newAesKey()
+        val store = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+        val scope = "agni_builder"
+        val staged = store.stageStudioBuild(scope, projectId = "proj-1", enqueueId = "e1") { out ->
+            out.write("pfs".toByteArray())
+        }
+        val enqueued = (
+            store.enqueueStudioBuildSync(
+                accountScope = scope,
+                projectId = "proj-1",
+                projectName = "Workshop",
+                pfsFilePath = staged.absolutePath,
+                targetRegionName = "Ahern",
+                targetRegionHandle = 12345L,
+                targetParcelName = "Parcel A",
+                manifestProvenanceToken = "tok-verified-123",
+                allowInPlaceUpdates = false,
+            ) as OfflineOutboxResult.Ok
+            ).value
+
+        // Editing allowInPlaceUpdates and fee cap without changing target region preserves provenance token.
+        val editedSameRegion = (
+            store.updateStudioBuildSync(
+                accountScope = scope,
+                itemId = enqueued.id,
+                uploadBundledAssets = true,
+                approvedUploadFeeLinden = 30,
+                conflictResolution = app.linkpoint.core.scene.StudioBuildConflictResolution.OVERWRITE_REMOTE,
+                targetRegionName = "Ahern",
+                allowInPlaceUpdates = true,
+            ) as OfflineOutboxResult.Ok
+            ).value
+        val sameRegionPayload = editedSameRegion.payload as OfflineOutboxPayload.DeferredStudioBuildSync
+        assertEquals("tok-verified-123", sameRegionPayload.manifestProvenanceToken)
+        assertEquals(true, sameRegionPayload.allowInPlaceUpdates)
+        assertEquals(12345L, sameRegionPayload.targetRegionHandle)
+        assertEquals("Parcel A", sameRegionPayload.targetParcelName)
+
+        // Changing target region clears manifestProvenanceToken along with handle and parcel.
+        val editedNewRegion = (
+            store.updateStudioBuildSync(
+                accountScope = scope,
+                itemId = enqueued.id,
+                uploadBundledAssets = true,
+                approvedUploadFeeLinden = 30,
+                conflictResolution = app.linkpoint.core.scene.StudioBuildConflictResolution.OVERWRITE_REMOTE,
+                targetRegionName = "Sandbox",
+                allowInPlaceUpdates = true,
+            ) as OfflineOutboxResult.Ok
+            ).value
+        val newRegionPayload = editedNewRegion.payload as OfflineOutboxPayload.DeferredStudioBuildSync
+        assertNull(newRegionPayload.manifestProvenanceToken)
+        assertNull(newRegionPayload.targetRegionHandle)
+        assertNull(newRegionPayload.targetParcelName)
+        assertEquals(true, newRegionPayload.allowInPlaceUpdates)
+
+        // Persisting a newly minted provenance token & isolated projectId via finishSyncClaim updates payload durably.
+        val claim = store.claimForSync(scope, editedNewRegion).claim!!
+        val finish = store.finishSyncClaim(
+            claim = claim,
+            status = OfflineOutboxItemStatus.FAILED,
+            lastErrorCode = OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED,
+            persistedProjectId = "isolated-proj-999",
+            persistedManifestProvenanceToken = "tok-isolated-999",
+        )
+        assertTrue(finish.succeeded)
+        store.releaseSyncClaim(claim)
+
+        val reloaded = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key }).loadItems(scope).single()
+        val reloadedPayload = reloaded.payload as OfflineOutboxPayload.DeferredStudioBuildSync
+        assertEquals("isolated-proj-999", reloadedPayload.projectId)
+        assertEquals("tok-isolated-999", reloadedPayload.manifestProvenanceToken)
+        assertEquals(OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED, reloaded.lastErrorCode)
     }
 }

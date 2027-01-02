@@ -143,7 +143,6 @@
     <string name="evidence_locker_captured_label">Снято</string>
     <string name="evidence_locker_captured_targets_header">Зафиксированные цели (%1$d)</string>
     <string name="evidence_locker_clip_action">Сохранить улику</string>
-    <string name="evidence_locker_clip_to_locker_action">Сохранить в хранилище улик</string>
     <string name="evidence_locker_clipped_chat_header">Сохранённый чат (%1$d)</string>
     <string name="evidence_locker_delete_cd">Удалить улику</string>
     <string name="evidence_locker_delete_dossier">Удалить досье</string>
@@ -515,6 +514,7 @@
         <item quantity="many">%1$d элементов в очереди готовы к проверке</item>
         <item quantity="other">%1$d элементов в очереди готовы к проверке</item>
     </plurals>
+    <string name="offline_outbox_build_allow_in_place_updates_label">Разрешить обновление существующих примов на месте</string>
     <string name="offline_outbox_build_quoted_fee_hint">Последняя расчётная стоимость загрузки: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Загружать встроенные текстуры и PBR-материалы</string>
     <string name="offline_outbox_empty">Нет отложенных действий для этого аккаунта. Создайте заметку, поставьте ответ ЛС в очередь из журнала чата или выберите наряд для следующего входа.</string>
@@ -1290,6 +1290,8 @@
     <string name="shell_subview_cache">Кэш</string>
     <string name="shell_subview_destinations_categories">Категории</string>
     <string name="shell_subview_destinations_featured">Рекомендуемое</string>
+    <string name="shell_subview_gestures_editor">Редактор шагов</string>
+    <string name="shell_subview_gestures_list">Список жестов</string>
     <string name="shell_subview_world_camera_short">КАМ</string>
     <string name="shell_subview_world_graphics_short">ГРАФ</string>
     <plurals name="shell_tab_unread_count">

@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.ParticlePreviewOverride
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PrimGeometryNormalizer
 import app.linkpoint.core.scene.ProceduralArrayGhostPreview
@@ -790,6 +791,7 @@ class OfflineBuildStudioSession(
         cameraState: BuildStudioCameraState,
         fovYDegrees: Float = BuildStudioCameraState.DEFAULT_FOV_DEGREES,
         candidateFilter: ((SimObject, Vec3) -> Boolean)? = null,
+        selectBySurrounding: Boolean = false,
     ): List<Long> {
         if (viewportWidth <= 0 || viewportHeight <= 0) return emptyList()
         val pose = app.linkpoint.core.scene.CameraPose(
@@ -806,6 +808,7 @@ class OfflineBuildStudioSession(
             scene = scene,
             transformProvider = pickingSupport::pickTransformForObject,
             candidateFilter = candidateFilter,
+            selectBySurrounding = selectBySurrounding,
         )
     }
 
@@ -924,6 +927,8 @@ interface BuildStudioViewportRenderer :
 
     fun setArrayGhostPreview(preview: ProceduralArrayGhostPreview?) {}
 
+    fun setParticlePreviewOverride(override: ParticlePreviewOverride?) {}
+
     fun configureGizmo(config: ViewportGizmoConfig)
 
     fun configureSubObjectOverlay(
@@ -957,6 +962,7 @@ interface BuildStudioViewportRenderer :
     fun selectInMarqueePixels(
         rect: app.linkpoint.viewer.world.shared.MarqueeSelectionRect,
         candidateFilter: ((SimObject, Vec3) -> Boolean)? = null,
+        selectBySurrounding: Boolean = false,
     ): List<Long> = emptyList()
 
     fun pickGroundPlaneAtPixels(xPx: Float, yPx: Float): Vec3? = null

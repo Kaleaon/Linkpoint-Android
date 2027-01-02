@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +47,7 @@ import app.linkpoint.core.model.GiftBundleDeliveryProgress
 import app.linkpoint.core.model.GiftBundleDeliveryRequest
 import app.linkpoint.core.model.GiftBundleDeliveryResult
 import app.linkpoint.core.model.GiftBundleRecipient
+import app.linkpoint.core.model.GiftBundleStagingFolderDisposition
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.RlvaPrivacyRedactor
@@ -94,6 +96,37 @@ internal data class GiftBundleRecipientOption(
     val isOnline: Boolean = false,
 )
 
+internal fun formatGiftBundleSuccessSummary(
+    ctx: Context,
+    folderName: String,
+    result: GiftBundleDeliveryResult,
+): String {
+    val base = ctx.resources.getQuantityString(
+        R.plurals.inventory_gift_bundle_success_summary,
+        result.succeededCount,
+        LocaleFormatters.isolateBidi(folderName),
+        result.succeededCount,
+    )
+    val dispositionNote = when (result.stagingFolderDisposition) {
+        GiftBundleStagingFolderDisposition.MOVED_TO_TRASH ->
+            ctx.getString(R.string.inventory_gift_bundle_result_moved_to_trash)
+
+        GiftBundleStagingFolderDisposition.RETAINED_NO_COPY_PROTECTION ->
+            ctx.getString(R.string.inventory_gift_bundle_result_retained_nocopy)
+
+        GiftBundleStagingFolderDisposition.RETAINED_LOCAL_COPY ->
+            ctx.getString(R.string.inventory_gift_bundle_result_retained_local_copy)
+
+        GiftBundleStagingFolderDisposition.RETAINED_NO_TRASH ->
+            ctx.getString(R.string.inventory_gift_bundle_result_retained_no_trash)
+
+        GiftBundleStagingFolderDisposition.RETAINED_ON_FAILURE ->
+            result.cleanupError?.takeIf { it.isNotBlank() }
+                ?: ctx.getString(R.string.inventory_gift_bundle_result_retained_cleanup_failed)
+    }
+    return "$base $dispositionNote"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InventoryGiftBundleComposerSheet(
@@ -103,7 +136,7 @@ internal fun InventoryGiftBundleComposerSheet(
     mutationGate: InventoryMutationGateState,
     onDismiss: () -> Unit,
     onDeliverySuccess: (folderName: String, result: GiftBundleDeliveryResult) -> Unit,
-    runMutation: ((label: String, block: suspend () -> Unit) -> Unit)? = null,
+    runMutation: ((label: String, block: suspend () -> Unit) -> Job?)? = null,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -329,7 +362,7 @@ internal fun InventoryGiftBundleComposerSheet(
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { targetValue ->
-            !isDelivering || targetValue != SheetValue.Hidden
+            deliveryJob == null || targetValue != SheetValue.Hidden
         },
     )
 
@@ -339,11 +372,14 @@ internal fun InventoryGiftBundleComposerSheet(
                 onDismiss()
             }
         },
+        title = stringResource(R.string.inventory_gift_bundle_title),
         sheetState = sheetState,
-        paneTitleText = stringResource(R.string.inventory_gift_bundle_title),
+        closeTestTag = "gift_bundle_close",
+        closeContentDescription = stringResource(R.string.action_close),
         canDismiss = !isDelivering,
+        scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 200.dp,
+        compactBodyHeaderReserve = 140.dp,
         modifier = Modifier.testTag("inventory_gift_bundle_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -359,7 +395,7 @@ internal fun InventoryGiftBundleComposerSheet(
             onSelectTab = { selectedTab = it },
             searchQuery = searchQuery,
             onSearchQueryChange = { searchQuery = it },
-            searchInputModifier = Modifier.worldTextInputFocus(host.worldInput),
+            modifier = Modifier.worldTextInputFocus(host.worldInput),
             textInputModifier = Modifier.worldTextInputFocus(host.worldInput),
             isVerifyingSubtrees = subtreeLoadInProgress || (preflight.hasUnloadedSubtree && subtreeLoadError == null),
             subtreeLoadError = subtreeLoadError,
@@ -383,14 +419,9 @@ internal fun InventoryGiftBundleComposerSheet(
             },
             onSendBundle = { request ->
                 if (isDelivering || !mutationGate.canMutate) return@InventoryGiftBundleComposerContent
-                deliveryResult = null
-                deliveryCancelledNotice = null
-                deliveryProgress = GiftBundleDeliveryProgress(
-                    phase = GiftBundleDeliveryPhase.ASSEMBLING,
-                    completedRecipients = 0,
-                    totalRecipients = request.recipients.size,
-                )
                 val executeDelivery: suspend () -> Unit = {
+                    deliveryResult = null
+                    deliveryCancelledNotice = null
                     try {
                         val result = host.session.deliverGiftBundleAsync(
                             request = request,
@@ -419,7 +450,7 @@ internal fun InventoryGiftBundleComposerSheet(
                         )
                     }
                 }
-                if (runMutation != null) {
+                val launched = if (runMutation != null) {
                     val label = when {
                         targets.size == 1 && targets.first() is InventoryTarget.Item -> "share item"
                         targets.size == 1 && targets.first() is InventoryTarget.Folder -> "share folder"
@@ -429,8 +460,20 @@ internal fun InventoryGiftBundleComposerSheet(
                         executeDelivery()
                     }
                 } else {
-                    deliveryJob = scope.launch {
+                    scope.launch {
                         executeDelivery()
+                    }
+                }
+                if (launched != null && launched.isActive) {
+                    deliveryJob = launched
+                    deliveryResult = null
+                    deliveryCancelledNotice = null
+                    if (deliveryProgress == null) {
+                        deliveryProgress = GiftBundleDeliveryProgress(
+                            phase = GiftBundleDeliveryPhase.ASSEMBLING,
+                            completedRecipients = 0,
+                            totalRecipients = request.recipients.size,
+                        )
                     }
                 }
             },
@@ -451,7 +494,7 @@ internal fun InventoryGiftBundleComposerContent(
     onSelectTab: (Int) -> Unit,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
-    searchInputModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
     textInputModifier: Modifier = Modifier,
     isVerifyingSubtrees: Boolean = false,
     subtreeLoadError: String? = null,
@@ -598,46 +641,22 @@ internal fun InventoryGiftBundleComposerContent(
     val sectionContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // 1. Header Bar
-        Row(
+        // 1. Live items-ready summary
+        Text(
+            text = pluralStringResource(
+                R.plurals.inventory_gift_bundle_items_ready,
+                visibleEntries.size,
+                includedEntries.size,
+                visibleEntries.size,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = density.controlHorizontalPadding)
-                .padding(top = density.microSpacing, bottom = density.cardPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.inventory_gift_bundle_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.inventory_gift_bundle_items_ready,
-                        visibleEntries.size,
-                        includedEntries.size,
-                        visibleEntries.size,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("gift_bundle_items_ready_subtitle"),
-                )
-            }
-            ThemedIconButton(
-                onClick = onCancel,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("gift_bundle_close"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Close,
-                    contentDescription = stringResource(R.string.action_close),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+                .padding(top = density.microSpacing, bottom = density.compactSpacing)
+                .testTag("gift_bundle_items_ready_subtitle"),
+        )
 
         if (!mutationGate.isConnected || (!isDelivering && mutationGate.isBusy)) {
             InventoryMutationGateNotice(
@@ -728,8 +747,9 @@ internal fun InventoryGiftBundleComposerContent(
 
             if (deliveryResult != null && deliveryResult.hasFailures) {
                 val summary = if (deliveryResult.succeededCount > 0) {
-                    stringResource(
-                        R.string.inventory_gift_bundle_result_partial,
+                    pluralStringResource(
+                        R.plurals.inventory_gift_bundle_result_partial,
+                        deliveryResult.totalRecipients,
                         deliveryResult.succeededCount,
                         deliveryResult.totalRecipients,
                     )
@@ -748,6 +768,14 @@ internal fun InventoryGiftBundleComposerContent(
                     tone = StatusBadgeTone.ERROR,
                     icon = null,
                     modifier = Modifier.testTag("gift_bundle_delivery_result"),
+                )
+            } else if (deliveryResult != null && deliveryResult.allSucceeded) {
+                val ctx = LocalContext.current
+                ThemedInlineStatusBanner(
+                    message = formatGiftBundleSuccessSummary(ctx, folderName, deliveryResult),
+                    tone = StatusBadgeTone.POSITIVE,
+                    icon = null,
+                    modifier = Modifier.testTag("gift_bundle_delivery_success_result"),
                 )
             }
 
@@ -784,8 +812,9 @@ internal fun InventoryGiftBundleComposerContent(
                 onNotecardBodyChange = { notecardBody = it },
                 keepLocalCopy = keepLocalCopy,
                 onKeepLocalCopyChange = { keepLocalCopy = it },
+                hasIncludedNoCopy = hasIncludedNoCopy,
                 isDelivering = isDelivering,
-                textInputModifier = textInputModifier,
+                modifier = textInputModifier,
                 sectionShape = sectionShape,
                 sectionContainerColor = sectionContainerColor,
                 sectionBorderColor = sectionBorderColor,
@@ -801,7 +830,7 @@ internal fun InventoryGiftBundleComposerContent(
                 onSelectTab = onSelectTab,
                 searchQuery = searchQuery,
                 onSearchQueryChange = onSearchQueryChange,
-                searchInputModifier = searchInputModifier,
+                modifier = modifier,
                 fallbackUuidOption = fallbackUuidOption,
                 activeList = activeList,
                 isDelivering = isDelivering,
@@ -1025,8 +1054,9 @@ private fun GiftBundlePackageSection(
     onNotecardBodyChange: (String) -> Unit,
     keepLocalCopy: Boolean,
     onKeepLocalCopyChange: (Boolean) -> Unit,
+    hasIncludedNoCopy: Boolean,
     isDelivering: Boolean,
-    textInputModifier: Modifier,
+    modifier: Modifier,
     sectionShape: Shape,
     sectionContainerColor: Color,
     sectionBorderColor: Color,
@@ -1056,7 +1086,7 @@ private fun GiftBundlePackageSection(
                 label = { Text(stringResource(R.string.inventory_gift_bundle_folder_name_label)) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(textInputModifier)
+                    .then(modifier)
                     .testTag("gift_bundle_folder_name"),
             )
             ThemedSwitchRow(
@@ -1075,7 +1105,7 @@ private fun GiftBundlePackageSection(
                     label = { Text(stringResource(R.string.inventory_gift_bundle_notecard_title_label)) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(textInputModifier)
+                        .then(modifier)
                         .testTag("gift_bundle_notecard_title"),
                 )
                 ThemedTextField(
@@ -1087,7 +1117,7 @@ private fun GiftBundlePackageSection(
                     placeholder = { Text(stringResource(R.string.inventory_gift_bundle_notecard_body_placeholder)) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(textInputModifier)
+                        .then(modifier)
                         .testTag("gift_bundle_notecard_body"),
                 )
             }
@@ -1098,6 +1128,14 @@ private fun GiftBundlePackageSection(
                 onCheckedChange = onKeepLocalCopyChange,
                 modifier = Modifier.testTag("gift_bundle_keep_local_copy"),
             )
+            if (hasIncludedNoCopy) {
+                Text(
+                    text = stringResource(R.string.inventory_gift_bundle_nocopy_staging_kept_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("gift_bundle_nocopy_staging_note"),
+                )
+            }
         }
     }
 }
@@ -1112,7 +1150,7 @@ private fun GiftBundleRecipientsSection(
     onSelectTab: (Int) -> Unit,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
-    searchInputModifier: Modifier,
+    modifier: Modifier,
     fallbackUuidOption: GiftBundleRecipientOption?,
     activeList: List<GiftBundleRecipientOption>,
     isDelivering: Boolean,
@@ -1254,7 +1292,7 @@ private fun GiftBundleRecipientsSection(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(searchInputModifier)
+                    .then(modifier)
                     .testTag("gift_bundle_recipient_search"),
             )
 

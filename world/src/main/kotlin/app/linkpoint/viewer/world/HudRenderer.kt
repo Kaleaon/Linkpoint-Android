@@ -37,6 +37,8 @@ data class HudOption(
     val widthMeters: Float? = null,
     /** Optional linkset height in SL HUD meters (1.0 m = full viewport height at 100% scale). */
     val heightMeters: Float? = null,
+    /** True when the worn HUD is a temporary attachment (`FLAGS_TEMPORARY_ON_REZ`) that vanishes on detach. */
+    val isTemporaryOnRez: Boolean = false,
 )
 
 /**
@@ -405,7 +407,7 @@ class HudRenderer(
                         val mi = rm.getMaterialInstanceAt(inst, faceSlot)
                         runCatching {
                             mi.setParameter("uUvXform", repeatU, repeatV, offsetU, offsetV)
-                            mi.setParameter("uRotation", rotation)
+                            mi.setUvRotationParameter("uRotation", rotation)
                         }.isSuccess
                     }
                 },

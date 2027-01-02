@@ -1219,16 +1219,22 @@ class DeviceTierTest {
         assertTrue(standard.localGridServerConfig.udpSocketBufferBytes < highEnd.localGridServerConfig.udpSocketBufferBytes)
         assertTrue(constrained.localGridServerConfig.maxImportedAssetBytes < standard.localGridServerConfig.maxImportedAssetBytes)
         assertTrue(standard.localGridServerConfig.maxImportedAssetBytes < highEnd.localGridServerConfig.maxImportedAssetBytes)
+        assertTrue(constrained.localGridServerConfig.maxSavedLinksetSnapshots < standard.localGridServerConfig.maxSavedLinksetSnapshots)
+        assertTrue(standard.localGridServerConfig.maxSavedLinksetSnapshots < highEnd.localGridServerConfig.maxSavedLinksetSnapshots)
 
         assertEquals(16L * 1024L * 1024L, constrained.localGridServerConfig.maxImportedAssetBytes)
         assertEquals(32L * 1024L * 1024L, standard.localGridServerConfig.maxImportedAssetBytes)
         assertEquals(64L * 1024L * 1024L, highEnd.localGridServerConfig.maxImportedAssetBytes)
+        assertEquals(64, constrained.localGridServerConfig.maxSavedLinksetSnapshots)
+        assertEquals(128, standard.localGridServerConfig.maxSavedLinksetSnapshots)
+        assertEquals(LocalGridServer.MAX_SAVED_PRIM_SNAPSHOTS, highEnd.localGridServerConfig.maxSavedLinksetSnapshots)
 
         assertEquals(LocalGridServer.MAX_HTTP_WORKERS, highEnd.localGridServerConfig.maxHttpWorkers)
         assertEquals(LocalGridServer.MAX_HTTP_QUEUE_CAPACITY, highEnd.localGridServerConfig.maxHttpQueueCapacity)
         assertEquals(LocalGridServer.DEFAULT_MAX_BODY_BYTES, highEnd.localGridServerConfig.maxHttpBodyBytes)
         assertEquals(LocalGridServer.DEFAULT_UDP_SOCKET_BUFFER_BYTES, highEnd.localGridServerConfig.udpSocketBufferBytes)
         assertEquals(LocalGridServer.DEFAULT_MAX_IMPORTED_ASSET_BYTES, highEnd.localGridServerConfig.maxImportedAssetBytes)
+        assertEquals(LocalGridServer.MAX_SAVED_PRIM_SNAPSHOTS, highEnd.localGridServerConfig.maxSavedLinksetSnapshots)
     }
 
     @Test
@@ -1375,5 +1381,19 @@ class DeviceTierTest {
         assertEquals(standard.scriptRevisionMaxBytes, highEnd.scriptRevisionMaxBytes)
         assertEquals(standard.merchantReplyTemplateMaxBytes, highEnd.merchantReplyTemplateMaxBytes)
         assertEquals(standard.safPendingActionMaxBytes, highEnd.safPendingActionMaxBytes)
+    }
+
+    @Test
+    fun `soundStudioMaxDurationSec caps CONSTRAINED tier at 60s and preserves 300s for STANDARD and HIGH_END`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(60.0f, constrained.soundStudioMaxDurationSec, 0.001f)
+        assertEquals(300.0f, standard.soundStudioMaxDurationSec, 0.001f)
+        assertEquals(300.0f, highEnd.soundStudioMaxDurationSec, 0.001f)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_SOUND_STUDIO_MAX_DURATION_SEC, constrained.soundStudioMaxDurationSec, 0.001f)
+        assertEquals(DeviceTierDefaults.DEFAULT_SOUND_STUDIO_MAX_DURATION_SEC, standard.soundStudioMaxDurationSec, 0.001f)
+        assertEquals(DeviceTierDefaults.DEFAULT_SOUND_STUDIO_MAX_DURATION_SEC, highEnd.soundStudioMaxDurationSec, 0.001f)
     }
 }

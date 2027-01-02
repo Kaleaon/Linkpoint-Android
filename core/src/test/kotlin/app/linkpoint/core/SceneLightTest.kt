@@ -1,9 +1,11 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.EnvSample
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
  * The one scene light (design §6, all-effects audit E-1; pinned official viewer
@@ -67,5 +69,76 @@ class SceneLightTest {
         val st = Env.skyState(Env.DEFAULT_SKY)
         assertTrue(st.sunUp)
         near("lightDiffuse", st.sunDiffuse, st.lightDiffuse)
+    }
+
+    @Test fun horizonSweepProducesContinuousLightingAndZeroIntensityAtSwap() {
+        val sky = Env.DEFAULT_SKY
+        val steps = (10 downTo -10).map { it * 0.01 }
+        var prevSample: EnvSample? = null
+        var prevGlow = 0.0
+        var prevIntensityFactor = 1.0
+
+        for (z in steps) {
+            val horiz = sqrt(1.0 - z * z)
+            val sunDir = doubleArrayOf(horiz, 0.0, z)
+            val moonDir = doubleArrayOf(-horiz, 0.0, -z)
+            val st = Env.skyState(sky, sunDir, moonDir)
+            val sample = EnvSample(sky, Env.DEFAULT_WATER, st, estimated = false)
+
+            if (abs(z) < 1e-9) {
+                assertEquals("twilightFactor at horizon", 0.5, st.twilightFactor, 1e-9)
+                assertEquals("horizonLightIntensityFactor must hit 0 at direction swap", 0.0, st.horizonLightIntensityFactor, 1e-9)
+            } else if (z >= Env.HORIZON_TWILIGHT_BAND) {
+                assertEquals("full day twilightFactor", 1.0, st.twilightFactor, 1e-9)
+                assertEquals("full day intensity factor", 1.0, st.horizonLightIntensityFactor, 1e-9)
+            } else if (z <= -Env.HORIZON_TWILIGHT_BAND) {
+                assertEquals("full night twilightFactor", 0.0, st.twilightFactor, 1e-9)
+                assertEquals("full night intensity factor", 1.0, st.horizonLightIntensityFactor, 1e-9)
+            }
+
+            prevSample?.let { prev ->
+                for (c in 0..2) {
+                    val lightDelta = abs(sample.lightColor[c] - prev.lightColor[c])
+                    val ambientDelta = abs(sample.ambientColor[c] - prev.ambientColor[c])
+                    val diffuseDelta = abs(st.lightDiffuse[c] - prev.state.lightDiffuse[c])
+                    assertTrue("lightColor[$c] jumped by $lightDelta at z=$z", lightDelta < 0.08)
+                    assertTrue("ambientColor[$c] jumped by $ambientDelta at z=$z", ambientDelta < 0.05)
+                    assertTrue("lightDiffuse[$c] jumped by $diffuseDelta at z=$z", diffuseDelta < 0.08)
+                }
+                val glowDelta = abs(st.sunMoonGlowFactor - prevGlow)
+                assertTrue("sunMoonGlowFactor jumped by $glowDelta at z=$z", glowDelta < 0.12)
+                val intensityDelta = abs(st.horizonLightIntensityFactor - prevIntensityFactor)
+                assertTrue("horizonLightIntensityFactor jumped by $intensityDelta at z=$z", intensityDelta < 0.25)
+            }
+            prevSample = sample
+            prevGlow = st.sunMoonGlowFactor
+            prevIntensityFactor = st.horizonLightIntensityFactor
+        }
+    }
+
+    @Test fun horizonSweepWithElevatedMoonAvoidsDiscontinuityAtZero() {
+        val sky = Env.DEFAULT_SKY
+        val elevatedMoon = norm(doubleArrayOf(0.3, 0.2, 0.9))
+        val steps = (10 downTo -10).map { it * 0.01 }
+        var prevSample: EnvSample? = null
+
+        for (z in steps) {
+            val horiz = sqrt(1.0 - z * z)
+            val sunDir = doubleArrayOf(horiz, 0.0, z)
+            val st = Env.skyState(sky, sunDir, elevatedMoon)
+            val sample = EnvSample(sky, Env.DEFAULT_WATER, st, estimated = false)
+
+            prevSample?.let { prev ->
+                for (c in 0..2) {
+                    val lightDelta = abs(sample.lightColor[c] - prev.lightColor[c])
+                    val ambientDelta = abs(sample.ambientColor[c] - prev.ambientColor[c])
+                    val diffuseDelta = abs(st.lightDiffuse[c] - prev.state.lightDiffuse[c])
+                    assertTrue("elevated-moon lightColor[$c] jumped by $lightDelta at z=$z", lightDelta < 0.10)
+                    assertTrue("elevated-moon ambientColor[$c] jumped by $ambientDelta at z=$z", ambientDelta < 0.05)
+                    assertTrue("elevated-moon lightDiffuse[$c] jumped by $diffuseDelta at z=$z", diffuseDelta < 0.10)
+                }
+            }
+            prevSample = sample
+        }
     }
 }

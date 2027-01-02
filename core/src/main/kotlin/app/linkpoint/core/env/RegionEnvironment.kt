@@ -31,7 +31,11 @@ class EnvSample(
 ) {
     /** Direction towards the light that lights surfaces (sun by day, moon at night). */
     val lightDirection get() = state.lightDirection
-    val lightColor get() = if (state.sunUp) state.sunDiffuse else state.moonDiffuse
+    val lightColor: DoubleArray
+        get() {
+            val t = state.twilightFactor
+            return DoubleArray(3) { state.moonDiffuse[it] + (state.sunDiffuse[it] - state.moonDiffuse[it]) * t }
+        }
 
     /**
      * The scene ambient the IBL sees (design §6, E-6, session 259): the RAW sky ambient
@@ -40,13 +44,19 @@ class EnvSample(
      * the analytic amblit term only, never bound; the probe scale (refParams.x) comes
      * from the separate reflection_probe_ambiance setting, so no cloudShadow input
      * reaches it. By night the fixed moon ambient (the viewer's mMoonAmbient,
-     * LLColor3(0.66, 0.66, 1.2) * 0.0125), unchanged. This is deliberately NOT
+     * LLColor3(0.66, 0.66, 1.2) * 0.0125), unchanged. Across the narrow horizon twilight
+     * band (`sunDir[2] in [-0.08, +0.08]`), smoothly interpolates between moon ambient
+     * and raw sky ambient via [SkyState.twilightFactor]. This is deliberately NOT
      * [SkyState.sunAmbient]: that keeps the C++ mSunAmbient raise
      * (ambient + (1-ambient)*cloudShadow*0.5, llsettingssky.cpp:1733-1738), which at
      * cf58687 has NO caller outside LLSettingsSky — the trunk keeps it only as the
      * water-ambient input (the flat analogue of the viewer's raised amblit for water).
      */
-    val ambientColor get() = if (state.sunUp) sky.ambient else state.moonAmbient
+    val ambientColor: DoubleArray
+        get() {
+            val t = state.twilightFactor
+            return DoubleArray(3) { state.moonAmbient[it] + (sky.ambient[it] - state.moonAmbient[it]) * t }
+        }
 
     /**
      * Pre-scaled irradiance SH (FloatArray(27), Filament IndirectLight order) derived from the

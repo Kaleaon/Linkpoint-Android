@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -57,8 +55,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedAudioToggleable
@@ -296,8 +293,7 @@ internal fun OfflineGridIarPanelContent(
             )
         }
         if (inspectedIar != null) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
+            ThemedCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("offline_grid_iar_preview_card"),
@@ -305,8 +301,7 @@ internal fun OfflineGridIarPanelContent(
                 val contentCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(density.cardPadding),
+                        .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     inspectedFileName?.takeIf { it.isNotBlank() }?.let { fileName ->
@@ -392,7 +387,7 @@ internal fun OfflineGridIarPanelContent(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 280.dp)
+                                .adaptivePanelListHeight(fallbackMaxHeight = 280.dp)
                                 .verticalScroll(rememberScrollState())
                                 .testTag("offline_grid_iar_folder_list"),
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing),

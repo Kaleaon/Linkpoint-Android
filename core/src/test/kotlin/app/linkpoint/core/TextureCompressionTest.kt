@@ -663,4 +663,168 @@ class TextureCompressionTest {
         val pressuredAvatarTex = fetch(UUID.randomUUID(), targetMaxDimension = 512, highPriority = true)
         assertEquals(TexturePixelFormat.ASTC_4X4, pressuredAvatarTex.pixelFormat)
     }
+
+    @Test
+    fun eacRg11FormatMetadataMipSizeAndCodecRoundTrip() {
+        assertEquals(7.toByte(), TexturePixelFormat.EAC_RG11.wireId)
+        assertEquals(TexturePixelFormat.EAC_RG11, TexturePixelFormat.fromWireId(7))
+        assertTrue(TexturePixelFormat.EAC_RG11.isCompressed)
+        assertTrue(TexturePixelFormat.EAC_RG11.isTwoChannel)
+        assertTrue(TexturePixelFormat.RG8.isTwoChannel)
+        assertFalse(TexturePixelFormat.RGBA8.isTwoChannel)
+        assertFalse(TexturePixelFormat.ASTC_4X4.isTwoChannel)
+
+        assertEquals(1_048_576L, TexturePixelFormat.EAC_RG11.mipLevelBytes(1024, 1024))
+        assertEquals(
+            TexturePixelFormat.RG8.mipLevelBytes(1024, 1024) / 2L,
+            TexturePixelFormat.EAC_RG11.mipLevelBytes(1024, 1024),
+        )
+        assertEquals(16L, TexturePixelFormat.EAC_RG11.mipLevelBytes(1, 1))
+        assertEquals(64L, TexturePixelFormat.EAC_RG11.mipLevelBytes(5, 5))
+
+        val levels = listOf(
+            ByteArray(TexturePixelFormat.EAC_RG11.mipLevelBytes(16, 16).toInt()) { it.toByte() },
+            ByteArray(TexturePixelFormat.EAC_RG11.mipLevelBytes(8, 8).toInt()) { (it + 1).toByte() },
+            ByteArray(TexturePixelFormat.EAC_RG11.mipLevelBytes(4, 4).toInt()) { (it + 2).toByte() },
+            ByteArray(TexturePixelFormat.EAC_RG11.mipLevelBytes(2, 2).toInt()) { (it + 3).toByte() },
+            ByteArray(TexturePixelFormat.EAC_RG11.mipLevelBytes(1, 1).toInt()) { (it + 4).toByte() },
+        )
+        val data = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = levels,
+            pixelFormat = TexturePixelFormat.EAC_RG11,
+            usage = TextureUsage.TANGENT_NORMAL,
+            isTopDown = true,
+        )
+        assertTrue(CompressedTextureCacheCodec.isCacheableMipChain(data))
+        val encoded = CompressedTextureCacheCodec.encode(data)
+        assertNotNull(encoded)
+        val decoded = CompressedTextureCacheCodec.decode(encoded!!, targetMaxDimension = 16)
+        assertNotNull(decoded)
+        assertEquals(TexturePixelFormat.EAC_RG11, decoded!!.pixelFormat)
+        assertEquals(TextureUsage.TANGENT_NORMAL, decoded.usage)
+        assertEquals(levels.size, decoded.levels.size)
+        for (i in levels.indices) {
+            assertArrayEquals(levels[i], decoded.levels[i])
+        }
+    }
+
+    @Test
+    fun tangentNormalAndLuminanceBumpRouteToEacRg11WhenSupportedAndFallbackToRg8() = runBlocking {
+        val opaqueId = UUID.randomUUID()
+        val alphaId = UUID.randomUUID()
+        val bumpId = UUID.randomUUID()
+        val opaquePixels = ByteArray(16 * 16 * 4) { i ->
+            when (i % 4) {
+                0 -> 128.toByte()
+                1 -> 128.toByte()
+                2 -> 255.toByte()
+                else -> 255.toByte()
+            }
+        }
+        val alphaPixels = opaquePixels.copyOf().also { it[3] = 120.toByte() }
+        val opaqueJ2k = J2kEncoder.encodeCodestream(opaquePixels, 16, 16, components = 4)
+        val alphaJ2k = J2kEncoder.encodeCodestream(alphaPixels, 16, 16, components = 4)
+
+        val eacCompressor = TextureBlockCompressor { _, width, height, format, usage ->
+            if (usage == TextureUsage.TANGENT_NORMAL && format.isCompressed && format != TexturePixelFormat.EAC_RG11) {
+                return@TextureBlockCompressor null
+            }
+            val out = ArrayList<ByteArray>()
+            var w = width.coerceAtLeast(1)
+            var h = height.coerceAtLeast(1)
+            while (true) {
+                out += ByteArray(format.mipLevelBytes(w, h).toInt()) { format.wireId }
+                if (w <= 1 && h <= 1) break
+                w = (w / 2).coerceAtLeast(1)
+                h = (h / 2).coerceAtLeast(1)
+            }
+            out
+        }
+        val http = FakeHttp { url, _ ->
+            val bytes = if (url.contains(alphaId.toString())) alphaJ2k else opaqueJ2k
+            HttpResponse(200, bytes)
+        }
+        val eacProfile = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ASTC_4X4,
+            alphaFormat = TexturePixelFormat.ASTC_4X4,
+            worldDiffuseOpaqueFormat = TexturePixelFormat.ASTC_6X6,
+            worldDiffuseAlphaFormat = TexturePixelFormat.ASTC_6X6,
+            pressureDiffuseOpaqueFormat = TexturePixelFormat.ASTC_8X8,
+            pressureDiffuseAlphaFormat = TexturePixelFormat.ASTC_8X8,
+            normalMapFormat = TexturePixelFormat.EAC_RG11,
+        )
+        val fetcher = TextureFetcher(
+            http = http,
+            scope = this,
+            capability = { "https://sim.test/GetTexture" },
+            maxDimension = 64,
+            diskCache = null,
+            generateCpuMipChain = false,
+            blockCompressor = eacCompressor,
+            initialCompressionProfile = eacProfile,
+        )
+        fetcher.compressionPressureElevated = true
+
+        suspend fun fetchUsage(id: UUID, usage: TextureUsage): TextureData {
+            val ready = CompletableDeferred<TextureData>()
+            assertTrue(
+                fetcher.observeFullAsync(
+                    id = id,
+                    usage = usage,
+                    isDistant = true,
+                    onReady = { val _ = ready.complete(it) },
+                    onFailed = { val _ = ready.completeExceptionally(it) },
+                ),
+            )
+            return ready.awaitObserved(fetcher, id, "eac normal fetch $usage")
+        }
+
+        // Opaque tangent normal routes to EAC_RG11 (and never downgrades to ASTC 6x6/8x8).
+        val opaqueNormal = fetchUsage(opaqueId, TextureUsage.TANGENT_NORMAL)
+        assertEquals(TexturePixelFormat.EAC_RG11, opaqueNormal.pixelFormat)
+        assertEquals(TextureUsage.TANGENT_NORMAL, opaqueNormal.usage)
+        assertTrue(opaqueNormal.isTopDown)
+        assertEquals(5, opaqueNormal.levels.size)
+
+        // Alpha-bearing legacy specular-glossiness normal retains uncompressed RGBA8.
+        val alphaNormal = fetchUsage(alphaId, TextureUsage.TANGENT_NORMAL)
+        assertEquals(TexturePixelFormat.RGBA8, alphaNormal.pixelFormat)
+        assertTrue(alphaNormal.hasAlpha)
+        assertTrue(alphaNormal.isTopDown)
+
+        // Luminance bump normal routes to EAC_RG11.
+        val lumBump = fetchUsage(bumpId, TextureUsage.LUMINANCE_BUMP_BRIGHTNESS)
+        assertEquals(TexturePixelFormat.EAC_RG11, lumBump.pixelFormat)
+        assertEquals(TextureUsage.LUMINANCE_BUMP_BRIGHTNESS, lumBump.usage)
+        assertTrue(lumBump.isTopDown)
+
+        // When compressor returns null for EAC_RG11, opaque normals fall back cleanly to RG8.
+        val failingEacCompressor = TextureBlockCompressor { rgba, w, h, fmt, usage ->
+            if (fmt == TexturePixelFormat.EAC_RG11) null else eacCompressor.compressMipChain(rgba, w, h, fmt, usage)
+        }
+        val fallbackFetcher = TextureFetcher(
+            http = http,
+            scope = this,
+            capability = { "https://sim.test/GetTexture" },
+            maxDimension = 64,
+            diskCache = null,
+            generateCpuMipChain = false,
+            blockCompressor = failingEacCompressor,
+            initialCompressionProfile = eacProfile,
+        )
+        val fallbackReady = CompletableDeferred<TextureData>()
+        assertTrue(
+            fallbackFetcher.observeFullAsync(
+                id = opaqueId,
+                usage = TextureUsage.TANGENT_NORMAL,
+                onReady = { val _ = fallbackReady.complete(it) },
+                onFailed = { val _ = fallbackReady.completeExceptionally(it) },
+            ),
+        )
+        val fallbackNormal = fallbackReady.awaitObserved(fallbackFetcher, opaqueId, "rg8 fallback normal")
+        assertEquals(TexturePixelFormat.RG8, fallbackNormal.pixelFormat)
+    }
 }

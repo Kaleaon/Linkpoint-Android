@@ -199,7 +199,11 @@ class PlanetRendererTest {
             assertEquals(PlanetMeshLoader.TERRAIN_RESOLUTION, normal.terrainResolution)
             assertEquals(PlanetMeshLoader.SEA_RESOLUTION, normal.seaResolution)
             assertTrue(normal.antiAliasingEnabled)
-            assertTrue(normal.temporalDitheringEnabled)
+            assertTrue(normal.resolutionProfile.spatialUpscalingActive)
+            assertFalse(
+                "Temporal dithering must be suppressed while spatial upscaling is active",
+                normal.temporalDitheringEnabled,
+            )
             assertFalse(normal.capTo30Fps)
             assertEquals(WorldRenderOptimization.DEFAULT_DYNAMIC_RES_MIN_SCALE, normal.resolutionProfile.minScale, 1e-4f)
             assertEquals(1.0f, normal.resolutionProfile.maxScale, 1e-4f)
@@ -210,7 +214,11 @@ class PlanetRendererTest {
                 thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
             )
             assertTrue(preThrottle.antiAliasingEnabled)
-            assertTrue(preThrottle.temporalDitheringEnabled)
+            assertTrue(preThrottle.resolutionProfile.spatialUpscalingActive)
+            assertFalse(
+                "Temporal dithering must be suppressed while spatial upscaling is active",
+                preThrottle.temporalDitheringEnabled,
+            )
             assertFalse(preThrottle.capTo30Fps)
             assertEquals(
                 WorldRenderOptimization.THERMAL_PRE_THROTTLE_MAX_RES_SCALE,
@@ -1253,7 +1261,11 @@ class PlanetRendererTest {
                 postProcessingSupported = true,
             )
             assertEquals(FilamentQualityLevel.HIGH, normal.hdrColorBufferQuality)
-            assertTrue(normal.temporalDitheringEnabled)
+            assertTrue(normal.resolutionProfile.spatialUpscalingActive)
+            assertFalse(
+                "Temporal dithering must be suppressed while spatial upscaling is active",
+                normal.temporalDitheringEnabled,
+            )
 
             val preThrottle = PlanetRendererConfig.resolveRenderProfile(
                 deviceTier = tier,
@@ -1261,7 +1273,11 @@ class PlanetRendererTest {
                 postProcessingSupported = true,
             )
             assertEquals(FilamentQualityLevel.HIGH, preThrottle.hdrColorBufferQuality)
-            assertTrue(preThrottle.temporalDitheringEnabled)
+            assertTrue(preThrottle.resolutionProfile.spatialUpscalingActive)
+            assertFalse(
+                "Temporal dithering must be suppressed while spatial upscaling is active",
+                preThrottle.temporalDitheringEnabled,
+            )
         }
 
         val cappedProfiles = listOf(

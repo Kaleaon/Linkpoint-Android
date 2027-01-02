@@ -6,7 +6,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -15,7 +14,10 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadarChromeProfile
 import app.linkpoint.viewer.theme.RadarCrosshairStyle
 import app.linkpoint.viewer.theme.RadarPerimeterStyle
-import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.ViewportDualToneStrokeColors
+import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
+import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.PipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
@@ -28,6 +30,7 @@ private const val MINIMAP_PERIMETER_EDGE_MARGIN_PX = 1f
 private const val STARGATE_RETICLE_HALO_STROKE_PX = 3.0f
 private const val STARGATE_RETICLE_CORE_STROKE_PX = 1.25f
 private const val CYBERPUNK_CROSSHAIR_HALO_PAD_PX = 2f
+private const val TOP_PIVOT_CROSSHAIR_ALPHA = 0.45f
 
 /**
  * Computes the viewport-inscribed perimeter radius for [WorldMinimapOverlay] so tactical perimeter
@@ -98,6 +101,35 @@ data class MinimapRadarChromeTokens(
     val artDecoRadarColors: ArtDecoRadarColors?,
     val pipBoyTokens: PipBoyRuntimeContrastTokens?,
     val orbitalDualRingColors: OrbitalDualRingColors?,
+    val highContrast: Boolean = false,
+    val dualToneCrosshairColors: ViewportDualToneStrokeColors? = null,
+    val crosshairStrokeWidth: Dp = resolveTacticalStrokeTokens(highContrast).radarCrosshair,
+)
+
+/**
+ * [ResolvedLook]-aware overload of [resolveMinimapRadarChromeTokens] deriving
+ * `navChrome = look.navChrome`, `highContrast = look.highContrast`, and
+ * `brutalist = look.usesWireframeChromePolicy`.
+ */
+fun resolveMinimapRadarChromeTokens(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors,
+    reducedMotion: Boolean = false,
+    highContrast: Boolean = look.highContrast,
+    radarSurfaceColor: Color = if (LookResolver.radarChromeProfileFor(look.navChrome).perimeterStyle == RadarPerimeterStyle.PIP_BOY_SCOPE) {
+        colorScheme.background
+    } else {
+        colorScheme.surfaceContainerLow
+    },
+): MinimapRadarChromeTokens = resolveMinimapRadarChromeTokens(
+    navChrome = look.navChrome,
+    colorScheme = colorScheme,
+    extra = extra,
+    reducedMotion = reducedMotion,
+    highContrast = highContrast,
+    brutalist = look.usesWireframeChromePolicy,
+    radarSurfaceColor = radarSurfaceColor,
 )
 
 /**
@@ -194,6 +226,35 @@ fun resolveMinimapRadarChromeTokens(
     } else {
         null
     }
+    val dualToneCrosshairColors = when (radarProfile.crosshairStyle) {
+        RadarCrosshairStyle.TOP_PIVOT_PRIMARY -> resolveViewportDualToneStrokeColors(
+            strokeColor = colorScheme.primary,
+            preferredHalo = extra.reticleHalo,
+            alternateHalo = colorScheme.onSurface,
+            highContrast = highContrast,
+            preferredStrokeAlpha = TOP_PIVOT_CROSSHAIR_ALPHA,
+        )
+
+        RadarCrosshairStyle.ART_DECO -> resolveViewportDualToneStrokeColors(
+            strokeColor = requireNotNull(artDecoRadarColors).crosshair,
+            preferredHalo = extra.reticleHalo,
+            alternateHalo = colorScheme.onSurface,
+            highContrast = highContrast,
+        )
+
+        RadarCrosshairStyle.STANDARD_OUTLINE -> resolveViewportDualToneStrokeColors(
+            strokeColor = extra.trackOutline,
+            preferredHalo = extra.reticleHalo,
+            alternateHalo = colorScheme.onSurface,
+            highContrast = highContrast,
+        )
+
+        RadarCrosshairStyle.STARGATE_RETICLE,
+        RadarCrosshairStyle.CYBERPUNK,
+        RadarCrosshairStyle.PIP_BOY_DELEGATED,
+        -> null
+    }
+    val radarCrosshairStrokeWidth = resolveTacticalStrokeTokens(highContrast).radarCrosshair
     return MinimapRadarChromeTokens(
         navChrome = navChrome,
         radarProfile = radarProfile,
@@ -206,10 +267,13 @@ fun resolveMinimapRadarChromeTokens(
         stargateTickColors = stargateTickColors,
         stargateReticleColors = stargateReticleColors,
         cyberpunkRadarColors = cyberpunkRadarColors,
-        cyberpunkCrosshairStrokeWidth = resolveHighContrastHairlineWidth(highContrast, 1.dp),
+        cyberpunkCrosshairStrokeWidth = radarCrosshairStrokeWidth,
         artDecoRadarColors = artDecoRadarColors,
         pipBoyTokens = pipBoyTokens,
         orbitalDualRingColors = orbitalDualRingColors,
+        highContrast = highContrast,
+        dualToneCrosshairColors = dualToneCrosshairColors,
+        crosshairStrokeWidth = radarCrosshairStrokeWidth,
     )
 }
 
@@ -288,22 +352,54 @@ fun DrawScope.drawMinimapRadarChrome(
         }
 
         RadarCrosshairStyle.TOP_PIVOT_PRIMARY -> {
-            val crosshair = primary.copy(alpha = 0.45f)
-            drawLine(crosshair, Offset(0f, centerY), Offset(w, centerY), strokeWidth = 1f)
-            drawLine(crosshair, Offset(centerX, 0f), Offset(centerX, h), strokeWidth = 1f)
+            val colors = tokens.dualToneCrosshairColors ?: resolveViewportDualToneStrokeColors(
+                strokeColor = primary,
+                preferredHalo = reticleHalo,
+                highContrast = tokens.highContrast,
+                preferredStrokeAlpha = TOP_PIVOT_CROSSHAIR_ALPHA,
+            )
+            drawDualToneMinimapCrosshair(
+                colors = colors,
+                width = w,
+                height = h,
+                centerX = centerX,
+                centerY = centerY,
+                coreStrokeWidthPx = tokens.crosshairStrokeWidth.toPx(),
+            )
         }
 
         RadarCrosshairStyle.ART_DECO -> {
-            val crosshair = requireNotNull(tokens.artDecoRadarColors).crosshair
-            drawLine(crosshair, Offset(0f, centerY), Offset(w, centerY), strokeWidth = 1f)
-            drawLine(crosshair, Offset(centerX, 0f), Offset(centerX, h), strokeWidth = 1f)
+            val colors = tokens.dualToneCrosshairColors ?: resolveViewportDualToneStrokeColors(
+                strokeColor = requireNotNull(tokens.artDecoRadarColors).crosshair,
+                preferredHalo = reticleHalo,
+                highContrast = tokens.highContrast,
+            )
+            drawDualToneMinimapCrosshair(
+                colors = colors,
+                width = w,
+                height = h,
+                centerX = centerX,
+                centerY = centerY,
+                coreStrokeWidthPx = tokens.crosshairStrokeWidth.toPx(),
+            )
         }
 
         RadarCrosshairStyle.PIP_BOY_DELEGATED -> Unit
 
         RadarCrosshairStyle.STANDARD_OUTLINE -> {
-            drawLine(trackOutline, Offset(0f, centerY), Offset(w, centerY), strokeWidth = 1f)
-            drawLine(trackOutline, Offset(centerX, 0f), Offset(centerX, h), strokeWidth = 1f)
+            val colors = tokens.dualToneCrosshairColors ?: resolveViewportDualToneStrokeColors(
+                strokeColor = trackOutline,
+                preferredHalo = reticleHalo,
+                highContrast = tokens.highContrast,
+            )
+            drawDualToneMinimapCrosshair(
+                colors = colors,
+                width = w,
+                height = h,
+                centerX = centerX,
+                centerY = centerY,
+                coreStrokeWidthPx = tokens.crosshairStrokeWidth.toPx(),
+            )
         }
     }
 
@@ -325,6 +421,42 @@ fun DrawScope.drawMinimapRadarChrome(
             artDecoRadarColors = tokens.artDecoRadarColors,
             stargateTickColors = tokens.stargateTickColors,
             orbitalDualRingColors = tokens.orbitalDualRingColors,
+            highContrast = tokens.highContrast,
         )
     }
+}
+
+private fun DrawScope.drawDualToneMinimapCrosshair(
+    colors: ViewportDualToneStrokeColors,
+    width: Float,
+    height: Float,
+    centerX: Float,
+    centerY: Float,
+    coreStrokeWidthPx: Float,
+) {
+    val haloStrokeWidthPx = coreStrokeWidthPx + CYBERPUNK_CROSSHAIR_HALO_PAD_PX
+    drawLine(
+        color = colors.halo,
+        start = Offset(0f, centerY),
+        end = Offset(width, centerY),
+        strokeWidth = haloStrokeWidthPx,
+    )
+    drawLine(
+        color = colors.halo,
+        start = Offset(centerX, 0f),
+        end = Offset(centerX, height),
+        strokeWidth = haloStrokeWidthPx,
+    )
+    drawLine(
+        color = colors.stroke,
+        start = Offset(0f, centerY),
+        end = Offset(width, centerY),
+        strokeWidth = coreStrokeWidthPx,
+    )
+    drawLine(
+        color = colors.stroke,
+        start = Offset(centerX, 0f),
+        end = Offset(centerX, height),
+        strokeWidth = coreStrokeWidthPx,
+    )
 }

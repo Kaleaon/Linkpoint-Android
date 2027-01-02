@@ -196,6 +196,7 @@ interface ViewerHostInventoryAppearanceDomain {
     ): Boolean
     fun deleteOutfitThumbnail(folderId: UUID): Boolean
     fun deleteOutfitLookbookEntry(folderId: UUID)
+    suspend fun deleteOutfitLookbookEntriesAsync(folderIds: Collection<UUID>)
     fun setAoEnabled(enabled: Boolean)
     fun setPoseStandEnabled(enabled: Boolean)
     fun togglePoseStand()
@@ -1204,6 +1205,10 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
 
     override fun deleteOutfitLookbookEntry(folderId: UUID) = with(host) {
         deleteOutfitLookbookEntryImpl(folderId)
+    }
+
+    override suspend fun deleteOutfitLookbookEntriesAsync(folderIds: Collection<UUID>) = with(host) {
+        deleteOutfitLookbookEntriesAsyncImpl(folderIds)
     }
 
     override fun setAoEnabled(enabled: Boolean) = with(host) {

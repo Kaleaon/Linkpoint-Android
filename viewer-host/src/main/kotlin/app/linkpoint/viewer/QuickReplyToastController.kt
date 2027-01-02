@@ -488,32 +488,6 @@ class QuickReplyToastController(
         }
     }
 
-    /**
-     * Synchronizes visible toast drafts with external [ChatDraftStore] emissions so
-     * [QuickReplyToastItem.draft] and [QuickReplyToastItem.expiryPaused] stay accurate.
-     */
-    fun syncDrafts(drafts: Map<ChatDraftKey, String>) {
-        synchronized(lock) {
-            val current = _items.value
-            if (current.isEmpty()) return
-            var changed = false
-            val updated = current.map { item ->
-                val key = item.draftKey() ?: return@map item
-                val storeDraft = drafts[key].orEmpty()
-                val accepted = reconcileSyncedDraftLocked(item, key, storeDraft)
-                if (accepted == null) {
-                    item
-                } else {
-                    changed = true
-                    item.copy(draft = accepted)
-                }
-            }
-            if (changed) {
-                _items.value = updated
-            }
-        }
-    }
-
     /** Removes toasts whose expiry has passed and are not being answered. */
     fun pruneExpired(nowMs: Long): List<QuickReplyToastItem> = synchronized(lock) {
         pruneExpiredLocked(nowMs)

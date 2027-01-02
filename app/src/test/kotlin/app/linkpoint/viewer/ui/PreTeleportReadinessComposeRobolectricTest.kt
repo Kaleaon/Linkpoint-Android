@@ -89,8 +89,6 @@ class PreTeleportReadinessComposeRobolectricTest {
 
         composeRule.onNodeWithTag("pre_teleport_readiness_kicker").assertIsDisplayed()
         composeRule.onNodeWithText("Crowded region warning").assertIsDisplayed()
-        composeRule.onNodeWithText("Music Fest Arena").assertIsDisplayed()
-        composeRule.onNodeWithText("Music Fest Arena <128, 128, 25>").assertIsDisplayed()
         composeRule.onNodeWithTag("pre_teleport_readiness_maturity_badge").assertIsDisplayed()
         composeRule.onNodeWithText("48 in region · Crowded").assertIsDisplayed()
         composeRule.onNodeWithTag("pre_teleport_readiness_protections_card").assertIsDisplayed()

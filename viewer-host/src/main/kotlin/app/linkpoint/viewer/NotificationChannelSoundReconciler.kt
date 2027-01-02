@@ -2,16 +2,19 @@ package app.linkpoint.viewer
 
 import android.content.Context
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.accountNotificationChannelRevision
 import app.linkpoint.viewer.data.appUpdatesChannelRevision
 import app.linkpoint.viewer.data.appUpdatesToneUri
 import app.linkpoint.viewer.data.dndOverrideLostChannelIds
 import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
 import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
+import app.linkpoint.viewer.data.loadSavedAccounts
 import app.linkpoint.viewer.data.missedVoiceCallChannelRevision
 import app.linkpoint.viewer.data.missedVoiceCallToneUri
 import app.linkpoint.viewer.data.notificationChannelRevision
 import app.linkpoint.viewer.data.notificationToneUri
 import app.linkpoint.viewer.data.pendingNotificationChannelRestoreReconcile
+import app.linkpoint.viewer.data.setAccountNotificationChannelRevision
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CancellationException
@@ -38,6 +41,7 @@ object NotificationChannelSoundReconciler {
     /** Summary of channels rotated during a reconciliation pass. */
     data class ReconciliationResult(
         val rotatedBackgroundChannels: Map<BackgroundNotificationChannel, Int> = emptyMap(),
+        val rotatedAccountBackgroundChannels: Map<String, Int> = emptyMap(),
         val rotatedIncomingVoiceRevision: Int? = null,
         val rotatedMissedVoiceRevision: Int? = null,
         val rotatedAppUpdatesRevision: Int? = null,
@@ -45,6 +49,7 @@ object NotificationChannelSoundReconciler {
     ) {
         val totalRotated: Int
             get() = rotatedBackgroundChannels.size +
+                rotatedAccountBackgroundChannels.size +
                 (if (rotatedIncomingVoiceRevision != null) 1 else 0) +
                 (if (rotatedMissedVoiceRevision != null) 1 else 0) +
                 (if (rotatedAppUpdatesRevision != null) 1 else 0)
@@ -63,11 +68,13 @@ object NotificationChannelSoundReconciler {
         onAppUpdatesRevisionUpdated: (Int) -> Unit = {},
     ): ReconciliationResult {
         val backgroundDndLost = LinkedHashSet<String>()
+        val rotatedAccountBackground = LinkedHashMap<String, Int>()
         val rotatedBackground = reconcileBackgroundChannelsInternal(
             context = context,
             prefs = prefs,
             onChannelRevisionUpdated = onBackgroundChannelRevisionUpdated,
             dndOverrideLostOut = backgroundDndLost,
+            rotatedAccountChannelsOut = rotatedAccountBackground,
         )
         val voiceAndUpdate = reconcileVoiceAndUpdateChannels(
             context = context,
@@ -90,6 +97,7 @@ object NotificationChannelSoundReconciler {
         }
         return ReconciliationResult(
             rotatedBackgroundChannels = rotatedBackground,
+            rotatedAccountBackgroundChannels = rotatedAccountBackground,
             rotatedIncomingVoiceRevision = voiceAndUpdate.rotatedIncomingVoiceRevision,
             rotatedMissedVoiceRevision = voiceAndUpdate.rotatedMissedVoiceRevision,
             rotatedAppUpdatesRevision = voiceAndUpdate.rotatedAppUpdatesRevision,
@@ -128,6 +136,7 @@ object NotificationChannelSoundReconciler {
         prefs: Prefs,
         onChannelRevisionUpdated: (BackgroundNotificationChannel, Int) -> Unit,
         dndOverrideLostOut: MutableSet<String>,
+        rotatedAccountChannelsOut: MutableMap<String, Int> = LinkedHashMap(),
     ): Map<BackgroundNotificationChannel, Int> {
         val rotated = LinkedHashMap<BackgroundNotificationChannel, Int>()
         val poster = AndroidBackgroundNotificationPoster(
@@ -152,6 +161,49 @@ object NotificationChannelSoundReconciler {
                     )
                     rotated[channel] = result.newRevision
                     onChannelRevisionUpdated(channel, result.newRevision)
+                }
+            }
+        }
+        val savedAccounts = runCatching { prefs.loadSavedAccounts() }.getOrDefault(emptyList())
+        for (profile in savedAccounts) {
+            if (!profile.useDistinctNotificationGroup) continue
+            val accountScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
+            if (accountScope.isBlank()) continue
+            val badge = profile.sanitizedRoleBadge()
+            val displayName = if (badge != null) "${profile.residentName} ($badge)" else profile.residentName
+            for (channel in BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS) {
+                val _ = runCatching {
+                    val previousRevision = prefs.accountNotificationChannelRevision(accountScope, channel.channelId)
+                        .coerceAtLeast(1)
+                    val globalToneUri = prefs.notificationToneUri(channel.channelId)
+                    val expectedToneUri = profile.notificationToneUri ?: globalToneUri
+                    if (!poster.currentAccountChannelSoundMatches(accountScope, channel, previousRevision, expectedToneUri)) {
+                        val result = NotificationChannelRotationCoordinator.rotateAccountBackgroundChannel(
+                            context = context,
+                            prefs = prefs,
+                            accountScope = accountScope,
+                            channel = channel,
+                            previousRevision = previousRevision,
+                            toneUri = expectedToneUri,
+                            rotateChannel = { scopeKey, ch, prevRev, nextRev, uri ->
+                                poster.rotateAccountChannel(
+                                    accountScope = scopeKey,
+                                    channel = ch,
+                                    previousRevision = prevRev,
+                                    newRevision = nextRev,
+                                    toneUri = uri,
+                                    displayName = displayName,
+                                )
+                            },
+                            persistRevision = { nextRev ->
+                                prefs.setAccountNotificationChannelRevision(accountScope, channel.channelId, nextRev)
+                            },
+                            onDndOverrideLost = { lost ->
+                                val _ = dndOverrideLostOut.addAll(lost)
+                            },
+                        )
+                        rotatedAccountChannelsOut[channel.accountScopedLogicalKey(accountScope)] = result.newRevision
+                    }
                 }
             }
         }

@@ -474,6 +474,7 @@ interface BuildMutationBackend {
         objectId: UUID?,
         name: String,
         source: String,
+        particles: ParticleParams? = null,
         onError: (String) -> Unit = {},
     ): ParticleScriptDeployResult = ParticleScriptDeployResult(
         success = false,

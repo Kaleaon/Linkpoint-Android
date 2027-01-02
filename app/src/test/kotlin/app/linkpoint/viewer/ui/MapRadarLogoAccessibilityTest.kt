@@ -12,6 +12,7 @@ import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.AltitudeRelation
 import app.linkpoint.core.scene.MiniMapAvatarPip
+import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.resolveAppLocaleCatalogFile
@@ -310,16 +311,22 @@ class MapRadarLogoAccessibilityTest {
         assertFalse(RadarAccessibility.handleRadarKeyEvent(Key.Escape, KeyEventType.KeyDown) { keyActivated++ })
         assertEquals(2, keyActivated)
 
-        // Verify clickable resident & radar object rows carry Role.Button and selected state in PeopleScreens.kt
-        val peopleSource = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        // Verify clickable resident & radar object rows carry button semantics and selected state in PeopleFriendsTab.kt / PeopleRadarListSections.kt
+        val friendsSource = KotlinPackageSourceLookup.readAppSource("app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleFriendsTab.kt")
+        val radarListSource = KotlinPackageSourceLookup.readAppSource("app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarListSections.kt")
+        assertTrue(
+            "FriendsScreen clickable friend rows should use clickable ThemedCard with selected semantics",
+            friendsSource.contains("ThemedCard(\n        onClick = onRowClick,") &&
+                friendsSource.contains(".semantics { selected = isSelected }"),
+        )
         assertEquals(
-            "FriendsScreen, RadarScreen avatar, and RadarScreen object clickable rows should specify role = Role.Button",
-            3,
-            Regex("""role\s*=\s*Role\.Button""").findAll(peopleSource).count(),
+            "RadarScreen avatar and RadarScreen object clickable rows should specify role = Role.Button",
+            2,
+            Regex("""role\s*=\s*Role\.Button""").findAll(radarListSource).count(),
         )
         assertTrue(
             "RadarScreen resident rows should expose selected semantics",
-            peopleSource.contains(".semantics { selected = isSelected }"),
+            radarListSource.contains(".semantics { selected = isSelected }"),
         )
     }
 
@@ -641,6 +648,136 @@ class MapRadarLogoAccessibilityTest {
             val _ = actions[idx].action()
         }
         assertEquals(listOf("N", "S", "E", "W"), semanticPanEvents)
+    }
+
+    @Test
+    fun testMinimapAccessibilitySoftKeyInspectCrosshairPinAndRlvaMasking() {
+        var inspectCount = 0
+        assertFalse(
+            MinimapAccessibility.handleMinimapKeyEvent(
+                key = Key.SoftLeft,
+                type = KeyEventType.KeyDown,
+                isShiftPressed = false,
+                onWalk = {},
+                onTeleport = {},
+            ),
+        )
+        assertTrue(
+            MinimapAccessibility.handleMinimapKeyEvent(
+                key = Key.SoftLeft,
+                type = KeyEventType.KeyDown,
+                isShiftPressed = false,
+                onWalk = {},
+                onTeleport = {},
+                onInspect = { inspectCount++ },
+            ),
+        )
+        assertTrue(
+            MinimapAccessibility.handleMinimapKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isShiftPressed = false,
+                onWalk = {},
+                onTeleport = {},
+                onInspect = { inspectCount++ },
+            ),
+        )
+        assertFalse(
+            MinimapAccessibility.handleMinimapKeyEvent(
+                key = Key.SoftLeft,
+                type = KeyEventType.KeyUp,
+                isShiftPressed = false,
+                onWalk = {},
+                onTeleport = {},
+                onInspect = { inspectCount++ },
+            ),
+        )
+        assertEquals(2, inspectCount)
+
+        val pin = MiniMapSpatialPin(
+            id = UUID.fromString("33333333-3333-3333-3333-333333333333"),
+            title = "Dock Lantern",
+            x = 160f,
+            y = 128f,
+            z = 25f,
+        )
+        val hitPin = MinimapAccessibility.resolveCrosshairPin(
+            pins = listOf(pin),
+            selfPos = Vec3(128f, 128f, 25f),
+            panOffsetX = 32f,
+            panOffsetY = 0f,
+            canvasWidthPx = 200f,
+            canvasHeightPx = 200f,
+            spanMeters = 128f,
+            rotateWithCamera = false,
+            cameraYawRad = 0f,
+            hitRadiusPx = 24f,
+        )
+        assertEquals(pin, hitPin)
+
+        val missedPin = MinimapAccessibility.resolveCrosshairPin(
+            pins = listOf(pin),
+            selfPos = Vec3(128f, 128f, 25f),
+            panOffsetX = 0f,
+            panOffsetY = 0f,
+            canvasWidthPx = 200f,
+            canvasHeightPx = 200f,
+            spanMeters = 128f,
+            rotateWithCamera = false,
+            cameraYawRad = 0f,
+            hitRadiusPx = 12f,
+        )
+        assertNull(missedPin)
+
+        assertEquals(
+            "North-up, crosshair 160, 128, pin Dock Lantern",
+            MinimapAccessibility.formatStateDescription(
+                rotateWithCamera = false,
+                activeWaypoint = null,
+                rlvaCanShowLocation = true,
+                crosshairCoords = 160f to 128f,
+                crosshairPinTitle = pin.title,
+            ),
+        )
+        val maskedState = MinimapAccessibility.formatStateDescription(
+            rotateWithCamera = false,
+            activeWaypoint = null,
+            rlvaCanShowLocation = false,
+            crosshairCoords = 160f to 128f,
+            crosshairPinTitle = pin.title,
+        )
+        assertTrue(maskedState.contains("crosshair location hidden"))
+        assertFalse(maskedState.contains("160"))
+        assertFalse(maskedState.contains("128"))
+
+        var selectedPin: MiniMapSpatialPin? = null
+        var inspectedCrosshair = false
+        val crosshairConfig = SemanticsConfiguration().apply(
+            MinimapAccessibility.buildMinimapCanvasSemantics(
+                description = "Mini-Map",
+                state = "North-up",
+                nearestPip = null,
+                onWalkToCenter = {},
+                onTeleportToCenter = {},
+                crosshairPin = pin,
+                onSelectCrosshairPin = { selectedPin = it },
+                onInspectCrosshair = { inspectedCrosshair = true },
+            ),
+        )
+        val crosshairActions = crosshairConfig[SemanticsActions.CustomActions]
+        assertEquals(
+            listOf(
+                "Walk to region center",
+                "Teleport to region center",
+                "Open pin Dock Lantern",
+                "Inspect parcel at crosshair",
+            ),
+            crosshairActions.map { it.label },
+        )
+        val _ = crosshairActions[2].action()
+        val _ = crosshairActions[3].action()
+        assertEquals(pin, selectedPin)
+        assertTrue(inspectedCrosshair)
     }
 
     @Test

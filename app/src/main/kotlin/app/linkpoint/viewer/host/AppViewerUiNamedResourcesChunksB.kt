@@ -21,16 +21,22 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "error_recovery_reconnecting_attempt" -> R.string.error_recovery_reconnecting_attempt
     "error_recovery_waiting_network" -> R.string.error_recovery_waiting_network
     "event_reminder_cancel_short" -> R.string.event_reminder_cancel_short
-    "firebase_account_subtitle" -> R.string.firebase_account_subtitle
-    "firebase_account_title" -> R.string.firebase_account_title
     "frame_rate_cap_24" -> R.string.frame_rate_cap_24
     "frame_rate_cap_30" -> R.string.frame_rate_cap_30
     "frame_rate_cap_45" -> R.string.frame_rate_cap_45
     "frame_rate_cap_60" -> R.string.frame_rate_cap_60
     "frame_rate_cap_auto" -> R.string.frame_rate_cap_auto
     "frame_rate_cap_title" -> R.string.frame_rate_cap_title
+    "hud_layout_edit_2d_banner_hint_freeform" -> R.string.hud_layout_edit_2d_banner_hint_freeform
     "hud_layout_edit_2d_button" -> R.string.hud_layout_edit_2d_button
     "hud_layout_edit_2d_reset_undo" -> R.string.hud_layout_edit_2d_reset_undo
+    "hud_layout_grid_density_cd" -> R.string.hud_layout_grid_density_cd
+    "hud_layout_grid_density_coarse" -> R.string.hud_layout_grid_density_coarse
+    "hud_layout_grid_density_fine" -> R.string.hud_layout_grid_density_fine
+    "hud_layout_grid_density_label" -> R.string.hud_layout_grid_density_label
+    "hud_layout_grid_density_standard" -> R.string.hud_layout_grid_density_standard
+    "hud_layout_grid_density_ultra_fine" -> R.string.hud_layout_grid_density_ultra_fine
+    "hud_layout_grid_section_label" -> R.string.hud_layout_grid_section_label
     "hud_layout_one_handed_custom_positions_paused" -> R.string.hud_layout_one_handed_custom_positions_paused
     "hud_layout_one_handed_label" -> R.string.hud_layout_one_handed_label
     "hud_layout_one_handed_off" -> R.string.hud_layout_one_handed_off
@@ -42,6 +48,8 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "hud_layout_reset_button" -> R.string.hud_layout_reset_button
     "hud_layout_reset_undo" -> R.string.hud_layout_reset_undo
     "hud_layout_section_title" -> R.string.hud_layout_section_title
+    "hud_layout_snap_to_grid_summary" -> R.string.hud_layout_snap_to_grid_summary
+    "hud_layout_snap_to_grid_title" -> R.string.hud_layout_snap_to_grid_title
     "hud_toolbar_action_inventory" -> R.string.hud_toolbar_action_inventory
     "hud_toolbar_available_section_header" -> R.string.hud_toolbar_available_section_header
     "hud_toolbar_button_style_label" -> R.string.hud_toolbar_button_style_label
@@ -153,6 +161,7 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "offline_grid_pfs_recovery_available" -> R.string.offline_grid_pfs_recovery_available
     "offline_grid_pfs_save_btn" -> R.string.offline_grid_pfs_save_btn
     "offline_outbox_action_cancel" -> R.string.offline_outbox_action_cancel
+    "offline_outbox_build_allow_in_place_updates_label" -> R.string.offline_outbox_build_allow_in_place_updates_label
     "offline_outbox_build_upload_assets_label" -> R.string.offline_outbox_build_upload_assets_label
     "offline_outbox_empty_content" -> R.string.offline_outbox_empty_content
     "offline_outbox_encryption_unavailable" -> R.string.offline_outbox_encryption_unavailable
@@ -410,6 +419,7 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "settings_graphics_badge_vulkan_below_1_2" -> R.string.settings_graphics_badge_vulkan_below_1_2
     "settings_graphics_bloom_strength_summary_battery_saver" -> R.string.settings_graphics_bloom_strength_summary_battery_saver
     "settings_graphics_bloom_strength_summary_constrained" -> R.string.settings_graphics_bloom_strength_summary_constrained
+    "settings_graphics_bloom_strength_summary_governor_conserve" -> R.string.settings_graphics_bloom_strength_summary_governor_conserve
     "settings_graphics_bloom_strength_summary_needs_glow" -> R.string.settings_graphics_bloom_strength_summary_needs_glow
     "settings_graphics_bloom_strength_summary_thermal" -> R.string.settings_graphics_bloom_strength_summary_thermal
     "settings_graphics_bounce_light_off" -> R.string.settings_graphics_bounce_light_off
@@ -431,6 +441,7 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "settings_graphics_glow_bloom" -> R.string.settings_graphics_glow_bloom
     "settings_graphics_god_rays_summary_battery_saver" -> R.string.settings_graphics_god_rays_summary_battery_saver
     "settings_graphics_god_rays_summary_constrained" -> R.string.settings_graphics_god_rays_summary_constrained
+    "settings_graphics_god_rays_summary_governor_conserve" -> R.string.settings_graphics_god_rays_summary_governor_conserve
     "settings_graphics_god_rays_summary_thermal" -> R.string.settings_graphics_god_rays_summary_thermal
     "settings_graphics_governor_priority_title" -> R.string.settings_graphics_governor_priority_title
     "settings_graphics_max_attachments_per_avatar_label" -> R.string.settings_graphics_max_attachments_per_avatar_label

@@ -235,7 +235,8 @@ class RezAndDeRezUiContractTest {
         val deleteChipSnippet = worldSrc.substring(deleteChipStart, deleteChipEnd)
         assertTrue(
             "Delete chip must toggle showDeleteConfirm",
-            "showDeleteConfirm = !showDeleteConfirm" in deleteChipSnippet,
+            "showDeleteConfirm = !showDeleteConfirm" in deleteChipSnippet ||
+                "uiState.showDeleteConfirm = !uiState.showDeleteConfirm" in deleteChipSnippet,
         )
         assertFalse(
             "Delete chip must never call session.deleteObject on first tap",

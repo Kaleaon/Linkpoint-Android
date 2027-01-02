@@ -28,7 +28,7 @@ material {
         { type : float3, name : uFogColor },
         { type : float,  name : uFogDensity },
         { type : float,  name : uFogKS },
-        { type : float,  name : uWaterHeight },
+        { type : float,  name : uWaterHeight, precision : high },
         { type : float3, name : uSurfaceAmbient },
         { type : float3, name : uLightColor },
         // Volumetric lighting (Killer Frost water prims, spec §3 `V`, 0/1;
@@ -62,7 +62,7 @@ material {
         { type : float,  name : uRefractionDistortion, default : 0.0 },
         // Shared four-wave analytic vertex displacement matching water.mat / water_lit.mat
         // so the waterline silhouette stays continuous when swapping above/below water.
-        { type : float,  name : uTime, default : 0.0 },
+        { type : float,  name : uTime, default : 0.0, precision : high },
         { type : float,  name : uDynamicWaves, default : 1.0 },
         { type : float4, name : uFrequency },
         { type : float4, name : uPhase },
@@ -86,10 +86,10 @@ vertex {
 fragment {
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
-        vec3 vWorld = variable_world.xyz;
-        vec3 eyePos = getWorldCameraPosition();
-        vec3 toCamera = eyePos - vWorld;
-        float distanceToCamera = length(toCamera);
+        highp vec3 vWorld = variable_world.xyz;
+        highp vec3 eyePos = getWorldCameraPosition();
+        highp vec3 toCamera = eyePos - vWorld;
+        highp float distanceToCamera = length(toCamera);
         vec3 viewDir = toCamera / max(distanceToCamera, 0.0001);
 
         // Compute perturbed water surface normal from dual scrolling EEP normal maps
@@ -97,10 +97,10 @@ fragment {
         // when uUseNormalMap == 0.
         vec3 surfaceNormal = vec3(0.0, 0.0, 1.0);
         if (materialParams.uUseNormalMap > 0.5) {
-            float t = materialParams.uTime * 0.5 * materialParams.uDynamicWaves;
-            vec2 bigWave = vWorld.xy * vec2(0.04, 0.04) + materialParams.uWaveDir1 * t * 0.055;
-            vec2 littleA = vWorld.xy * vec2(0.45, 0.9) + materialParams.uWaveDir2 * t * 0.13;
-            vec2 littleB = vWorld.xy * vec2(0.1, 0.2) + materialParams.uWaveDir1 * t * 0.1;
+            highp float t = materialParams.uTime * 0.5 * materialParams.uDynamicWaves;
+            highp vec2 bigWave = vWorld.xy * vec2(0.04, 0.04) + materialParams.uWaveDir1 * t * 0.055;
+            highp vec2 littleA = vWorld.xy * vec2(0.45, 0.9) + materialParams.uWaveDir2 * t * 0.13;
+            highp vec2 littleB = vWorld.xy * vec2(0.1, 0.2) + materialParams.uWaveDir1 * t * 0.1;
             vec3 wave1 = texture(materialParams_uNormalMap, bigWave).rgb * 2.0 - 1.0;
             vec3 wave2 = texture(materialParams_uNormalMap, littleA).rgb * 2.0 - 1.0;
             vec3 wave3 = texture(materialParams_uNormalMap, littleB).rgb * 2.0 - 1.0;
@@ -133,8 +133,8 @@ fragment {
         // eye-to-fragment distance.
         vec3 view = -viewDir;
         float es = -view.z;
-        float e0 = max(materialParams.uWaterHeight - eyePos.z, 0.0);
-        float l = max(distanceToCamera, 0.1);
+        highp float e0 = max(materialParams.uWaterHeight - eyePos.z, 0.0);
+        highp float l = max(distanceToCamera, 0.1);
         float kd = materialParams.uFogDensity;
         float ks = materialParams.uFogKS;
         float t1 = -kd * pow(0.98, ks * e0);

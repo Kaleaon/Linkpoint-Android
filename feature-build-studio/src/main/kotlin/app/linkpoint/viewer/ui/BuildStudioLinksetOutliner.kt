@@ -43,7 +43,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -336,13 +335,13 @@ fun resolveBuildStudioOutlinerRowColors(
             indexColor = colorScheme.onSurfaceVariant,
         )
     }
-    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val usesWireframeChrome = look.usesWireframeChromePolicy
     val background = colorScheme.subtleContainerTint(
         tone = ContainerTone.PRIMARY,
         highContrast = highContrast,
-        brutalist = isBrutalist,
+        brutalist = usesWireframeChrome,
     )
-    val selectedFg = if (isBrutalist) {
+    val selectedFg = if (usesWireframeChrome) {
         ColorContrast.bestOnColor(
             container = background,
             preferred = colorScheme.onPrimaryContainer,

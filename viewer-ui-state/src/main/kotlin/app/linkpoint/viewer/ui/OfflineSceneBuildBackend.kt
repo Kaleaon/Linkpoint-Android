@@ -1219,6 +1219,7 @@ class OfflineSceneBuildBackend(
         objectId: UUID?,
         name: String,
         source: String,
+        particles: ParticleParams?,
         onError: (String) -> Unit,
     ): ParticleScriptDeployResult {
         val obj = scene.get(localId)
@@ -1228,33 +1229,49 @@ class OfflineSceneBuildBackend(
             return ParticleScriptDeployResult(success = false, errorMessage = msg)
         }
         var capturedError: String? = null
-        val beforeIds = state.taskInventoryFor(localId).map { it.itemId }.toSet()
-        val created = createTaskScript(localId = localId, name = name) { err ->
-            capturedError = err
-            onError(err)
-        }
-        if (!created) {
-            return ParticleScriptDeployResult(success = false, errorMessage = capturedError)
-        }
-        val newScript = state.taskInventoryFor(localId)
-            .lastOrNull { it.isScript && it.itemId !in beforeIds }
-            ?: return ParticleScriptDeployResult(
-                success = false,
-                errorMessage = "Could not locate staged script.",
-            )
-        val saved = updateTaskScriptSource(
-            localId = localId,
-            itemId = newScript.itemId,
-            source = source,
-            onError = { err ->
+        if (
+            rejectIfLocked(localId) { err ->
                 capturedError = err
                 onError(err)
-            },
+            }
+        ) {
+            return ParticleScriptDeployResult(success = false, errorMessage = capturedError)
+        }
+        val parentUuid = obj.fullId ?: UUID(0L, localId)
+        val existing = state.taskInventoryFor(localId)
+        val assetId = UUID.randomUUID()
+        val scriptDefaults = state.defaultCreationPermissions.scripts.sanitized()
+        val item = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = parentUuid,
+            assetId = assetId,
+            name = name.ifBlank { "New Script" },
+            description = "Staged offline script",
+            assetType = 10,
+            invType = 10,
+            ownerMask = InventoryPermissions.PERM_ALL,
+            nextOwnerMask = scriptDefaults.nextOwnerMask,
+            baseMask = InventoryPermissions.PERM_ALL,
+            groupMask = scriptDefaults.groupMask,
+            everyoneMask = scriptDefaults.everyoneMask,
         )
-        return if (saved) {
+        val committed = state.commitMutation(
+            kind = OfflineSceneEditKind.CONTENTS,
+            affectedLocalIds = listOf(localId),
+            label = "Deploy Script",
+        ) {
+            if (particles != null) {
+                scene.updateObjectLocal(localId) { it.copy(particles = particles) }
+            }
+            state.setTaskInventoryInternal(localId, existing + item)
+            state.setTaskAssetTextInternal(assetId, source)
+        }
+        return if (committed) {
             ParticleScriptDeployResult(success = true)
         } else {
-            ParticleScriptDeployResult(success = false, errorMessage = capturedError)
+            val msg = "Could not deploy script."
+            onError(msg)
+            ParticleScriptDeployResult(success = false, errorMessage = msg)
         }
     }
 

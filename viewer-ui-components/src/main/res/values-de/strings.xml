@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">Steuerelement erfasst. Mit Pfeiltasten anpassen, mit Zurück beenden.</string>
     <string name="account_scope_grid_subtitle">%1$s · Änderungen gelten nur für dieses Konto</string>
     <string name="account_scope_reset_action">Für dieses Konto zurücksetzen</string>
+    <string name="account_scope_reset_confirm_action">Zurücksetzen</string>
+    <string name="account_scope_reset_confirm_message">Diese Einstellungen für %1$s auf %2$s auf Standardwerte zurücksetzen? Andere Konten auf diesem Gerät bleiben unverändert.</string>
+    <string name="account_scope_reset_confirm_title">Kontoeinstellungen zurücksetzen?</string>
     <string name="account_scope_saved_for">Gespeichert für %1$s</string>
     <string name="alpha_body_map_action_next_zone">Nächste Körperzone</string>
     <string name="alpha_body_map_action_previous_zone">Vorherige Körperzone</string>
@@ -543,6 +546,9 @@
     <string name="buy_linden_configure_billing">Abrechnung einrichten</string>
     <string name="buy_linden_confirm_cta">%1$s jetzt kaufen</string>
     <string name="buy_linden_current_balance_label">Aktuelles Guthaben</string>
+    <string name="buy_linden_error_purchase_failed">Währungskauf fehlgeschlagen.</string>
+    <string name="buy_linden_error_quote_failed">Aktuelles Angebot konnte nicht abgerufen werden.</string>
+    <string name="buy_linden_error_service_unavailable">Währungsdienst ist nicht verfügbar.</string>
     <string name="buy_linden_estimated_cost_label">Geschätzte Kosten</string>
     <string name="buy_linden_exact_chip">Exakt (%1$s)</string>
     <string name="buy_linden_fetching_quote">Kurs wird abgerufen…</string>
@@ -1047,6 +1053,15 @@
     <string name="core_notice_group_join_failed">Beitritt zur Gruppe fehlgeschlagen</string>
     <string name="core_notice_group_land_contribution_negative">Der Landbeitrag darf nicht negativ sein.</string>
     <string name="core_notice_group_leave_failed">Gruppe konnte nicht verlassen werden</string>
+    <string name="core_notice_guest_handoff_blocked_build_mutation">Objektbearbeitung und Bauen sind im Gastübergabe-Modus gesperrt.</string>
+    <string name="core_notice_guest_handoff_blocked_conference_chat">Ausgehender Konferenzchat ist im Gastübergabe-Modus gesperrt.</string>
+    <string name="core_notice_guest_handoff_blocked_group_chat">Ausgehender Gruppenchat ist im Gastübergabe-Modus gesperrt.</string>
+    <string name="core_notice_guest_handoff_blocked_instant_message">Ausgehende Sofortnachrichten sind im Gastübergabe-Modus gesperrt.</string>
+    <string name="core_notice_guest_handoff_blocked_inventory_mutation">Inventaränderungen sind im Gastübergabe-Modus gesperrt.</string>
+    <string name="core_notice_guest_handoff_blocked_local_chat">Ausgehender Chat ist im Gastübergabe-Modus gesperrt.</string>
+    <string name="core_notice_guest_handoff_blocked_payment">L$-Zahlungen sind im Gastübergabe-Modus gesperrt.</string>
+    <string name="core_notice_guest_handoff_blocked_social_mutation">Soziale und Gruppenänderungen sind im Gastübergabe-Modus gesperrt.</string>
+    <string name="core_notice_guest_handoff_blocked_teleport">Teleports sind im Gastübergabe-Modus gesperrt.</string>
     <plurals name="core_notice_insufficient_balance">
         <item quantity="one">Unzureichendes Guthaben: L$%1$d erforderlich, L$%2$d verfügbar.</item>
         <item quantity="other">Unzureichendes Guthaben: L$%1$d erforderlich, L$%2$d verfügbar.</item>
@@ -1127,6 +1142,7 @@
     <string name="core_notice_rlva_flying_restricted">RLVa-Einschränkung aktiv: Fliegen ist deaktiviert</string>
     <string name="core_notice_rlva_gesture_restricted">Das Abspielen von Gesten ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Das Sitzen auf dem Boden ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_location_restricted">RLVa-Einschränkung aktiv: Standortaktionen sind blockiert</string>
     <string name="core_notice_rlva_outfit_restricted">Das Wechseln von Outfits ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa-Einschränkung aktiv: Öffentlicher Chat ist blockiert</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Das Neuordnen von %1$s-Schichten ist durch RLVa-Einschränkungen blockiert.</string>
@@ -2525,13 +2541,21 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA und MSAA pausierten, während Battery Saver aktiv ist</string>
     <string name="settings_graphics_aa_summary_constrained">TAA und 4x MSAA sind auf leistungsschwachen Geräten deaktiviert; Aus und FXAA bleiben verfügbar</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES unterstützt FXAA und 4x MSAA (ES 2.0 unterstützt 4x MSAA); TAA erfordert Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">OpenGL ES 3.0 verwendet FXAA statt 4x MSAA, solange SSAO, SSR oder Tiefenschärfe aktiviert ist</string>
+    <string name="settings_graphics_aa_summary_governor_conserve">TAA und MSAA werden im sparsamen Bildraten-Modus pausiert</string>
     <string name="settings_graphics_aa_summary_thermal">TAA und MSAA sind pausiert, solange der Überhitzungsschutz aktiv ist</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Pausiert bei aktivem Energiesparmodus, um den Akku zu schonen</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">Auf leistungsschwächeren Geräten deaktiviert, solange optionale Nachbearbeitungseffekte gesperrt sind</string>
     <string name="settings_graphics_adaptive_exposure_summary_es2">Erfordert OpenGL ES 3.0+ (nicht verfügbar unter OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_governor_conserve">Im sparsamen Bildraten-Modus pausiert, um die Bildstabilität zu schützen</string>
     <string name="settings_graphics_adaptive_exposure_summary_off">Aus — hält die Kamerabelichtung fest auf der aktuellen Umgebung</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Passt die Kamerabelichtung sanft zwischen hellen Außenbereichen und schattigen Innenräumen an</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">Pausiert bei aktivem Überhitzungsschutz, um die GPU-Wärme zu senken</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">Bei aktivem Energiesparmodus pausiert, um GPU-Bandbreite zu sparen.</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">Auf leistungsschwächeren Geräten deaktiviert, um die GPU-Speicherbandbreite einzuhalten.</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">Im Sparmodus des Frame-Governors pausiert, um gleichmäßige Frametimes zu schützen.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">Bei aktivem Überhitzungsschutz pausiert, um GPU-Wärme zu reduzieren.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">Während der thermischen Vorstufe auf 4x begrenzt, um die GPU-Temperatur stabil zu halten.</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Wie Welt</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Begrenzt die Sichtweite für entfernte Avatare und ihre Anhänge, ohne die Weltsichtweite zu verringern. Ihr eigener Avatar bleibt immer sichtbar.</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">Weltsichtweite, Frame-Regler oder RLVa begrenzen derzeit die aktive Sichtweite entfernter Avatare.</string>
@@ -2542,6 +2566,7 @@
     <string name="settings_graphics_avatar_lod_tick_range">0,5×–4,0×</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Steuert glTF-2.0-PBR-Materialien an Avatar-Anhängen unabhängig von Welt-Prims und Gelände. Grundfarbe überspringt Normal-, ORM- und Emissions-Maps.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Geräteklasse, Wärmeschutz oder Energiesparmodus deaktivieren derzeit sekundäre PBR-Maps auf Avataren.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_constrained">Auf eingeschränkten Geräten deaktiviert — Avatar-Anhänge verwenden klassische Blinn-Phong-Materialien.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Dynamische Auflösungsskalierung erfordert OpenGL ES 3.0+ (auf OpenGL ES 2.0 nicht verfügbar)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamische bildbasierte Himmelsbeleuchtung (IBL) erfordert OpenGL ES 3.0+ (auf OpenGL ES 2.0 nicht verfügbar)</string>
     <string name="settings_graphics_backend_gpu_skinning_active_filament">Geriggte Avatare &amp; Animesh werden per GPU über Filaments Prim-Kernmaterialien berechnet</string>
@@ -2565,7 +2590,9 @@
     <string name="settings_graphics_badge_governor_conserve">Regler: Sparen</string>
     <string name="settings_graphics_badge_hardware_limit">Hardwarelimit</string>
     <string name="settings_graphics_badge_high_end_tier">High-End-Stufe</string>
+    <string name="settings_graphics_badge_low_battery">Akku niedrig</string>
     <string name="settings_graphics_badge_thermal_limit">Thermisches Limit</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">Thermische Vorstufe</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Vom Android-Spielmodus (Akku) verwaltet</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Vom System-Energiesparmodus verwaltet</string>
     <string name="settings_graphics_bloom_strength_summary_on">Passt die Bloom-Intensität in OpenGL ES &amp; Filament an</string>
@@ -2574,14 +2601,34 @@
     <string name="settings_graphics_dynamic_res_summary_off">Aus — rendert immer in nativer Bildschirmauflösung</string>
     <string name="settings_graphics_dynamic_res_summary_on">Passt die GPU-Renderskalierung in anspruchsvollen Szenen automatisch für flüssige FPS an</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Vom Überhitzungsschutz verwaltet — 3D-Renderskalierung reduziert, um die Gerätetemperatur sicher zu halten</string>
-    <string name="settings_graphics_effects_budget_summary_battery_saver">Bei aktivem Energiesparmodus auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
-    <string name="settings_graphics_effects_budget_summary_constrained">Auf eingeschränkten Geräten auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
-    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES begrenzt %1$s-Effekte auf %2$d lokale Lichter. Gespeicherte Einstellung bleibt erhalten.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_balanced">Im ausgewogenen Bildraten-Modus auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_conserve">Im sparsamen Bildraten-Modus auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
-    <string name="settings_graphics_effects_budget_summary_thermal">Bei aktivem Überhitzungsschutz auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">Während der thermischen Vorstufe automatisch aktiv (auf %1$d%% Skalierung begrenzt), um Temperaturen stabil zu halten</string>
+    <plurals name="settings_graphics_effects_budget_summary_battery_saver">
+        <item quantity="one">Bei aktivem Energiesparmodus auf %1$s (%2$d lokales Licht) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+        <item quantity="other">Bei aktivem Energiesparmodus auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_constrained">
+        <item quantity="one">Auf eingeschränkten Geräten auf %1$s (%2$d lokales Licht) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+        <item quantity="other">Auf eingeschränkten Geräten auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_gles">
+        <item quantity="one">OpenGL ES begrenzt %1$s-Effekte auf %2$d lokales Licht. Gespeicherte Einstellung bleibt erhalten.</item>
+        <item quantity="other">OpenGL ES begrenzt %1$s-Effekte auf %2$d lokale Lichter. Gespeicherte Einstellung bleibt erhalten.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_balanced">
+        <item quantity="one">Im ausgewogenen Bildraten-Modus auf %1$s (%2$d lokales Licht) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+        <item quantity="other">Im ausgewogenen Bildraten-Modus auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_conserve">
+        <item quantity="one">Im sparsamen Bildraten-Modus auf %1$s (%2$d lokales Licht) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+        <item quantity="other">Im sparsamen Bildraten-Modus auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_thermal">
+        <item quantity="one">Bei aktivem Überhitzungsschutz auf %1$s (%2$d lokales Licht) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+        <item quantity="other">Bei aktivem Überhitzungsschutz auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+    </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">Pausiert bei aktivem Energiesparmodus, um den Akku zu schonen</string>
     <string name="settings_graphics_glow_summary_constrained">Auf eingeschränkten Geräten deaktiviert, um die GPU-Füllrate im Rahmen zu halten</string>
+    <string name="settings_graphics_glow_summary_governor_conserve">Im sparsamen Bildraten-Modus pausiert, um die Bildstabilität zu schützen</string>
     <string name="settings_graphics_glow_summary_off">Aus — deaktiviert den Bloom-Nachbearbeitungsschritt</string>
     <string name="settings_graphics_glow_summary_on">Leuchtende Flächen erhalten Bloom — helle Emissionen strahlen weich in die Szene</string>
     <string name="settings_graphics_glow_summary_thermal">Bei aktivem Überhitzungsschutz pausiert, um GPU-Wärme zu reduzieren</string>
@@ -2614,6 +2661,7 @@
     <string name="settings_graphics_max_texture_res_summary">Begrenzt die dekodierte Größe von Welt- und Avatar-Texturen (auf GPU-Hardwaregrenzen) für Schärfe und Speicherbalance</string>
     <string name="settings_graphics_max_texture_res_summary_constrained">Auf eingeschränkten Geräten zum Schutz des Texturspeichers auf %1$dpx begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
     <string name="settings_graphics_max_texture_res_summary_hardware">Durch GPU-Hardwarelimits auf %1$dpx begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
+    <string name="settings_graphics_pbr_materials_summary_constrained">Auf eingeschränkten Geräten deaktiviert — nutzt Standard-Nicht-PBR-Materialien und -terrain</string>
     <string name="settings_graphics_pbr_materials_summary_off">Aus — verwendet klassische diffuse Standardmaterialien und -terrain</string>
     <string name="settings_graphics_pbr_materials_summary_on">Aktiv — rendert glTF-2.0-PBR-Materialien und PBR-Terrainschichten</string>
     <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">Automatisch deaktiviert auf %1$s (erfordert Vulkan 1.2+) — nutzt Standard-Nicht-PBR-Materialien und -terrain</string>
@@ -2629,6 +2677,7 @@
     <string name="settings_graphics_ssao_summary_battery_saver">Angehalten, während Battery Saver aktiv ist, um das Frame Pacing zu schützen</string>
     <string name="settings_graphics_ssao_summary_constrained">Auf eingeschränkten Geräten deaktiviert, um die GPU-Framezeiten im Rahmen zu halten</string>
     <string name="settings_graphics_ssao_summary_gles">Screen-Space Ambient Occlusion erfordert OpenGL ES 3.0+ (unter OpenGL ES 2.0 nicht verfügbar)</string>
+    <string name="settings_graphics_ssao_summary_governor_conserve">Im sparsamen Bildraten-Modus pausiert, um die Bildstabilität zu schützen</string>
     <string name="settings_graphics_ssao_summary_thermal">Bei aktivem Überhitzungsschutz pausiert, um die Gerätetemperatur sicher zu halten</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Aktivieren Sie Atmospheric / Dynamic Sky Lighting oben, um SSR zu aktivieren</string>
     <string name="settings_graphics_ssr_summary_off">Ausgeschaltet — verwendet nur Sky IBL-Reflexionen (schneller bei mobilen GPUs)</string>
@@ -3170,6 +3219,8 @@
     <string name="social_profile_display_name_empty_error">Der Anzeigename kann nicht leer sein.</string>
     <string name="social_profile_display_name_input_label">Name des Displays (%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">Der Anzeigename kann keine Zeilenumbrüche oder Steuerzeichen enthalten.</string>
+    <string name="social_profile_display_name_reset">Zurücksetzen</string>
+    <string name="social_profile_display_name_resetting">Wird zurückgesetzt…</string>
     <string name="social_profile_display_name_save">Name des Updates</string>
     <string name="social_profile_display_name_saving">Aktualisieren…</string>
     <string name="social_profile_display_name_too_long_error">Der Anzeigename muss 31 Zeichen oder weniger betragen.</string>
@@ -3410,6 +3461,8 @@
     <string name="social_rlva_hub_title">RLVa-Sicherheitszentrale</string>
     <string name="social_rlva_last_blocked_preview">Zuletzt blockiert: %1$s von %2$s</string>
     <string name="social_rlva_log_clear">Protokoll leeren</string>
+    <string name="social_rlva_log_clear_confirm_message">Dadurch werden alle aufgezeichneten RLVa-Befehlsprotokolleinträge dieser Sitzung dauerhaft entfernt.</string>
+    <string name="social_rlva_log_clear_confirm_title">RLVa-Befehlsprotokoll leeren?</string>
     <string name="social_rlva_log_empty">In dieser Sitzung wurden noch keine RLVa-Befehle protokolliert.</string>
     <string name="social_rlva_log_owner_trusted">Besitzer vertraut</string>
     <string name="social_rlva_log_status_applied">Angewendet</string>

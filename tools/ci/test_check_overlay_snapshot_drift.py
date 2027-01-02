@@ -273,6 +273,62 @@ class CheckOverlaySnapshotDriftTest(unittest.TestCase):
                 f"Expected promoted COMMERCE_CONFIRMATION_MODAL to require desktop_1024dp, got: {report.errors}",
             )
 
+    def test_ignores_extended_catalog_entries_outside_snapshot_entries(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_minimal_fixture(
+                root,
+                concrete_entries="""
+                ConcreteOverlayEntry(
+                    surfaceId = "core_reader_sheet",
+                    displayName = "Core Reader",
+                    relativeFilePath = "CoreReaderSheet.kt",
+                    archetype = OverlayArchetype.CONTENT_READER_SHEET,
+                    content = { _ -> },
+                ),
+                """,
+                embedded_entries="",
+            )
+            registry_path = root / checker.OVERLAY_REGISTRY_REL
+            registry_path.write_text(
+                """
+                object OverlayRegistry {
+                    val PRIMARY_CATALOG_ENTRIES = listOf(
+                        CatalogOverlayEntry(
+                            catalogId = "places-drawer",
+                            surfaceId = "places_drawer",
+                            displayName = "Places Drawer",
+                            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+                            sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt",
+                            rootTag = "places_drawer",
+                            content = { _ -> },
+                        ),
+                    )
+                    val EXTENDED_CATALOG_ENTRIES: List<CatalogOverlayEntry> by lazy {
+                        listOf(
+                            CatalogOverlayEntry(
+                                catalogId = "extended-only-sheet",
+                                surfaceId = "extended_only_sheet",
+                                displayName = "Extended Only Sheet",
+                                archetype = OverlayArchetype.CONTENT_READER_SHEET,
+                                sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/ExtendedOnlySheet.kt",
+                                rootTag = "extended_only_sheet",
+                                content = { _ -> },
+                            ),
+                        )
+                    }
+                    val CATALOG_ENTRIES = PRIMARY_CATALOG_ENTRIES + EXTENDED_CATALOG_ENTRIES
+                    val SNAPSHOT_ENTRIES = PRIMARY_CATALOG_ENTRIES
+                }
+                """,
+                encoding="utf-8",
+            )
+            report = checker.check_overlay_snapshot_drift(root)
+            self.assertEqual([], report.errors)
+            self.assertEqual(1, report.primary_count)
+            self.assertEqual(1, report.core_count)
+            self.assertEqual(1 * 12 + 1 * 8, report.expected_snapshot_count)
+
 
 if __name__ == "__main__":
     unittest.main()

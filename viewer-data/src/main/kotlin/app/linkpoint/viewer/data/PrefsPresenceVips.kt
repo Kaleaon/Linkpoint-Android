@@ -999,7 +999,7 @@ private fun Prefs.cachedFavoritesStorageKey(gridKey: String, residentName: Strin
     return "cached_favorites_$scope"
 }
 
-private fun Prefs.legacyCachedFavoritesStorageKey(gridKey: String, residentName: String): String? {
+internal fun Prefs.legacyCachedFavoritesStorageKey(gridKey: String, residentName: String): String? {
     val cleanGrid = gridKey.trim().lowercase(Locale.US)
     val cleanName = residentName.trim()
     if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null

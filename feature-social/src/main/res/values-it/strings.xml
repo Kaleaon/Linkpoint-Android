@@ -581,6 +581,16 @@
     <string name="social_chat_group_roster_unblock_personally_cd">Sblocca personalmente %1$s</string>
     <string name="social_chat_group_roster_unmute_text_cd">Riattiva testo di gruppo per %1$s</string>
     <string name="social_chat_group_roster_unmute_voice_cd">Riattiva voce di gruppo per %1$s</string>
+    <plurals name="social_chat_hidden_object_messages">
+        <item quantity="one">%1$d messaggio oggetto nascosto</item>
+        <item quantity="many">%1$d messaggi oggetto nascosti</item>
+        <item quantity="other">%1$d messaggi oggetto nascosti</item>
+    </plurals>
+    <plurals name="social_chat_hidden_other_messages">
+        <item quantity="one">%1$d altro messaggio nascosto</item>
+        <item quantity="many">%1$d altri messaggi nascosti</item>
+        <item quantity="other">%1$d altri messaggi nascosti</item>
+    </plurals>
     <string name="social_chat_history_next_cd">Messaggio inviato successivo</string>
     <string name="social_chat_history_recalling">Richiamo del messaggio inviato</string>
     <string name="social_chat_logs_loading">Caricamento dei registri chat…</string>
@@ -591,12 +601,31 @@
         <item quantity="many">Menziona %1$s, a %2$d metri di distanza</item>
         <item quantity="other">Menziona %1$s, a %2$d metri di distanza</item>
     </plurals>
+    <string name="social_chat_mention_sender">Menziona mittente</string>
     <string name="social_chat_open_profile">Apri profilo</string>
+    <string name="social_chat_quote_reply">Rispondi citando</string>
     <string name="social_chat_remove_bookmark">Rimuovi segnalibro</string>
     <string name="social_chat_save_bookmark">Salva segnalibro</string>
+    <plurals name="social_chat_search_hidden_object_matches">
+        <item quantity="one">%1$d corrispondenza nei messaggi oggetto nascosti</item>
+        <item quantity="many">%1$d corrispondenze nei messaggi oggetto nascosti</item>
+        <item quantity="other">%1$d corrispondenze nei messaggi oggetto nascosti</item>
+    </plurals>
+    <plurals name="social_chat_search_hidden_other_matches">
+        <item quantity="one">%1$d corrispondenza nei messaggi nascosti</item>
+        <item quantity="many">%1$d corrispondenze nei messaggi nascosti</item>
+        <item quantity="other">%1$d corrispondenze nei messaggi nascosti</item>
+    </plurals>
     <string name="social_chat_send_im">Invia IM</string>
     <string name="social_chat_slash_command_chip_cd">Inserisci comando %1$s (%2$s)</string>
     <string name="social_chat_slash_command_hint_cd">Sintassi del comando %1$s (%2$s)</string>
+    <string name="social_chat_source_filter_active_label">Filtro: %1$s</string>
+    <string name="social_chat_source_filter_all">Tutti</string>
+    <string name="social_chat_source_filter_empty">Nessun messaggio corrisponde a questo filtro.</string>
+    <string name="social_chat_source_filter_group_cd">Filtri origine chat locale</string>
+    <string name="social_chat_source_filter_objects">Oggetti</string>
+    <string name="social_chat_source_filter_residents">Residenti</string>
+    <string name="social_chat_source_filter_show_all">Mostra tutto</string>
     <string name="social_chat_unblock_resident">Sblocca residente</string>
     <string name="social_contact_set_color_swatch_cd">Campione colore %1$d</string>
     <string name="social_contact_sets_alerts_muted">Avvisi disattivati</string>
@@ -693,6 +722,52 @@
     <string name="social_logs_sync_dm_summary">Unisce gli IM diretti recenti di Second Life in memoria di sessione senza scrivere nei registri locali</string>
     <string name="social_logs_sync_dm_title">Sincronizza cronologia messaggi diretti del server</string>
     <string name="social_logs_unknown_error">errore sconosciuto</string>
+    <string name="social_meetup_availability_overlap">Sovrapposizione disponibilità</string>
+    <string name="social_meetup_best_windows_title">Migliori fasce orarie</string>
+    <string name="social_meetup_confidence_high">Alta affidabilità</string>
+    <plurals name="social_meetup_confidence_low_samples">
+        <item quantity="one">Bassa affidabilità (%1$d campione)</item>
+        <item quantity="many">Bassa affidabilità (%1$d campioni)</item>
+        <item quantity="other">Bassa affidabilità (%1$d campioni)</item>
+    </plurals>
+    <string name="social_meetup_confidence_medium">Media affidabilità</string>
+    <string name="social_meetup_empty_history_notice">Nessuna cronologia locale registrata. Quando gli amici vanno online, gli schemi appariranno qui. Puoi comunque scegliere un orario qui sotto.</string>
+    <string name="social_meetup_filter_all_days">Tutti i giorni</string>
+    <string name="social_meetup_filter_weekdays">Feriali</string>
+    <string name="social_meetup_filter_weekends">Fine settimana</string>
+    <plurals name="social_meetup_friends_subtitle">
+        <item quantity="one">%1$s · %2$d amico</item>
+        <item quantity="many">%1$s · %2$d amici</item>
+        <item quantity="other">%1$s · %2$d amici</item>
+    </plurals>
+    <string name="social_meetup_hour_bar_cd">%1$s locale, %2$s SLT, %3$d su %4$d amici di solito online</string>
+    <string name="social_meetup_invite_after_arrival">Invita amici dopo l\'arrivo</string>
+    <string name="social_meetup_invite_copied_feedback">Invito SLT copiato negli appunti.</string>
+    <string name="social_meetup_invite_sent_feedback">Invito SLT inviato e copiato negli appunti.</string>
+    <string name="social_meetup_kit_none">Nessuno</string>
+    <string name="social_meetup_legend_low">Bassa</string>
+    <string name="social_meetup_legend_peak">Picco</string>
+    <string name="social_meetup_look_preset_value">Preset aspetto: %1$s</string>
+    <plurals name="social_meetup_low_confidence_samples">
+        <item quantity="one">Stima iniziale · %1$d campione</item>
+        <item quantity="many">Stima iniziale · %1$d campioni</item>
+        <item quantity="other">Stima iniziale · %1$d campioni</item>
+    </plurals>
+    <string name="social_meetup_outfit_value">Abito: %1$s</string>
+    <string name="social_meetup_pick_look_preset_title">Scegli preset aspetto</string>
+    <string name="social_meetup_pick_outfit_title">Scegli abito</string>
+    <string name="social_meetup_plan_title">Pianifica incontro</string>
+    <string name="social_meetup_ready_kit_title">Kit evento</string>
+    <string name="social_meetup_schedule_action">Programma incontro</string>
+    <string name="social_meetup_scheduled_feedback">Promemoria programmato con Kit evento.</string>
+    <string name="social_meetup_send_slt_invite">Invia invito SLT</string>
+    <string name="social_meetup_slt_hour_suffix">%1$s ora SLT</string>
+    <string name="social_meetup_title_label">Titolo incontro</string>
+    <string name="social_meetup_tracking_disabled_notice">La cronologia locale di presenza è disattivata. Attivala nelle impostazioni o scegli un orario qui sotto.</string>
+    <string name="social_meetup_usually_online_badge">%1$d su %2$d di solito online</string>
+    <string name="social_meetup_venue_label">Luogo o SLURL</string>
+    <string name="social_meetup_venue_placeholder">Nome regione o SLURL secondlife://</string>
+    <string name="social_meetup_window_subtitle">%1$s – %2$s SLT · %3$d su %4$d amici · %5$s</string>
     <plurals name="social_people_friend_rez_day_in_days">
         <item quantity="one">Anniversario tra %1$d giorno</item>
         <item quantity="many">Anniversario tra %1$d giorni</item>
@@ -741,6 +816,8 @@
     <string name="social_presence_non_friends_auto_reply_label">Risposta auto per non amici</string>
     <string name="social_presence_non_friends_auto_response_summary">Risponde automaticamente agli IM dal vivo dei residenti non presenti nella tua lista amici</string>
     <string name="social_presence_non_friends_auto_response_title">Risposta automatica ai non amici</string>
+    <string name="social_presence_reset_confirm_message">Ripristinare le risposte automatiche Assente e Occupato e le regole di presenza ai valori predefiniti per %1$s su %2$s?</string>
+    <string name="social_presence_reset_confirm_title">Ripristinare le impostazioni di presenza?</string>
     <string name="social_presence_standalone_auto_reply_label">Risposta automatica autonoma</string>
     <string name="social_presence_standalone_auto_response_summary">Risponde automaticamente agli IM dal vivo restando Online</string>
     <string name="social_presence_status_chip_action">Stato presenza %1$s. Tocca per cambiare.</string>
@@ -943,6 +1020,24 @@
     <string name="uri_group_inspector_title">Info gruppo</string>
     <string name="venue_profile_auto_revert_summary">Ripristina le impostazioni precedenti all’uscita</string>
     <string name="venue_profile_auto_revert_title">Ripristina automaticamente all’uscita dalla parcella</string>
+    <plurals name="venue_profile_avatar_budgets_attachments_cap">
+        <item quantity="one">%1$d allegato</item>
+        <item quantity="many">%1$d allegati</item>
+        <item quantity="other">%1$d allegati</item>
+    </plurals>
+    <string name="venue_profile_avatar_budgets_attachments_unlimited">All. illimitati</string>
+    <string name="venue_profile_avatar_budgets_cpu_skinning">Skin CPU</string>
+    <string name="venue_profile_avatar_budgets_default">Auto · Come il mondo</string>
+    <string name="venue_profile_avatar_budgets_draw">Distanza %1$d m</string>
+    <string name="venue_profile_avatar_budgets_lod">Dettaglio %1$sx</string>
+    <plurals name="venue_profile_avatar_budgets_non_impostor_cap">
+        <item quantity="one">Max %1$d avatar completo</item>
+        <item quantity="many">Max %1$d avatar completi</item>
+        <item quantity="other">Max %1$d avatar completi</item>
+    </plurals>
+    <string name="venue_profile_avatar_budgets_non_impostor_unlimited">Avatar illimitati</string>
+    <string name="venue_profile_avatar_budgets_pbr">Materiale PBR %1$s</string>
+    <string name="venue_profile_avatar_budgets_physics">Fisica %1$d%%</string>
     <string name="venue_profile_close_cd">Chiudi profilo luogo</string>
     <string name="venue_profile_complexity_k_arc">%1$d mila ARC</string>
     <string name="venue_profile_complexity_unlimited">Illimitato</string>
@@ -963,7 +1058,10 @@
     <string name="venue_profile_quick_prefs_unsaved">Non salvato</string>
     <string name="venue_profile_reset_button">Ripristina predefiniti</string>
     <string name="venue_profile_resume_button">Riprendi</string>
+    <string name="venue_profile_row_avatar_budgets">Budget avatar</string>
     <string name="venue_profile_row_complexity">Complessità avatar</string>
+    <string name="venue_profile_row_friends_only">Solo amici</string>
+    <string name="venue_profile_row_governor_priority">Priorità regolatore</string>
     <string name="venue_profile_row_graphics">Grafica</string>
     <string name="venue_profile_row_media">Media parcella</string>
     <string name="venue_profile_row_minimap">Minimappa</string>
@@ -1008,7 +1106,9 @@
     </plurals>
     <string name="world_chat_toast_open_history_action">Apri chat locale recente</string>
     <string name="world_minimap_about_land">Informazioni sul terreno</string>
+    <string name="world_minimap_action_inspect_crosshair">Ispeziona particella al mirino</string>
     <string name="world_minimap_action_inspect_target">Ispeziona %1$s</string>
+    <string name="world_minimap_action_open_pin">Apri segnaposto %1$s</string>
     <string name="world_minimap_action_teleport_center">Teletrasportati al centro della regione</string>
     <string name="world_minimap_action_teleport_target">Teletrasportati da %1$s</string>
     <string name="world_minimap_action_walk_center">Cammina verso il centro della regione</string>
@@ -1023,11 +1123,21 @@
     <string name="world_minimap_callout_walk">Cammina</string>
     <string name="world_minimap_chat_rings">Anelli distanza chat</string>
     <string name="world_minimap_clear_all_marks">Cancella tutti i contrassegni</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="one">%1$d contrassegno avatar rimosso</item>
+        <item quantity="many">%1$d contrassegni avatar rimossi</item>
+        <item quantity="other">%1$d contrassegni avatar rimossi</item>
+    </plurals>
     <string name="world_minimap_close_cd">Chiudi minimappa</string>
     <string name="world_minimap_masked_resident_name">Un residente</string>
     <string name="world_minimap_menu_cd">Opzioni minimappa</string>
     <string name="world_minimap_nearest_avatar_fallback">avatar più vicino</string>
     <string name="world_minimap_north_up">Nord in alto</string>
+    <string name="world_minimap_parcel_callout_dismiss_cd">Chiudi dettagli parcella</string>
+    <string name="world_minimap_parcel_for_sale_price">In vendita · L$ %1$s</string>
+    <string name="world_minimap_parcel_group_owned">Di proprietà del gruppo</string>
+    <string name="world_minimap_parcel_loading">Caricamento parcella…</string>
+    <string name="world_minimap_parcel_unnamed">Parcella</string>
     <string name="world_minimap_recenter">Ricentra</string>
     <string name="world_minimap_relationship_blocked">Bloccato</string>
     <string name="world_minimap_relationship_friend">Amico</string>
@@ -1038,7 +1148,12 @@
     <string name="world_minimap_show_objects">Mostra oggetti</string>
     <string name="world_minimap_show_parcels_for_sale">Mostra parcelle in vendita</string>
     <string name="world_minimap_show_property_lines">Mostra confini di proprietà</string>
+    <string name="world_minimap_soft_key_inspect">Ispeziona</string>
+    <string name="world_minimap_soft_key_open_pin">Apri segnaposto</string>
     <string name="world_minimap_state_camera_up">Fotocamera in alto</string>
+    <string name="world_minimap_state_crosshair_coords">mirino %1$d, %2$d</string>
+    <string name="world_minimap_state_crosshair_hidden">posizione mirino nascosta</string>
+    <string name="world_minimap_state_crosshair_pin">segnaposto %1$s</string>
     <string name="world_minimap_state_north_up">Nord in alto</string>
     <string name="world_minimap_state_with_waypoint">%1$s, punto di passaggio %2$s</string>
     <string name="world_minimap_state_with_waypoint_active">%1$s, punto di passaggio attivo</string>

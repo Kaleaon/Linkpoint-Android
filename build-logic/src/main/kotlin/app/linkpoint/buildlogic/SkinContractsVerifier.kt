@@ -138,6 +138,7 @@ object SkinContractsVerifier {
                     "BRUTALIST_BLOCK",
                     "TACTILE_DOT",
                     "SOFT_BADGE_DOT",
+                    "ART_DECO_DIAMOND",
                 ),
             "ToolPanelLeadingBadge" to
                 setOf(
@@ -265,6 +266,7 @@ object SkinContractsVerifier {
                     "DOUBLE_EDITORIAL",
                     "ART_DECO_RULE",
                     "STARGATE_TACTICAL_RULE",
+                    "PIP_BOY_TELEMETRY_RULE",
                 ),
         )
     private const val UPSTREAM_DESIGN_RAW_BASE_URL =

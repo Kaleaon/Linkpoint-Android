@@ -62,6 +62,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.GraphicsMode
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -73,6 +74,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class EstateTelehubDialogComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -245,8 +247,10 @@ class EstateTelehubDialogComposeRobolectricTest {
             }
         }
 
-        // Open Region tab and tap Manage Telehub…
+        // Open Region tab, expand Region flags accordion, and tap Manage Telehub…
         val _ = composeRule.onNodeWithTag("estate_admin_tab_region").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("estate_region_flags_accordion").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("estate_region_manage_telehub_btn")
             .performScrollTo()
@@ -508,10 +512,10 @@ class EstateTelehubDialogComposeRobolectricTest {
 
         val connectBtn = composeRule.onNodeWithTag("estate_telehub_connect_btn")
         val _ = connectBtn.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val connectBounds = connectBtn.getUnclippedBoundsInRoot()
 
         val addBtn = composeRule.onNodeWithTag("estate_telehub_add_spawnpoint_btn")
         val _ = addBtn.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val connectBounds = connectBtn.getUnclippedBoundsInRoot()
         val addBounds = addBtn.getUnclippedBoundsInRoot()
 
         assertTrue(
@@ -598,7 +602,7 @@ class EstateTelehubDialogComposeRobolectricTest {
         val countingDispatcher = object : CoroutineDispatcher() {
             override fun dispatch(context: CoroutineContext, block: Runnable) {
                 val _ = computeCount.incrementAndGet()
-                Dispatchers.Default.dispatch(context, block)
+                block.run()
             }
         }
 

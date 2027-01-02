@@ -401,6 +401,19 @@ internal class ViewerSessionInventoryDelegate(
     override fun rlvaLandPurchaseBlockReason(rlvaEnabled: Boolean): SessionNoticeReason? = with(session) {
         (worldInteractionRlvaGate.canBuyLandOrPass(rlvaEnabled) as? WorldInteractionRlvaGate.Decision.Blocked)?.typedReason
     }
+    override fun rlvaLandEditBlockReason(
+        localId: Long?,
+        objectId: UUID?,
+        rlvaEnabled: Boolean,
+    ): SessionNoticeReason? = with(session) {
+        (
+            worldInteractionRlvaGate.canModifyLandOrReturnObjects(
+                localId = localId,
+                objectId = objectId,
+                rlvaEnabled = rlvaEnabled,
+            ) as? WorldInteractionRlvaGate.Decision.Blocked
+            )?.typedReason
+    }
     override fun queryRlvaSitReach(
         targetId: UUID?,
         rlvaEnabled: Boolean,
@@ -412,6 +425,10 @@ internal class ViewerSessionInventoryDelegate(
     override fun receivedItemsOrObjectsFolderId(): UUID = with(session) { receivedItemsOrObjectsFolderIdImpl() }
     override suspend fun renameInventoryFolderResult(folderId: UUID, newName: String): OutfitActionResult = with(session) { renameInventoryFolderResultImpl(folderId, newName) }
     override suspend fun deleteInventoryFolderResult(folderId: UUID): OutfitActionResult = with(session) { deleteInventoryFolderResultImpl(folderId) }
+    override suspend fun deleteInventoryFoldersResult(
+        folderIds: List<UUID>,
+        maxConcurrency: Int,
+    ): BulkInventoryResult = with(session) { deleteInventoryFoldersResultImpl(folderIds, maxConcurrency) }
     override suspend fun readNotecard(assetId: UUID): Pair<String, List<SlurlDestination>> = with(session) { readNotecardImpl(assetId) }
     override fun dropInventoryItemResult(itemId: UUID, attachmentPointName: String): OutfitActionResult = with(session) { dropInventoryItemResultImpl(itemId, attachmentPointName) }
     override fun rezInventoryItemResult(

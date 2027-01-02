@@ -211,9 +211,10 @@ internal suspend fun ViewerSession.teardown(
         _parcelAllowsFly.value = true
         resetCombatStateInternal(clearLog = true)
         _locomotion.value = AoLocomotionState()
-        rlva.clearAll()
+        rlva.clearAll(clearAuditLog = true)
         _rlvaRestrictions.value = emptyList()
         _rlvaVisionSphere.value = RlvaVisionSphereState.INACTIVE
+        _rlvaAuditLog.value = emptyList()
         lslBridge.onSessionDisconnected()
         _teleportSession.value = null
         _teleportHistory.value = TeleportHistoryState()
@@ -254,6 +255,7 @@ internal fun ViewerSession.resetEventQueueAndTeleportState() {
     teleportRetriesLeft = 0
     awaitingRetryStart = false
     arrivedAt = 0L
+    lastRegionHandshake = null
     teleportProtocolStage = TeleportProtocolStage.IDLE
     lastTeleportProgressMessage = ""
 }
@@ -288,6 +290,8 @@ internal fun ViewerSession.resetSharedSessionState(uploadCancelReason: String? =
     clearDialogHistoryAndMacros(fromDisconnect = false)
     _scriptPermissions.value = emptyList()
     _scriptDebugState.value = scriptDebugStore.clearAll(clearHistory = true)
+    rlva.clearAuditLog()
+    _rlvaAuditLog.value = emptyList()
     _regionDebugConsoleState.value = regionDebugConsoleStore.reset()
     overheadChatBuffer.clear()
     _experiencePermissions.value = emptyList()

@@ -68,6 +68,14 @@ internal fun PressEditorialShell(
                 dividerThickness = chromeRuleWidth,
                 highContrast = state.look.highContrast,
             )
+            val activeSafetyPillCount = if (compactPolicy.mergeHeaderIntoRail) {
+                rememberActiveCompactRailSafetyPillCount(state)
+            } else {
+                0
+            }
+            val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+                SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+            )
             val railBudget = resolvePressRailChromeBudget(
                 baseGap = railBaseGap,
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
@@ -75,6 +83,8 @@ internal fun PressEditorialShell(
                 fontScale = currentEffectiveFontScale(),
                 highContrast = state.look.highContrast,
                 itemCount = state.navLayout.wideItems.size,
+                activeSafetyPillCount = activeSafetyPillCount,
+                safetyPillSpacing = safetyPillSpacing,
             )
             ScrollableShellRail(
                 baseWidth = resolveTextOnlyPackRailBaseWidth(packGeometry),
@@ -201,10 +211,12 @@ internal fun PressEditorialShell(
                     }
                     val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
                     ShellHeaderWithBottomRule(
-                        overlayRule = collapseHeader,
+                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
                         rule = {
                             ThemedHorizontalDivider(
-                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding),
+                                modifier = Modifier
+                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                                    .testTag("shell_press_masthead_rule"),
                                 style = ThemedDividerStyle.DOUBLE_EDITORIAL,
                             )
                         },
@@ -215,7 +227,7 @@ internal fun PressEditorialShell(
                                 start = LocalLinkpointDensity.current.sectionSpacing,
                                 end = LocalLinkpointDensity.current.compactSpacing,
                                 top = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
-                                bottom = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.compactSpacing,
+                                bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                             ),
                             titleStyle = mastheadTitleStyle,
                             subtitleStyle = mastheadSubtitleStyle,

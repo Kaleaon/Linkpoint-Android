@@ -7,7 +7,11 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.viewer.world.shared.DiffuseTransmissionChannelMask
+import app.linkpoint.viewer.world.shared.DiffuseTransmissionPackCache
+import app.linkpoint.viewer.world.shared.DiffuseTransmissionPackKey
 import app.linkpoint.viewer.world.shared.PackedClearcoatResult
+import app.linkpoint.viewer.world.shared.PackedDiffuseTransmissionResult
 import app.linkpoint.viewer.world.shared.PackedSheenResult
 import app.linkpoint.viewer.world.shared.PackedSpecularResult
 import app.linkpoint.viewer.world.shared.PackedTransmissionThicknessResult
@@ -172,6 +176,16 @@ class GlesSplitMaterialEvictionTest {
         )
     }
 
+    private fun packedDiffuseTransmission(): PackedDiffuseTransmissionResult {
+        val data = mipData(TexturePixelFormat.RGBA8, TextureUsage.SRGB_COLOR, 4)
+        return PackedDiffuseTransmissionResult(
+            data = data,
+            bakedTransforms = false,
+            outputTransform = TextureTransform(),
+            estimatedBytes = data.levels.sumOf { it.size.toLong() },
+        )
+    }
+
     private fun solidRgba8(): TextureData = TextureData(
         width = 4,
         height = 4,
@@ -190,6 +204,7 @@ class GlesSplitMaterialEvictionTest {
         clearcoatGlId: Int = 0,
         sheenGlId: Int = 0,
         transmissionThicknessGlId: Int = 0,
+        diffuseTransmissionChannelMask: Float = DiffuseTransmissionChannelMask.NONE,
     ): GlesDrawItem<String> = GlesDrawItem(
         localId = 1L,
         mesh = "mesh",
@@ -227,6 +242,7 @@ class GlesSplitMaterialEvictionTest {
         hasSheenMap = sheenGlId != 0,
         transmissionThicknessTexGlId = transmissionThicknessGlId,
         hasTransmissionThicknessMap = transmissionThicknessGlId != 0,
+        diffuseTransmissionChannelMask = diffuseTransmissionChannelMask,
     )
 
     @Test
@@ -268,10 +284,18 @@ class GlesSplitMaterialEvictionTest {
         assertFalse(ttKey.referencesLocalTexture())
         assertTrue(SplitTransmissionThicknessKey(local, t, b, t, 4).referencesLocalTexture())
         assertTrue(SplitTransmissionThicknessKey(a, t, local, t, 4).referencesLocalTexture())
+
+        val dtKey = DiffuseTransmissionPackKey(a, t, b, t, 4)
+        assertTrue(dtKey.referencesSourceTexture(a))
+        assertTrue(dtKey.referencesSourceTexture(b))
+        assertFalse(dtKey.referencesSourceTexture(c))
+        assertFalse(dtKey.referencesLocalTexture())
+        assertTrue(DiffuseTransmissionPackKey(local, t, b, t, 4).referencesLocalTexture())
+        assertTrue(DiffuseTransmissionPackKey(a, t, local, t, 4).referencesLocalTexture())
     }
 
     @Test
-    fun `all four GLES GPU split-material caches evict selectively, update anisotropy set, invoke callback, and delete GL texture`() {
+    fun `all five GLES GPU split-material caches evict selectively, update anisotropy set, invoke callback, and delete GL texture`() {
         val targetId = UUID.randomUUID()
         val otherA = UUID.randomUUID()
         val otherB = UUID.randomUUID()
@@ -403,11 +427,47 @@ class GlesSplitMaterialEvictionTest {
             assertTrue(cache.setAnisotropy(4f))
             assertEquals(listOf(eKeep.glId), glOps.floatParams.map { it.first })
         }
+
+        // 5. GlesDiffuseTransmissionCache
+        run {
+            val glOps = RecordingGlOps(nextHandle = 500)
+            val cache = GlesDiffuseTransmissionCache(glOps = glOps, isEs3 = true, maxTextureAnisotropy = 8f)
+            val beforeDestroy = ArrayList<Int>()
+            cache.onBeforeDestroyTexture = { beforeDestroy += it }
+
+            val matchingFirst = DiffuseTransmissionPackKey(targetId, t, otherA, t, 4)
+            val matchingSecond = DiffuseTransmissionPackKey(otherA, t, targetId, t, 4)
+            val localKey = DiffuseTransmissionPackKey(localId, t, otherB, t, 4)
+            val unrelated = DiffuseTransmissionPackKey(otherA, t, otherB, t, 4)
+
+            val e1 = checkNotNull(cache.getOrUpload(matchingFirst, packedDiffuseTransmission(), useSrgbInternalFormat = true))
+            val e2 = checkNotNull(cache.getOrUpload(matchingSecond, packedDiffuseTransmission(), useSrgbInternalFormat = true))
+            val eLocal = checkNotNull(cache.getOrUpload(localKey, packedDiffuseTransmission(), useSrgbInternalFormat = true))
+            val eKeep = checkNotNull(cache.getOrUpload(unrelated, packedDiffuseTransmission(), useSrgbInternalFormat = true))
+
+            assertEquals(2, cache.evictBySourceTextureId(targetId))
+            assertNull(cache.peek(matchingFirst))
+            assertNull(cache.peek(matchingSecond))
+            assertNotNull(cache.peek(localKey))
+            assertNotNull(cache.peek(unrelated))
+            assertEquals(listOf(e1.glId, e2.glId), beforeDestroy)
+            assertEquals(listOf(e1.glId, e2.glId), glOps.deletedIds)
+
+            assertEquals(1, cache.evictLocalTextures())
+            assertNull(cache.peek(localKey))
+            assertNotNull(cache.peek(unrelated))
+            assertEquals(listOf(e1.glId, e2.glId, eLocal.glId), beforeDestroy)
+            assertEquals(listOf(e1.glId, e2.glId, eLocal.glId), glOps.deletedIds)
+
+            glOps.floatParams.clear()
+            assertTrue(cache.setAnisotropy(4f))
+            assertEquals(listOf(eKeep.glId), glOps.floatParams.map { it.first })
+        }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `all four CPU pack caches evict matching entries and cancel matching in-flight jobs while preserving unrelated work`() = runTest {
+    fun `all five CPU pack caches evict matching entries and cancel matching in-flight jobs while preserving unrelated work`() = runTest {
         val targetId = UUID.randomUUID()
         val otherA = UUID.randomUUID()
         val otherB = UUID.randomUUID()
@@ -567,6 +627,67 @@ class GlesSplitMaterialEvictionTest {
                 assertNull(cache.get(cachedMatch))
                 assertNotNull(cache.get(cachedKeep))
             }
+
+            // 5. DiffuseTransmissionPackCache
+            run {
+                val localId = localTextureId()
+                val cache = DiffuseTransmissionPackCache(workerScope = scope, ownsScope = false)
+                val cachedMatch = DiffuseTransmissionPackKey(targetId, t, otherA, t, 4)
+                val cachedLocal = DiffuseTransmissionPackKey(localId, t, otherA, t, 4)
+                val cachedKeep = DiffuseTransmissionPackKey(otherA, t, otherB, t, 4)
+                val _ = cache.put(cachedMatch, packedDiffuseTransmission())
+                val _ = cache.put(cachedLocal, packedDiffuseTransmission())
+                val _ = cache.put(cachedKeep, packedDiffuseTransmission())
+
+                val startedTarget = CompletableDeferred<Unit>()
+                val canceledTarget = CompletableDeferred<Unit>()
+                val gateKeep = CompletableDeferred<Unit>()
+                val readyKeep = CompletableDeferred<Unit>()
+
+                val inFlightMatch = DiffuseTransmissionPackKey(otherB, t, targetId, t, 8)
+                val inFlightKeep = DiffuseTransmissionPackKey(otherA, t, otherB, t, 8)
+
+                assertNull(
+                    cache.getOrEnqueue(
+                        key = inFlightMatch,
+                        fetchUncompressed = { _, _ ->
+                            val _ = startedTarget.complete(Unit)
+                            try {
+                                CompletableDeferred<TextureData?>().await()
+                            } catch (e: CancellationException) {
+                                val _ = canceledTarget.complete(Unit)
+                                throw e
+                            }
+                        },
+                    ),
+                )
+                assertNull(
+                    cache.getOrEnqueue(
+                        key = inFlightKeep,
+                        fetchUncompressed = { _, _ ->
+                            gateKeep.await()
+                            solidRgba8()
+                        },
+                        onReady = { val _ = readyKeep.complete(Unit) },
+                    ),
+                )
+
+                startedTarget.await()
+                assertEquals(1, cache.evictBySourceTextureId(targetId))
+                canceledTarget.await()
+                assertNull(cache.get(cachedMatch))
+                assertNotNull(cache.get(cachedLocal))
+                assertNotNull(cache.get(cachedKeep))
+
+                assertEquals(1, cache.evictLocalTextures())
+                assertNull(cache.get(cachedLocal))
+                assertNotNull(cache.get(cachedKeep))
+
+                val _ = gateKeep.complete(Unit)
+                readyKeep.await()
+                assertNotNull(cache.get(inFlightKeep))
+                assertNull(cache.get(inFlightMatch))
+            }
         } finally {
             scope.cancel()
         }
@@ -586,56 +707,67 @@ class GlesSplitMaterialEvictionTest {
         val ccGpu = GlesSplitClearcoatCache(glOps = glOps, isEs3 = true)
         val sheenGpu = GlesSplitSheenCache(glOps = glOps, isEs3 = true)
         val ttGpu = GlesSplitTransmissionThicknessCache(glOps = glOps, isEs3 = true)
+        val dtGpu = GlesDiffuseTransmissionCache(glOps = glOps, isEs3 = true)
 
         val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
         val specCpu = SplitSpecularPackCache(workerScope = scope, ownsScope = false)
         val ccCpu = SplitClearcoatPackCache(workerScope = scope, ownsScope = false)
         val sheenCpu = SplitSheenPackCache(workerScope = scope, ownsScope = false)
         val ttCpu = SplitTransmissionThicknessPackCache(workerScope = scope, ownsScope = false)
+        val dtCpu = DiffuseTransmissionPackCache(workerScope = scope, ownsScope = false)
 
         try {
             val specTarget = SplitSpecularKey(targetId, t, serverA, t, 4)
             val ccTarget = SplitClearcoatKey(targetId, t, serverA, t, 4)
             val sheenTarget = SplitSheenKey(targetId, t, serverA, t, 4)
             val ttTarget = SplitTransmissionThicknessKey(targetId, t, serverA, t, 4)
+            val dtTarget = DiffuseTransmissionPackKey(targetId, t, serverA, t, 4)
 
             val specLocal = SplitSpecularKey(localId, t, serverA, t, 4)
             val ccLocal = SplitClearcoatKey(localId, t, serverA, t, 4)
             val sheenLocal = SplitSheenKey(localId, t, serverA, t, 4)
             val ttLocal = SplitTransmissionThicknessKey(localId, t, serverA, t, 4)
+            val dtLocal = DiffuseTransmissionPackKey(localId, t, serverA, t, 4)
 
             val specKeep = SplitSpecularKey(serverA, t, serverB, t, 4)
             val ccKeep = SplitClearcoatKey(serverA, t, serverB, t, 4)
             val sheenKeep = SplitSheenKey(serverA, t, serverB, t, 4)
             val ttKeep = SplitTransmissionThicknessKey(serverA, t, serverB, t, 4)
+            val dtKeep = DiffuseTransmissionPackKey(serverA, t, serverB, t, 4)
 
             val eSpecTarget = checkNotNull(specGpu.getOrUpload(specTarget, packedSpecular(), true))
             val eCcTarget = checkNotNull(ccGpu.getOrUpload(ccTarget, packedClearcoat()))
             val eSheenTarget = checkNotNull(sheenGpu.getOrUpload(sheenTarget, packedSheen(), true))
             val eTtTarget = checkNotNull(ttGpu.getOrUpload(ttTarget, packedTransmissionThickness()))
+            val eDtTarget = checkNotNull(dtGpu.getOrUpload(dtTarget, packedDiffuseTransmission(), true))
 
             val _ = specGpu.getOrUpload(specLocal, packedSpecular(), true)
             val _ = ccGpu.getOrUpload(ccLocal, packedClearcoat())
             val _ = sheenGpu.getOrUpload(sheenLocal, packedSheen(), true)
             val _ = ttGpu.getOrUpload(ttLocal, packedTransmissionThickness())
+            val _ = dtGpu.getOrUpload(dtLocal, packedDiffuseTransmission(), true)
 
             val eSpecKeep = checkNotNull(specGpu.getOrUpload(specKeep, packedSpecular(), true))
             val eCcKeep = checkNotNull(ccGpu.getOrUpload(ccKeep, packedClearcoat()))
             val eSheenKeep = checkNotNull(sheenGpu.getOrUpload(sheenKeep, packedSheen(), true))
             val eTtKeep = checkNotNull(ttGpu.getOrUpload(ttKeep, packedTransmissionThickness()))
+            val eDtKeep = checkNotNull(dtGpu.getOrUpload(dtKeep, packedDiffuseTransmission(), true))
 
             val _ = specCpu.put(specTarget, packedSpecular())
             val _ = ccCpu.put(ccTarget, packedClearcoat())
             val _ = sheenCpu.put(sheenTarget, packedSheen())
             val _ = ttCpu.put(ttTarget, packedTransmissionThickness())
+            val _ = dtCpu.put(dtTarget, packedDiffuseTransmission())
             val _ = specCpu.put(specLocal, packedSpecular())
             val _ = ccCpu.put(ccLocal, packedClearcoat())
             val _ = sheenCpu.put(sheenLocal, packedSheen())
             val _ = ttCpu.put(ttLocal, packedTransmissionThickness())
+            val _ = dtCpu.put(dtLocal, packedDiffuseTransmission())
             val _ = specCpu.put(specKeep, packedSpecular())
             val _ = ccCpu.put(ccKeep, packedClearcoat())
             val _ = sheenCpu.put(sheenKeep, packedSheen())
             val _ = ttCpu.put(ttKeep, packedTransmissionThickness())
+            val _ = dtCpu.put(dtKeep, packedDiffuseTransmission())
 
             val drawItems = mutableListOf(
                 drawItemWithSplitTextures(
@@ -650,6 +782,14 @@ class GlesSplitMaterialEvictionTest {
                     sheenGlId = eSheenKeep.glId,
                     transmissionThicknessGlId = eTtKeep.glId,
                 ),
+                drawItemWithSplitTextures(
+                    sheenGlId = eDtTarget.glId,
+                    diffuseTransmissionChannelMask = DiffuseTransmissionChannelMask.FACTOR_AND_COLOR,
+                ),
+                drawItemWithSplitTextures(
+                    sheenGlId = eDtKeep.glId,
+                    diffuseTransmissionChannelMask = DiffuseTransmissionChannelMask.FACTOR_AND_COLOR,
+                ),
             )
             val onAuxDestroy: (Int) -> Unit = { oldGlId ->
                 val _ = rebindOrClearDrawItemsTexture(
@@ -663,6 +803,7 @@ class GlesSplitMaterialEvictionTest {
             ccGpu.onBeforeDestroyTexture = onAuxDestroy
             sheenGpu.onBeforeDestroyTexture = onAuxDestroy
             ttGpu.onBeforeDestroyTexture = onAuxDestroy
+            dtGpu.onBeforeDestroyTexture = onAuxDestroy
 
             // Progressive resolution upgrade (non-zero replacementGlId) must NOT evict split-material caches.
             assertEquals(
@@ -678,14 +819,18 @@ class GlesSplitMaterialEvictionTest {
                     splitSheenPackCache = sheenCpu,
                     splitTransmissionThicknessGpuCache = ttGpu,
                     splitTransmissionThicknessPackCache = ttCpu,
+                    diffuseTransmissionGpuCache = dtGpu,
+                    diffuseTransmissionPackCache = dtCpu,
                 ),
             )
             assertNotNull(specGpu.peek(specTarget))
             assertNotNull(specCpu.get(specTarget))
+            assertNotNull(dtGpu.peek(dtTarget))
+            assertNotNull(dtCpu.get(dtTarget))
 
-            // Real eviction (replacementGlId == null) evicts all 4 GPU + 4 CPU entries for targetId and scrubs draw item 0.
+            // Real eviction (replacementGlId == null) evicts all 5 GPU + 5 CPU entries for targetId and scrubs target draw items.
             assertEquals(
-                8,
+                10,
                 evictGlesSplitMaterialCachesOnTextureDestroy(
                     textureId = targetId,
                     replacementGlId = null,
@@ -697,6 +842,8 @@ class GlesSplitMaterialEvictionTest {
                     splitSheenPackCache = sheenCpu,
                     splitTransmissionThicknessGpuCache = ttGpu,
                     splitTransmissionThicknessPackCache = ttCpu,
+                    diffuseTransmissionGpuCache = dtGpu,
+                    diffuseTransmissionPackCache = dtCpu,
                 ),
             )
             assertEquals(0, drawItems[0].specularTexGlId)
@@ -707,18 +854,26 @@ class GlesSplitMaterialEvictionTest {
             assertFalse(drawItems[0].hasClearcoatMap)
             assertFalse(drawItems[0].hasSheenMap)
             assertFalse(drawItems[0].hasTransmissionThicknessMap)
+            assertEquals(0, drawItems[2].sheenTexGlId)
+            assertFalse(drawItems[2].hasSheenMap)
+            assertEquals(DiffuseTransmissionChannelMask.NONE, drawItems[2].diffuseTransmissionChannelMask)
 
-            // Unrelated draw item and caches remain intact.
+            // Unrelated draw items and caches remain intact.
             assertEquals(eSpecKeep.glId, drawItems[1].specularTexGlId)
             assertEquals(eCcKeep.glId, drawItems[1].clearcoatTexGlId)
             assertEquals(eSheenKeep.glId, drawItems[1].sheenTexGlId)
             assertEquals(eTtKeep.glId, drawItems[1].transmissionThicknessTexGlId)
+            assertEquals(eDtKeep.glId, drawItems[3].sheenTexGlId)
+            assertTrue(drawItems[3].hasSheenMap)
+            assertEquals(DiffuseTransmissionChannelMask.FACTOR_AND_COLOR, drawItems[3].diffuseTransmissionChannelMask)
 
-            // replacementGlId == 0 also triggers eviction (re-seed one entry to verify).
+            // replacementGlId == 0 also triggers eviction (re-seed specular and diffuse-transmission entries to verify).
             val _ = specGpu.getOrUpload(specTarget, packedSpecular(), true)
             val _ = specCpu.put(specTarget, packedSpecular())
+            val _ = dtGpu.getOrUpload(dtTarget, packedDiffuseTransmission(), true)
+            val _ = dtCpu.put(dtTarget, packedDiffuseTransmission())
             assertEquals(
-                2,
+                4,
                 evictGlesSplitMaterialCachesOnTextureDestroy(
                     textureId = targetId,
                     replacementGlId = 0,
@@ -730,14 +885,18 @@ class GlesSplitMaterialEvictionTest {
                     splitSheenPackCache = sheenCpu,
                     splitTransmissionThicknessGpuCache = ttGpu,
                     splitTransmissionThicknessPackCache = ttCpu,
+                    diffuseTransmissionGpuCache = dtGpu,
+                    diffuseTransmissionPackCache = dtCpu,
                 ),
             )
             assertNull(specGpu.peek(specTarget))
             assertNull(specCpu.get(specTarget))
+            assertNull(dtGpu.peek(dtTarget))
+            assertNull(dtCpu.get(dtTarget))
 
-            // Local texture eviction clears all 4 GPU + 4 CPU local-texture entries while preserving non-local server entries.
+            // Local texture eviction clears all 5 GPU + 5 CPU local-texture entries while preserving non-local server entries.
             assertEquals(
-                8,
+                10,
                 evictGlesSplitMaterialLocalTextures(
                     splitSpecularGpuCache = specGpu,
                     splitSpecularPackCache = specCpu,
@@ -747,25 +906,31 @@ class GlesSplitMaterialEvictionTest {
                     splitSheenPackCache = sheenCpu,
                     splitTransmissionThicknessGpuCache = ttGpu,
                     splitTransmissionThicknessPackCache = ttCpu,
+                    diffuseTransmissionGpuCache = dtGpu,
+                    diffuseTransmissionPackCache = dtCpu,
                 ),
             )
             assertNull(specGpu.peek(specLocal))
             assertNull(ccGpu.peek(ccLocal))
             assertNull(sheenGpu.peek(sheenLocal))
             assertNull(ttGpu.peek(ttLocal))
+            assertNull(dtGpu.peek(dtLocal))
             assertNull(specCpu.get(specLocal))
             assertNull(ccCpu.get(ccLocal))
             assertNull(sheenCpu.get(sheenLocal))
             assertNull(ttCpu.get(ttLocal))
+            assertNull(dtCpu.get(dtLocal))
 
             assertNotNull(specGpu.peek(specKeep))
             assertNotNull(ccGpu.peek(ccKeep))
             assertNotNull(sheenGpu.peek(sheenKeep))
             assertNotNull(ttGpu.peek(ttKeep))
+            assertNotNull(dtGpu.peek(dtKeep))
             assertNotNull(specCpu.get(specKeep))
             assertNotNull(ccCpu.get(ccKeep))
             assertNotNull(sheenCpu.get(sheenKeep))
             assertNotNull(ttCpu.get(ttKeep))
+            assertNotNull(dtCpu.get(dtKeep))
         } finally {
             scope.cancel()
         }

@@ -3,6 +3,9 @@ package app.linkpoint.viewer.data
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.SessionActionResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.UUID
@@ -22,6 +25,7 @@ enum class OfflineOutboxSyncFailureCode {
     NETWORK_ERROR,
     BUILD_FILE_UNAVAILABLE,
     BUILD_PREFLIGHT_BLOCKED,
+    BUILD_IN_PLACE_UPDATE_APPROVAL_REQUIRED,
     BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
     BUILD_CONFLICT_DETECTED,
     BUILD_REGION_MISMATCH,
@@ -38,6 +42,8 @@ sealed interface StudioBuildSyncGatewayResult {
         val code: OfflineOutboxSyncFailureCode,
         val detail: String? = null,
         val quotedUploadFeeLinden: Int? = null,
+        val persistedProjectId: String? = null,
+        val persistedManifestProvenanceToken: String? = null,
     ) : StudioBuildSyncGatewayResult
 }
 
@@ -45,6 +51,8 @@ class OfflineOutboxSyncException(
     val code: OfflineOutboxSyncFailureCode,
     cause: Throwable? = null,
     val quotedUploadFeeLinden: Int? = null,
+    val persistedProjectId: String? = null,
+    val persistedManifestProvenanceToken: String? = null,
 ) : Exception(code.name, cause)
 
 /**
@@ -120,6 +128,7 @@ class OfflineOutboxSyncCoordinator(
             }
 
             var postMutationSnapshot: List<OfflineOutboxItem>? = null
+            var claimFinishedOnCancel = false
             try {
                 onProgress?.invoke(claim.snapshotAfterClaim)
                 // Progress callbacks and durable claims can race a session/account change.
@@ -179,9 +188,22 @@ class OfflineOutboxSyncCoordinator(
                     is OfflineOutboxPayload.DeferredStudioBuildSync -> {
                         val result = gateway.syncStudioBuild(payload)
                         if (result is StudioBuildSyncGatewayResult.Failed) {
+                            if (!currentCoroutineContext().isActive) {
+                                val cancelSnapshot = store.finishSyncClaim(
+                                    claim = claim,
+                                    status = OfflineOutboxItemStatus.PENDING,
+                                    persistedProjectId = result.persistedProjectId,
+                                    persistedManifestProvenanceToken = result.persistedManifestProvenanceToken,
+                                ).snapshot
+                                claimFinishedOnCancel = true
+                                onProgress?.invoke(cancelSnapshot ?: store.loadItems(cleanScope))
+                                currentCoroutineContext().ensureActive()
+                            }
                             throw OfflineOutboxSyncException(
                                 code = result.code,
                                 quotedUploadFeeLinden = result.quotedUploadFeeLinden,
+                                persistedProjectId = result.persistedProjectId,
+                                persistedManifestProvenanceToken = result.persistedManifestProvenanceToken,
                             )
                         }
                     }
@@ -189,17 +211,22 @@ class OfflineOutboxSyncCoordinator(
                 postMutationSnapshot = store.removeSyncClaim(claim).snapshot
                 succeeded++
             } catch (e: CancellationException) {
-                val cancelSnapshot = store.finishSyncClaim(claim, OfflineOutboxItemStatus.PENDING).snapshot
-                onProgress?.invoke(cancelSnapshot ?: store.loadItems(cleanScope))
+                if (!claimFinishedOnCancel) {
+                    val cancelSnapshot = store.finishSyncClaim(claim, OfflineOutboxItemStatus.PENDING).snapshot
+                    onProgress?.invoke(cancelSnapshot ?: store.loadItems(cleanScope))
+                }
                 throw e
             } catch (e: Exception) {
+                val syncException = e as? OfflineOutboxSyncException
                 val failureCode = classifyException(e, claim.item.payload)
-                val quotedFee = (e as? OfflineOutboxSyncException)?.quotedUploadFeeLinden?.takeIf { it > 0 }
+                val quotedFee = syncException?.quotedUploadFeeLinden?.takeIf { it > 0 }
                 postMutationSnapshot = store.finishSyncClaim(
                     claim = claim,
                     status = OfflineOutboxItemStatus.FAILED,
                     lastErrorCode = failureCode,
                     lastQuotedUploadFeeLinden = quotedFee,
+                    persistedProjectId = syncException?.persistedProjectId,
+                    persistedManifestProvenanceToken = syncException?.persistedManifestProvenanceToken,
                 ).snapshot
                 failed++
                 failureCodes += failureCode

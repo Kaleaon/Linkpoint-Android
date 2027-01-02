@@ -17,6 +17,9 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.audio.AudioUploadTranscoder
+import app.linkpoint.core.audio.MicPcmCaptureBuffer
+import app.linkpoint.core.audio.SoundChunkPlan
+import app.linkpoint.core.audio.SplitSoundChunk
 import app.linkpoint.core.audio.TranscodedAudioResult
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.AssetUploadQuote
@@ -1287,6 +1290,248 @@ class BulkUploadSpoolAndTrimRobolectricTest {
             val _ = secondActivityController?.destroy()
             val _ = stagedBatchDir.deleteRecursively()
             val _ = extraTempDir.deleteRecursively()
+        }
+    }
+
+    private fun sampleSoundChunk(
+        index: Int,
+        totalChunks: Int,
+        suggestedName: String,
+    ): SplitSoundChunk {
+        val pcm = ShortArray(4_410) { i -> ((i * 17) % 1000).toShort() }
+        val wav = MicPcmCaptureBuffer.encodePcm16MonoToWav(pcm, sampleRateHz = 44_100)
+        return SplitSoundChunk(
+            plan = SoundChunkPlan(
+                index = index,
+                totalChunks = totalChunks,
+                startSample = index * pcm.size,
+                endSample = (index + 1) * pcm.size,
+                durationSec = 0.1f,
+                suggestedName = suggestedName,
+            ),
+            pcm16Mono = pcm,
+            wavBytes = wav,
+        )
+    }
+
+    @Test
+    fun enqueueSoundChunksTranscodesInMemoryToSpoolWithoutStagingWavFilesAndEnforcesCaps() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost(app, "bulk_sound_chunks_spool_test")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val legacyDir = File(app.cacheDir, BulkUploadSpooler.LEGACY_SOUND_STUDIO_CHUNKS_DIR_NAME)
+        val _ = legacyDir.deleteRecursively()
+        try {
+            val transcodedPayloads = listOf(
+                ByteArray(64) { 0x41 },
+                ByteArray(64) { 0x42 },
+                ByteArray(64) { 0x43 },
+            )
+            val transcoder = object : AudioUploadTranscoder {
+                override suspend fun transcodeToVorbis(rawBytes: ByteArray, fileName: String): TranscodedAudioResult {
+                    val idx = when {
+                        fileName.contains("part_01") -> 0
+                        fileName.contains("part_02") -> 1
+                        else -> 2
+                    }
+                    return TranscodedAudioResult(
+                        oggVorbisBytes = transcodedPayloads[idx],
+                        sampleRateHz = 44_100,
+                        channels = 1,
+                        durationSec = 0.1f,
+                        wasAlreadyOgg = false,
+                    )
+                }
+            }
+            val controller = BulkUploadController(
+                host = host,
+                ctx = app,
+                scope = scope,
+                audioTranscoder = transcoder,
+                maxQueueItems = 3,
+                maxSpoolBytes = 128L,
+                minFreeSpaceBytes = 0L,
+                usableSpaceProvider = { 10L * 1024L * 1024L },
+            )
+            val chunks = listOf(
+                sampleSoundChunk(0, 4, "studio_part_01.wav"),
+                sampleSoundChunk(1, 4, "studio_part_02.wav"),
+                sampleSoundChunk(2, 4, "studio_part_03.wav"),
+                sampleSoundChunk(3, 4, "studio_part_04.wav"),
+            )
+
+            controller.enqueueSoundChunks(chunks = chunks)
+            awaitNotPreparing(controller)
+
+            assertFalse("Sound Studio chunks must not create legacy sound_studio_chunks dir", legacyDir.exists())
+            assertEquals(4, controller.queue.size)
+
+            val first = controller.queue[0]
+            val second = controller.queue[1]
+            val third = controller.queue[2]
+            val fourth = controller.queue[3]
+
+            assertEquals(BulkUploadItemStatus.READY, first.status)
+            assertEquals(UploadAssetKind.SOUND, first.kind)
+            assertNull("Sound chunks must not retain stagedFilePath", first.stagedFilePath)
+            assertNull("Spooled sound chunk must not retain in-memory payloadBytes", first.payloadBytes)
+            assertNotNull(first.spooledPayloadPath)
+            assertEquals(64L, first.encodedByteSize)
+            assertTrue(
+                "Spooled payload must match transcoded Vorbis bytes",
+                BulkUploadSpooler.readPayload(first.spooledPayloadPath!!).contentEquals(transcodedPayloads[0]),
+            )
+
+            assertEquals(BulkUploadItemStatus.READY, second.status)
+            assertNull(second.stagedFilePath)
+            assertNotNull(second.spooledPayloadPath)
+            assertEquals(64L, second.encodedByteSize)
+
+            // 3rd chunk exceeds maxSpoolBytes (128L) -> marked SKIPPED while earlier READY chunks stay intact.
+            assertEquals(BulkUploadItemStatus.SKIPPED, third.status)
+            assertNotNull(third.skipReason)
+            assertNull(third.spooledPayloadPath)
+
+            // 4th chunk exceeds maxQueueItems (3) -> marked SKIPPED immediately.
+            assertEquals(BulkUploadItemStatus.SKIPPED, fourth.status)
+            assertNotNull(fourth.skipReason)
+            assertNull(fourth.spooledPayloadPath)
+
+            val spoolDirPath = requireNotNull(controller.spoolDirPath)
+            assertTrue(File(spoolDirPath).isDirectory)
+
+            controller.dispose()
+            assertFalse("Dispose must delete active spool directory", File(spoolDirPath).exists())
+            assertFalse("No legacy sound_studio_chunks dir may exist after dispose", legacyDir.exists())
+        } finally {
+            scope.cancel()
+            val _ = legacyDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun enqueueSoundChunksHandlesLowFreeSpaceAndTranscodeFailurePerChunk() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost(app, "bulk_sound_chunks_errors_test")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val legacyDir = File(app.cacheDir, BulkUploadSpooler.LEGACY_SOUND_STUDIO_CHUNKS_DIR_NAME)
+        val _ = legacyDir.deleteRecursively()
+        try {
+            var freeSpaceBytes = 10L * 1024L * 1024L
+            val transcoder = object : AudioUploadTranscoder {
+                override suspend fun transcodeToVorbis(rawBytes: ByteArray, fileName: String): TranscodedAudioResult {
+                    if (fileName.contains("fail")) {
+                        throw IllegalStateException("Simulated Vorbis encoder failure")
+                    }
+                    if (fileName.contains("lowspace")) {
+                        freeSpaceBytes = 16L
+                    }
+                    return TranscodedAudioResult(
+                        oggVorbisBytes = ByteArray(48) { 0x55 },
+                        sampleRateHz = 44_100,
+                        channels = 1,
+                        durationSec = 0.1f,
+                        wasAlreadyOgg = false,
+                    )
+                }
+            }
+            val controller = BulkUploadController(
+                host = host,
+                ctx = app,
+                scope = scope,
+                audioTranscoder = transcoder,
+                maxQueueItems = 5,
+                maxSpoolBytes = 1024L * 1024L,
+                minFreeSpaceBytes = 1024L,
+                usableSpaceProvider = { freeSpaceBytes },
+            )
+            controller.enqueueSoundChunks(
+                chunks = listOf(
+                    sampleSoundChunk(0, 3, "good_part_01.wav"),
+                    sampleSoundChunk(1, 3, "fail_part_02.wav"),
+                    sampleSoundChunk(2, 3, "lowspace_part_03.wav"),
+                ),
+            )
+            awaitNotPreparing(controller)
+
+            assertFalse(legacyDir.exists())
+            assertEquals(BulkUploadItemStatus.READY, controller.queue[0].status)
+            assertNotNull(controller.queue[0].spooledPayloadPath)
+            assertEquals(BulkUploadItemStatus.SKIPPED, controller.queue[1].status)
+            assertNotNull(controller.queue[1].skipReason)
+            assertNull(controller.queue[1].spooledPayloadPath)
+            assertEquals(BulkUploadItemStatus.SKIPPED, controller.queue[2].status)
+            assertNotNull(controller.queue[2].skipReason)
+            assertNull(controller.queue[2].spooledPayloadPath)
+
+            controller.dispose()
+        } finally {
+            scope.cancel()
+            val _ = legacyDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun enqueueSoundChunksCancelsInFlightTranscodingOnClearAndDispose() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost(app, "bulk_sound_chunks_cancel_test")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val legacyDir = File(app.cacheDir, BulkUploadSpooler.LEGACY_SOUND_STUDIO_CHUNKS_DIR_NAME)
+        val _ = legacyDir.deleteRecursively()
+        try {
+            val transcodeStarted = CompletableDeferred<Unit>()
+            val transcodeCancelled = CompletableDeferred<Unit>()
+            val neverEndingGate = CompletableDeferred<Unit>()
+            val blockingTranscoder = object : AudioUploadTranscoder {
+                override suspend fun transcodeToVorbis(rawBytes: ByteArray, fileName: String): TranscodedAudioResult {
+                    val _ = transcodeStarted.complete(Unit)
+                    try {
+                        neverEndingGate.await()
+                    } catch (ce: kotlinx.coroutines.CancellationException) {
+                        val _ = transcodeCancelled.complete(Unit)
+                        throw ce
+                    }
+                    return TranscodedAudioResult(
+                        oggVorbisBytes = ByteArray(32) { 0x11 },
+                        sampleRateHz = 44_100,
+                        channels = 1,
+                        durationSec = 0.1f,
+                        wasAlreadyOgg = false,
+                    )
+                }
+            }
+            val controller = BulkUploadController(
+                host = host,
+                ctx = app,
+                scope = scope,
+                audioTranscoder = blockingTranscoder,
+                minFreeSpaceBytes = 0L,
+                usableSpaceProvider = { 10L * 1024L * 1024L },
+            )
+            controller.enqueueSoundChunks(
+                chunks = listOf(
+                    sampleSoundChunk(0, 2, "cancel_part_01.wav"),
+                    sampleSoundChunk(1, 2, "cancel_part_02.wav"),
+                ),
+            )
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            withTimeout(5_000L) { transcodeStarted.await() }
+            assertTrue("Controller must report preparing while sound chunks transcode", controller.preparing)
+            val spoolDirPath = requireNotNull(controller.spoolDirPath)
+
+            controller.clear()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            withTimeout(5_000L) { transcodeCancelled.await() }
+
+            assertFalse("clear() must reset preparing state", controller.preparing)
+            assertTrue("clear() must empty the queue", controller.queue.isEmpty())
+            assertFalse("clear() must delete spool dir", File(spoolDirPath).exists())
+            assertFalse("No legacy sound_studio_chunks dir may be created", legacyDir.exists())
+
+            controller.dispose()
+        } finally {
+            scope.cancel()
+            val _ = legacyDir.deleteRecursively()
         }
     }
 }

@@ -11,11 +11,13 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.ProbedGridInfo
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
+import app.linkpoint.viewer.data.ExplorationPassportStore
 import app.linkpoint.viewer.data.GroupNoticeComposerStore
 import app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
 import app.linkpoint.viewer.data.GroupTitleRegionRuleStore
 import app.linkpoint.viewer.data.HopItineraryStore
 import app.linkpoint.viewer.data.HypergridPassportStore
+import app.linkpoint.viewer.data.ImInboxTriageStore
 import app.linkpoint.viewer.data.InventorySmartCollectionStore
 import app.linkpoint.viewer.data.MerchantReplyTemplateStore
 import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
@@ -40,6 +42,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.net.URI
 import java.util.Locale
 
 internal suspend fun ViewerHost.fetchGridLiveInfoImpl(grid: Grid): GridLiveInfo {
@@ -146,6 +149,11 @@ internal suspend fun ViewerHost.probeAllSavedOnlineGridsImpl(
     }
 }
 
+private fun isTrustedLindenLoginUrl(normalizedLoginUrl: String): Boolean {
+    val host = runCatching { URI(normalizedLoginUrl).host }.getOrNull()
+    return EndpointPolicy.isTrustedGridHost(host)
+}
+
 internal suspend fun ViewerHost.probeCustomGridInfoImpl(
     rawUri: String,
     allowCleartextCaps: Boolean = false,
@@ -153,6 +161,10 @@ internal suspend fun ViewerHost.probeCustomGridInfoImpl(
     tlsFingerprintSha256: String? = null,
 ): ProbedGridInfo = withContext(Dispatchers.IO) {
     val normalized = LoginClient.normalizeLoginUri(rawUri)
+    val isTrustedHost = isTrustedLindenLoginUrl(normalized)
+    require(!isTrustedHost || (!allowCleartextCaps && !allowInsecureTls)) {
+        "Second Life / Linden Lab grids require verified HTTPS."
+    }
     val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = allowCleartextCaps)
     val normalizedTlsFp = EndpointPolicy.normalizeTlsFingerprint(tlsFingerprintSha256)
     require(tlsFingerprintSha256 == null || normalizedTlsFp != null) { "Invalid TLS fingerprint." }
@@ -163,7 +175,7 @@ internal suspend fun ViewerHost.probeCustomGridInfoImpl(
             ),
     ) { "Pinned grids require a local HTTPS endpoint and verified transport." }
     val probePolicy = EndpointPolicy.forGrid(
-        allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps,
+        allowsLocal = !isTrustedHost && (EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps),
         allowCleartextCaps = allowCleartextCaps,
         allowInsecureTls = allowInsecureTls,
         tlsFingerprintSha256 = normalizedTlsFp,
@@ -188,6 +200,10 @@ internal suspend fun ViewerHost.addCustomGridImpl(
     tlsFingerprintSha256: String? = null,
 ): Grid = withContext(Dispatchers.IO) {
     val normalized = LoginClient.normalizeLoginUri(rawUri)
+    val isTrustedHost = isTrustedLindenLoginUrl(normalized)
+    require(!isTrustedHost || (!allowCleartextCaps && !allowInsecureTls)) {
+        "Second Life / Linden Lab grids require verified HTTPS."
+    }
     val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = allowCleartextCaps)
     val normalizedTlsFp = EndpointPolicy.normalizeTlsFingerprint(tlsFingerprintSha256)
     require(tlsFingerprintSha256 == null || normalizedTlsFp != null) { "Invalid TLS fingerprint." }
@@ -204,7 +220,7 @@ internal suspend fun ViewerHost.addCustomGridImpl(
         "Saved grid TLS fingerprint differs. Remove the grid and pair again using a trusted QR code."
     }
     val probePolicy = EndpointPolicy.forGrid(
-        allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps,
+        allowsLocal = !isTrustedHost && (EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps),
         allowCleartextCaps = allowCleartextCaps,
         allowInsecureTls = allowInsecureTls,
         tlsFingerprintSha256 = normalizedTlsFp,
@@ -243,6 +259,10 @@ internal suspend fun ViewerHost.updateCustomGridImpl(
     } ?: throw IllegalArgumentException("Custom grid not found: $existingKey")
 
     val normalized = LoginClient.normalizeLoginUri(rawUri)
+    val isTrustedHost = isTrustedLindenLoginUrl(normalized)
+    require(!isTrustedHost || (!allowCleartextCaps && !allowInsecureTls)) {
+        "Second Life / Linden Lab grids require verified HTTPS."
+    }
     val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = allowCleartextCaps)
     val preservedTlsFp = existingGrid.tlsFingerprintSha256.takeIf {
         normalized.equals(existingGrid.loginUrl, ignoreCase = true)
@@ -253,7 +273,7 @@ internal suspend fun ViewerHost.updateCustomGridImpl(
             ),
     ) { "Remove the pinned grid and pair again to change its endpoint or transport." }
     val probePolicy = EndpointPolicy.forGrid(
-        allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps,
+        allowsLocal = !isTrustedHost && (EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps),
         allowCleartextCaps = allowCleartextCaps,
         allowInsecureTls = allowInsecureTls,
         tlsFingerprintSha256 = preservedTlsFp,
@@ -322,9 +342,13 @@ internal suspend fun ViewerHost.updateCustomGridImpl(
         } else {
             ""
         },
-        allowCleartextCaps = allowCleartextCaps,
-        allowInsecureTls = allowInsecureTls,
-        tlsFingerprintSha256 = if (sameLoginUrl) existingGrid.tlsFingerprintSha256 else null,
+        allowCleartextCaps = resolved.allowCleartextCaps,
+        allowInsecureTls = resolved.allowInsecureTls,
+        tlsFingerprintSha256 = if (sameLoginUrl && !isTrustedLindenLoginUrl(resolved.loginUrl)) {
+            existingGrid.tlsFingerprintSha256
+        } else {
+            null
+        },
     )
     requireCustomGridUrlChangeAllowed(existingGrid, updatedGrid)
     val updatedList = prefs.updateCustomGrid(existingGrid.key, updatedGrid)
@@ -355,6 +379,10 @@ internal suspend fun ViewerHost.refreshCustomGridImpl(
     val effectiveInsecureTls = allowInsecureTls ?: existingGrid.allowInsecureTls
 
     val normalized = LoginClient.normalizeLoginUri(effectiveUri)
+    val isTrustedHost = isTrustedLindenLoginUrl(normalized)
+    require(!isTrustedHost || (!effectiveCleartext && !effectiveInsecureTls)) {
+        "Second Life / Linden Lab grids require verified HTTPS."
+    }
     val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = effectiveCleartext)
     val preservedTlsFp = existingGrid.tlsFingerprintSha256.takeIf {
         normalized.equals(existingGrid.loginUrl, ignoreCase = true)
@@ -365,7 +393,7 @@ internal suspend fun ViewerHost.refreshCustomGridImpl(
             ),
     ) { "Remove the pinned grid and pair again to change its endpoint or transport." }
     val probePolicy = EndpointPolicy.forGrid(
-        allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || effectiveCleartext,
+        allowsLocal = !isTrustedHost && (EndpointPolicy.isExplicitLocalUrl(normalized) || effectiveCleartext),
         allowCleartextCaps = effectiveCleartext,
         allowInsecureTls = effectiveInsecureTls,
         tlsFingerprintSha256 = preservedTlsFp,
@@ -393,9 +421,12 @@ internal suspend fun ViewerHost.refreshCustomGridImpl(
         registerUrl = resolved.registerUrl,
         passwordUrl = resolved.passwordUrl,
         helpUrl = resolved.helpUrl,
-        allowCleartextCaps = effectiveCleartext,
-        allowInsecureTls = effectiveInsecureTls,
-        tlsFingerprintSha256 = if (resolved.loginUrl.equals(existingGrid.loginUrl, ignoreCase = true)) {
+        allowCleartextCaps = resolved.allowCleartextCaps,
+        allowInsecureTls = resolved.allowInsecureTls,
+        tlsFingerprintSha256 = if (
+            resolved.loginUrl.equals(existingGrid.loginUrl, ignoreCase = true) &&
+            !isTrustedLindenLoginUrl(resolved.loginUrl)
+        ) {
             existingGrid.tlsFingerprintSha256
         } else {
             null
@@ -413,9 +444,17 @@ internal suspend fun ViewerHost.refreshCustomGridImpl(
 internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
     gridCacheKey: String,
     exclusiveScopesToPurge: Set<String> = emptySet(),
+    accountIdentitiesToEvict: Set<String> = emptySet(),
     legacyGridKey: String? = null,
     clearDiskCache: () -> Unit = { caches.clearGrid(gridCacheKey) },
 ) {
+    teardownAccountAndGridSideEffects(
+        accountScopes = exclusiveScopesToPurge,
+        accountIdentities = accountIdentitiesToEvict,
+        gridCacheKey = gridCacheKey,
+        clearRecentPeople = true,
+        syncNotificationGroups = false,
+    )
     cancelPendingAppSearchSyncsForGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, gridCacheKey)) {
@@ -443,9 +482,21 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
     }
     val _ = snapshotJournalStore.clearGrid(gridCacheKey)
     val _ = spatialPinStore.clearGrid(gridCacheKey)
+    val _ = explorationPassportStore.clearGrid(gridCacheKey)
+    for (accountScope in exclusiveScopesToPurge) {
+        if (!ExplorationPassportStore.matchesGrid(accountScope, gridCacheKey)) {
+            val _ = explorationPassportStore.clearAccount(accountScope)
+        }
+    }
     val _ = incidentEvidenceLockerStore.clearGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         val _ = incidentEvidenceLockerStore.clearAccount(accountScope)
+    }
+    val _ = imInboxTriage.clearGrid(gridCacheKey)
+    for (accountScope in exclusiveScopesToPurge) {
+        if (!ImInboxTriageStore.matchesGrid(accountScope, gridCacheKey)) {
+            val _ = imInboxTriage.clearAccount(accountScope)
+        }
     }
     val _ = scriptDialogShortcutsStore.clearGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
@@ -477,6 +528,12 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
     for (accountScope in exclusiveScopesToPurge) {
         if (!MerchantReplyTemplateStore.matchesGrid(accountScope, gridCacheKey)) {
             merchantReplyTemplates.clearAccount(accountScope)
+        }
+    }
+    val _ = imInboxTriage.clearGrid(gridCacheKey)
+    for (accountScope in exclusiveScopesToPurge) {
+        if (!ImInboxTriageStore.matchesGrid(accountScope, gridCacheKey)) {
+            val _ = imInboxTriage.clearAccount(accountScope)
         }
     }
     landWatchdog.clearGridAndAwait(gridCacheKey)
@@ -584,6 +641,8 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
         val removedCacheKeyInUse = updated.any { GridCacheKey.fromGrid(it) == removedCacheKey } ||
             Grid.ALL.any { GridCacheKey.fromGrid(it) == removedCacheKey }
         val affectedScopes = LinkedHashSet<String>()
+        val affectedIdentities = LinkedHashSet<String>()
+        val removedAccountToneUris = LinkedHashSet<String>()
         val legacyChatKeysByScope = LinkedHashMap<String, String>()
         for (profile in existingSavedAccounts) {
             val profileGrid = profile.gridKey.trim().lowercase(Locale.US)
@@ -595,6 +654,10 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
             if (removedProfile) {
                 val accountScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName, existingCustomGrids)
                 val _ = affectedScopes.add(accountScope)
+                val _ = affectedIdentities.add(profile.normalizedIdentity())
+                profile.notificationToneUri?.trim()?.takeIf(String::isNotEmpty)?.let { uri ->
+                    val _ = removedAccountToneUris.add(uri)
+                }
                 val cleanGrid = profile.gridKey.trim()
                 val cleanName = profile.residentName.trim()
                 if (cleanGrid.isNotEmpty() && cleanName.isNotEmpty()) {
@@ -605,11 +668,11 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
         val survivingScopes = remainingSavedAccounts.mapTo(LinkedHashSet()) { profile ->
             prefs.canonicalAccountScope(profile.gridKey, profile.residentName, updated)
         }
-        val exclusiveScopesToPurge = if (removedCacheKeyInUse) {
-            affectedScopes - survivingScopes
-        } else {
-            affectedScopes
+        val survivingIdentities = remainingSavedAccounts.mapTo(LinkedHashSet()) { profile ->
+            profile.normalizedIdentity()
         }
+        val exclusiveScopesToPurge = affectedScopes - survivingScopes
+        val exclusiveIdentitiesToPurge = affectedIdentities - survivingIdentities
         if (retainedMatchesKey || (!removedCacheKeyInUse && retainedMatchesDeleted)) {
             retainedGrid = null
         }
@@ -626,9 +689,22 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
             }
         }
         savedAccounts.value = remainingSavedAccounts
+        if (exclusiveScopesToPurge.isNotEmpty() || existingSavedAccounts != remainingSavedAccounts) {
+            toneRequestCoordinator.reconcileAccountNotificationChannels(
+                candidateRetiredAccountScopes = exclusiveScopesToPurge,
+                previousAccountToneUris = removedAccountToneUris,
+            )
+        }
         refreshActiveGrid()
         savedPasswordCount.value = prefs.savedPasswordCount()
         cachedFavoritesRevision.value += 1L
+        teardownAccountAndGridSideEffects(
+            accountScopes = exclusiveScopesToPurge,
+            accountIdentities = exclusiveIdentitiesToPurge,
+            gridCacheKey = if (removedCacheKeyInUse) null else removedCacheKey,
+            clearRecentPeople = true,
+            syncNotificationGroups = true,
+        )
         if (wasSelectedGrid || (!removedCacheKeyInUse && wasActiveGrid)) {
             reloadGridScopedPrefs(prefs.activeGridCacheKey, prefs.gridKey)
         }
@@ -652,7 +728,9 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 val _ = outfitLookbookStore.clearAccount(accountScope)
                                 val _ = snapshotJournalStore.clearAccount(accountScope)
                                 val _ = spatialPinStore.clearAccount(accountScope)
+                                val _ = explorationPassportStore.clearAccount(accountScope)
                                 val _ = incidentEvidenceLockerStore.clearAccount(accountScope)
+                                val _ = imInboxTriage.clearAccount(accountScope)
                                 val _ = scriptDialogShortcutsStore.clearAccount(accountScope)
                                 val _ = gestureSoundboardStore.clearAccount(accountScope)
                                 val _ = trackJournalStore.clearAccount(accountScope)
@@ -661,6 +739,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 chatLogStore.clear(accountScope, legacyChatKeysByScope[accountScope])
                                 lindenLedger.clearAccountAndAwait(accountScope)
                                 merchantReplyTemplates.clearAccount(accountScope)
+                                val _ = imInboxTriage.clearAccount(accountScope)
                                 performanceDeckController.clearAccount(accountScope)
                                 landWatchdog.clearAccountAndAwait(accountScope)
                                 notecardDraftStore.clearAccount(accountScope)
@@ -703,6 +782,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 purgeUnusedGridStorageLocked(
                                     gridCacheKey = removedCacheKey,
                                     exclusiveScopesToPurge = exclusiveScopesToPurge,
+                                    accountIdentitiesToEvict = exclusiveIdentitiesToPurge,
                                     legacyGridKey = cleanKey,
                                     clearDiskCache = { caches.clearGrid(removedCacheKey) },
                                 )

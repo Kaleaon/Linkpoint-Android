@@ -96,7 +96,7 @@ class ParcelVideoTextureBridgeTest {
 
     @Test
     fun `updateMediaFrame overrides static texture and evictMedia restores static fallback`() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val mediaId = UUID.fromString("cccccccc-1111-2222-3333-444444444444")
             val fetcher = TextureFetcher(dummyHttp(), scope, { null })

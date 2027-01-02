@@ -7,6 +7,7 @@ import androidx.wear.tiles.TileService
 import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
+import app.linkpoint.core.wear.WearColorVisionMode
 import app.linkpoint.core.wear.WearCompanionKeys
 import app.linkpoint.core.wear.WearDataLayerPaths
 import app.linkpoint.core.wear.WearGesturesSnapshot
@@ -39,6 +40,9 @@ object WearPresenceDataMapCodec {
         val uiSoundsEnabled = dataMap.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, true)
         val hapticFeedbackEnabled = dataMap.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, true)
         val paletteKey = dataMap.getString(WearPresenceKeys.KEY_PALETTE_KEY).orEmpty().trim()
+        val layoutPackKey = dataMap.getString(WearPresenceKeys.KEY_LAYOUT_PACK_KEY).orEmpty().trim()
+        val highContrast = dataMap.getBoolean(WearPresenceKeys.KEY_HIGH_CONTRAST, false)
+        val colorVisionMode = WearColorVisionMode.fromKey(dataMap.getString(WearPresenceKeys.KEY_COLOR_VISION_MODE))
         if (!connected) {
             return WearPresenceSnapshot.OFFLINE.copy(
                 updatedAtMs = updatedAtMs.coerceAtLeast(0L),
@@ -46,6 +50,9 @@ object WearPresenceDataMapCodec {
                 uiSoundsEnabled = uiSoundsEnabled,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
                 paletteKey = paletteKey,
+                layoutPackKey = layoutPackKey,
+                highContrast = highContrast,
+                colorVisionMode = colorVisionMode,
             )
         }
         return WearPresenceSnapshot(
@@ -61,6 +68,9 @@ object WearPresenceDataMapCodec {
             uiSoundsEnabled = uiSoundsEnabled,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
             paletteKey = paletteKey,
+            layoutPackKey = layoutPackKey,
+            highContrast = highContrast,
+            colorVisionMode = colorVisionMode,
         ).normalized()
     }
 
@@ -98,6 +108,7 @@ object WearPresenceStore {
     private const val KEY_GESTURES_JSON = "gestures_active_json"
     private const val KEY_LOCAL_UI_AUDIO_MUTED = "local_ui_audio_muted"
     private const val KEY_OFF_WRIST_AWAY_ENABLED = "off_wrist_away_enabled"
+    private const val KEY_OFF_WRIST_AUTO_AWAY_ACTIVE = "off_wrist_auto_away_active"
 
     private val lock = Any()
     private val _snapshot = MutableStateFlow(WearPresenceSnapshot.OFFLINE)
@@ -111,6 +122,7 @@ object WearPresenceStore {
     private val _activeGestures = MutableStateFlow(WearGesturesSnapshot.EMPTY)
     private val _localUiAudioMuted = MutableStateFlow(false)
     private val _offWristAwayEnabled = MutableStateFlow(false)
+    private val _offWristAutoAwayActive = MutableStateFlow(false)
 
     @Volatile
     private var hydrated = false
@@ -137,6 +149,10 @@ object WearPresenceStore {
         WearLocaleHelper.applySyncedLocale(context, languageTag)
     }
 
+    internal var offWristCoordinatorReconciler: (Context) -> Unit = { context ->
+        val _ = WearOffWristAwayCoordinator.reconcile(context)
+    }
+
     val snapshot: StateFlow<WearPresenceSnapshot> = _snapshot.asStateFlow()
     val unreadIms: StateFlow<WearImUnreadSnapshot> = _unreadIms.asStateFlow()
     val nearbyRadar: StateFlow<WearRadarSnapshot> = _nearbyRadar.asStateFlow()
@@ -148,6 +164,7 @@ object WearPresenceStore {
     val activeGestures: StateFlow<WearGesturesSnapshot> = _activeGestures.asStateFlow()
     val localUiAudioMuted: StateFlow<Boolean> = _localUiAudioMuted.asStateFlow()
     val offWristAwayEnabled: StateFlow<Boolean> = _offWristAwayEnabled.asStateFlow()
+    val offWristAutoAwayActive: StateFlow<Boolean> = _offWristAutoAwayActive.asStateFlow()
 
     fun read(context: Context): WearPresenceSnapshot {
         ensureHydrated(context)
@@ -166,8 +183,28 @@ object WearPresenceStore {
         ensureHydrated(context)
         synchronized(lock) {
             _offWristAwayEnabled.value = enabled
+            if (!enabled) {
+                _offWristAutoAwayActive.value = false
+            }
         }
         saveBooleanPreference(context, KEY_OFF_WRIST_AWAY_ENABLED, enabled)
+        if (!enabled) {
+            saveBooleanPreference(context, KEY_OFF_WRIST_AUTO_AWAY_ACTIVE, false)
+        }
+        val _ = runCatching { offWristCoordinatorReconciler(context) }
+    }
+
+    fun readOffWristAutoAwayActive(context: Context): Boolean {
+        ensureHydrated(context)
+        return _offWristAutoAwayActive.value
+    }
+
+    fun setOffWristAutoAwayActive(context: Context, active: Boolean) {
+        ensureHydrated(context)
+        synchronized(lock) {
+            _offWristAutoAwayActive.value = active
+        }
+        saveBooleanPreference(context, KEY_OFF_WRIST_AUTO_AWAY_ACTIVE, active)
     }
 
     fun readPendingOffers(context: Context): WearOffersSnapshot {
@@ -187,17 +224,24 @@ object WearPresenceStore {
             }
             _snapshot.value = normalized
             if (!normalized.connected) {
+                _unreadIms.value = WearImUnreadSnapshot.EMPTY
+                _nearbyRadar.value = WearRadarSnapshot.EMPTY
+                _pendingOffers.value = WearOffersSnapshot.EMPTY
+                _routines.value = WearRoutinesSnapshot.EMPTY
+                _savedOutfits.value = WearOutfitsSnapshot.EMPTY
                 _localChat.value = WearLocalChatSnapshot.EMPTY
                 _activeGestures.value = WearGesturesSnapshot.EMPTY
+                _offWristAutoAwayActive.value = false
             }
             prev != normalized
         }
         saveToPreferences(context, normalized)
         if (!normalized.connected) {
-            saveJsonPreference(context, KEY_LOCAL_CHAT_JSON, WearLocalChatSnapshot.EMPTY.toJsonString())
-            saveJsonPreference(context, KEY_GESTURES_JSON, WearGesturesSnapshot.EMPTY.toJsonString())
+            clearCompanionCachesInPreferences(context)
+            saveBooleanPreference(context, KEY_OFF_WRIST_AUTO_AWAY_ACTIVE, false)
         }
         val _ = runCatching { localeApplier(context, normalized.appLanguageTag) }
+        val _ = runCatching { offWristCoordinatorReconciler(context) }
         if (changed) {
             val _ = runCatching { tileUpdateDispatcher(context) }
             val _ = runCatching { complicationUpdateDispatcher(context) }
@@ -353,6 +397,7 @@ object WearPresenceStore {
             _activeGestures.value = WearGesturesSnapshot.EMPTY
             _localUiAudioMuted.value = false
             _offWristAwayEnabled.value = false
+            _offWristAutoAwayActive.value = false
         }
         tileUpdateDispatcher = { context ->
             val appContext = context.applicationContext ?: context
@@ -373,6 +418,9 @@ object WearPresenceStore {
         localeApplier = { context, languageTag ->
             WearLocaleHelper.applySyncedLocale(context, languageTag)
         }
+        offWristCoordinatorReconciler = { context ->
+            val _ = WearOffWristAwayCoordinator.reconcile(context)
+        }
     }
 
     private data class PersistedState(
@@ -387,6 +435,7 @@ object WearPresenceStore {
         val activeGestures: WearGesturesSnapshot,
         val localUiAudioMuted: Boolean,
         val offWristAwayEnabled: Boolean,
+        val offWristAutoAwayActive: Boolean,
     )
 
     private fun ensureHydrated(context: Context) {
@@ -411,6 +460,7 @@ object WearPresenceStore {
         _activeGestures.value = loaded.activeGestures
         _localUiAudioMuted.value = loaded.localUiAudioMuted
         _offWristAwayEnabled.value = loaded.offWristAwayEnabled
+        _offWristAutoAwayActive.value = loaded.offWristAutoAwayActive
         hydrated = true
     }
 
@@ -429,6 +479,7 @@ object WearPresenceStore {
             activeGestures = WearGesturesSnapshot.EMPTY,
             localUiAudioMuted = false,
             offWristAwayEnabled = false,
+            offWristAutoAwayActive = false,
         )
 
         val connected = prefs.getBoolean(WearPresenceKeys.CONNECTED, false)
@@ -437,6 +488,9 @@ object WearPresenceStore {
         val uiSoundsEnabled = prefs.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, true)
         val hapticFeedbackEnabled = prefs.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, true)
         val paletteKey = prefs.getString(WearPresenceKeys.KEY_PALETTE_KEY, "").orEmpty().trim()
+        val layoutPackKey = prefs.getString(WearPresenceKeys.KEY_LAYOUT_PACK_KEY, "").orEmpty().trim()
+        val highContrast = prefs.getBoolean(WearPresenceKeys.KEY_HIGH_CONTRAST, false)
+        val colorVisionMode = WearColorVisionMode.fromKey(prefs.getString(WearPresenceKeys.KEY_COLOR_VISION_MODE, null))
         val presence = if (!connected) {
             WearPresenceSnapshot.OFFLINE.copy(
                 updatedAtMs = updatedAtMs.coerceAtLeast(0L),
@@ -444,6 +498,9 @@ object WearPresenceStore {
                 uiSoundsEnabled = uiSoundsEnabled,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
                 paletteKey = paletteKey,
+                layoutPackKey = layoutPackKey,
+                highContrast = highContrast,
+                colorVisionMode = colorVisionMode,
             )
         } else {
             WearPresenceSnapshot(
@@ -459,6 +516,9 @@ object WearPresenceStore {
                 uiSoundsEnabled = uiSoundsEnabled,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
                 paletteKey = paletteKey,
+                layoutPackKey = layoutPackKey,
+                highContrast = highContrast,
+                colorVisionMode = colorVisionMode,
             ).normalized()
         }
 
@@ -482,6 +542,10 @@ object WearPresenceStore {
             },
             localUiAudioMuted = prefs.getBoolean(KEY_LOCAL_UI_AUDIO_MUTED, false),
             offWristAwayEnabled = prefs.getBoolean(KEY_OFF_WRIST_AWAY_ENABLED, false),
+            offWristAutoAwayActive =
+            presence.connected &&
+                prefs.getBoolean(KEY_OFF_WRIST_AWAY_ENABLED, false) &&
+                prefs.getBoolean(KEY_OFF_WRIST_AUTO_AWAY_ACTIVE, false),
         )
     }
 
@@ -504,6 +568,9 @@ object WearPresenceStore {
                 putBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, snapshot.uiSoundsEnabled)
                 putBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, snapshot.hapticFeedbackEnabled)
                 putString(WearPresenceKeys.KEY_PALETTE_KEY, snapshot.paletteKey)
+                putString(WearPresenceKeys.KEY_LAYOUT_PACK_KEY, snapshot.layoutPackKey)
+                putBoolean(WearPresenceKeys.KEY_HIGH_CONTRAST, snapshot.highContrast)
+                putString(WearPresenceKeys.KEY_COLOR_VISION_MODE, snapshot.colorVisionMode.storageKey)
             }
         }
     }
@@ -516,6 +583,24 @@ object WearPresenceStore {
         val _ = runCatching {
             prefs.edit {
                 putBoolean(key, value)
+            }
+        }
+    }
+
+    private fun clearCompanionCachesInPreferences(context: Context) {
+        val prefs = runCatching {
+            (context.applicationContext ?: context).getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        }.getOrNull() ?: return
+
+        val _ = runCatching {
+            prefs.edit {
+                putString(KEY_IM_UNREAD_JSON, WearImUnreadSnapshot.EMPTY.toJsonString())
+                putString(KEY_RADAR_JSON, WearRadarSnapshot.EMPTY.toJsonString())
+                putString(KEY_OFFERS_JSON, WearOffersSnapshot.EMPTY.toJsonString())
+                putString(KEY_ROUTINES_JSON, WearRoutinesSnapshot.EMPTY.toJsonString())
+                putString(KEY_OUTFITS_JSON, WearOutfitsSnapshot.EMPTY.toJsonString())
+                putString(KEY_LOCAL_CHAT_JSON, WearLocalChatSnapshot.EMPTY.toJsonString())
+                putString(KEY_GESTURES_JSON, WearGesturesSnapshot.EMPTY.toJsonString())
             }
         }
     }

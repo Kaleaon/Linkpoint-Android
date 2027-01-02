@@ -4,6 +4,8 @@ import app.linkpoint.core.appearance.AppearanceBakeCoordinator
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.chat.ChatOutboundOptions
 import app.linkpoint.core.model.DefaultCreationPermissions
+import app.linkpoint.core.model.InMemoryNotificationStore
+import app.linkpoint.core.model.NotificationStore
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.ErrorRecoveryManager
@@ -151,6 +153,7 @@ internal fun createTestViewerSession(
     initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
     studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
     initialLocalMeshMaxTotalBytes: Long? = null,
+    notificationStore: NotificationStore = InMemoryNotificationStore(),
 ): ViewerSession {
     require(udpLinkReplyTimeoutMs > 0L) { "udpLinkReplyTimeoutMs must be positive" }
     require(udpFolderFetchTimeoutMs > 0L) { "udpFolderFetchTimeoutMs must be positive" }
@@ -197,6 +200,7 @@ internal fun createTestViewerSession(
         initialChatOutboundOptions = initialChatOutboundOptions,
         studioLocalAssets = studioLocalAssets,
         initialLocalMeshMaxTotalBytes = initialLocalMeshMaxTotalBytes,
+        notificationStore = notificationStore,
     ).apply {
         this.udpLinkReplyTimeoutMs = udpLinkReplyTimeoutMs
         this.udpFolderFetchTimeoutMs = udpFolderFetchTimeoutMs

@@ -134,15 +134,16 @@ class LayoutPackGeometryContractTest {
             ),
             LpLayoutModel.geometryFor("metro"),
         )
+        val ruleRail = LpLayoutModel.geometryFor("rule_rail")
         assertEquals(
             LpPackGeometry(
                 packKey = "rule_rail",
-                dockRailWidthDp = 280,
-                dockBarHeightDp = 56,
+                dockRailWidthDp = 104,
+                dockBarHeightDp = 64,
                 chatBarHeightDp = 110,
-                toolbarHeightDp = 56,
+                toolbarHeightDp = 64,
                 minimapSizeDp = 192,
-                panelGapDp = 6,
+                panelGapDp = 0,
                 floatingDefaultWidthDp = 480,
                 floatingDefaultHeightDp = 360,
                 sideDockMinWidthDp = 240,
@@ -150,8 +151,9 @@ class LayoutPackGeometryContractTest {
                 zenHidesChrome = true,
                 minMetadataDp = 0,
             ),
-            LpLayoutModel.geometryFor("rule_rail"),
+            ruleRail,
         )
+        assertEquals(240, LpLayoutModel.sideDockWidth(ruleRail))
         assertEquals(
             LpPackGeometry(
                 packKey = "press",

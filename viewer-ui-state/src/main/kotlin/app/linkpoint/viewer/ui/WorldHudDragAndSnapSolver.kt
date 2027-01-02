@@ -39,16 +39,20 @@ internal fun computeHud2dDefaultClusterBounds(
     sideToolbarStartClearanceDp: Float = 0f,
     sideToolbarEndClearanceDp: Float = 0f,
     isRtl: Boolean = false,
+    vehicleCockpitActive: Boolean = false,
 ): HudRect {
     val safeW = viewportWidthDp.coerceAtLeast(1f)
     val safeH = viewportHeightDp.coerceAtLeast(1f)
     val padH = extraHudPadHDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
     val padTop = extraHudPadTopDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val densityTokens = LookResolver.densityTokensFor(densityProfile)
     val topEssentialsInsets = resolveTopEssentialsContainerInsets(
-        densityTokens = LookResolver.densityTokensFor(densityProfile),
+        densityTokens = densityTokens,
         extraHudPadH = padH.dp,
         extraHudPadTop = padTop.dp,
     )
+    val bottomClusterHorizontalPad = densityTokens.screenPadding.value + padH
+    val bottomClusterTopPad = densityTokens.cardPadding.value
     val padBottom = extraHudPadBottomDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
     val trailingClearance = trailingDrawerClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
     val safeStartRail = sideToolbarStartClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
@@ -131,10 +135,26 @@ internal fun computeHud2dDefaultClusterBounds(
 
         Hud2dClusterId.MOVEMENT_PAD -> {
             val isEnd = slots.movementPadHorizontalAlignment == Alignment.End
+            val topPad = if (vehicleCockpitActive) {
+                val safeHudTop = hudTopClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: safeMinimapTop
+                val safeBannerHeight = if (activeTopBanner) {
+                    measuredBannerHeightDp.takeIf { it.isFinite() }?.coerceAtLeast(HUD_MIN_TOP_BANNER_HEIGHT.value)
+                        ?: HUD_MIN_TOP_BANNER_HEIGHT.value
+                } else {
+                    0f
+                }
+                maxOf(bottomClusterTopPad, safeHudTop + safeBannerHeight + HUD_SLOT_VERTICAL_GUTTER.value)
+            } else {
+                bottomClusterTopPad
+            }
             alignedRect(
-                startPad = maxOf(12f + padH, safeStartRail),
-                topPad = 12f,
-                endPad = if (isEnd) maxOf(12f + padH, trailingClearance, safeEndRail) else maxOf(12f + padH, safeEndRail),
+                startPad = maxOf(bottomClusterHorizontalPad, safeStartRail),
+                topPad = topPad,
+                endPad = if (isEnd) {
+                    maxOf(bottomClusterHorizontalPad, trailingClearance, safeEndRail)
+                } else {
+                    maxOf(bottomClusterHorizontalPad, safeEndRail)
+                },
                 bottomPad = safeBottomClearance,
                 horizontalMode = if (isEnd) 2 else 0,
                 alignBottom = true,
@@ -144,9 +164,13 @@ internal fun computeHud2dDefaultClusterBounds(
         Hud2dClusterId.ACTION_CLUSTER -> {
             val isEnd = slots.camFlyHorizontalAlignment == Alignment.End
             alignedRect(
-                startPad = maxOf(12f + padH, safeStartRail),
-                topPad = 12f,
-                endPad = if (isEnd) maxOf(12f + padH, trailingClearance, safeEndRail) else maxOf(12f + padH, safeEndRail),
+                startPad = maxOf(bottomClusterHorizontalPad, safeStartRail),
+                topPad = bottomClusterTopPad,
+                endPad = if (isEnd) {
+                    maxOf(bottomClusterHorizontalPad, trailingClearance, safeEndRail)
+                } else {
+                    maxOf(bottomClusterHorizontalPad, safeEndRail)
+                },
                 bottomPad = safeBottomClearance,
                 horizontalMode = if (isEnd) 2 else 0,
                 alignBottom = true,
@@ -232,10 +256,12 @@ private inline fun findNearestOpenGridRect(
     maxLeft: Float,
     maxTop: Float,
     protectedTopEndBounds: HudRect?,
+    gridColumns: Int = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS,
+    gridRows: Int = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS,
     isBlocked: (HudRect) -> Boolean,
 ): HudRect? {
-    val cols = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS
-    val rows = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS
+    val cols = gridColumns.coerceAtLeast(1)
+    val rows = gridRows.coerceAtLeast(1)
     val travelX = (maxLeft - safeArea.left).coerceAtLeast(0f)
     val travelY = (maxTop - safeArea.top).coerceAtLeast(0f)
     var bestFallback: HudRect? = null
@@ -376,6 +402,9 @@ internal fun solveHud2dClusterLayout(
 
         // If all single-axis shifts around blocking rects were obstructed (e.g. shorter landscape viewports),
         // deterministically select the nearest open safe-area grid slot clearing protectedTopEndBounds and placedRects.
+        val gridColumns = layoutSettings.gridColumns
+        val gridRows = layoutSettings.gridRows
+        val snapToGrid = layoutSettings.snapToGrid
         if ((protectedTopEndBounds != null && rect.overlaps(protectedTopEndBounds)) || placedRects.any { rect.overlaps(it) }) {
             val bestFallback = findNearestOpenGridRect(
                 targetLeft = rect.left,
@@ -386,6 +415,8 @@ internal fun solveHud2dClusterLayout(
                 maxLeft = maxLeft,
                 maxTop = maxTop,
                 protectedTopEndBounds = protectedTopEndBounds,
+                gridColumns = gridColumns,
+                gridRows = gridRows,
                 isBlocked = { candidate -> placedRects.any { it.overlaps(candidate) } },
             )
             if (bestFallback != null) {
@@ -400,7 +431,9 @@ internal fun solveHud2dClusterLayout(
             clusterWidthDp = effectiveW,
             clusterHeightDp = effectiveH,
             safeArea = safeArea,
-            snapToGrid = true,
+            snapToGrid = snapToGrid,
+            gridColumns = gridColumns,
+            gridRows = gridRows,
         )
         resolved[spec.clusterId] = WorldHudSlotLayout.Hud2dResolvedClusterPlacement(
             clusterId = spec.clusterId,
@@ -493,6 +526,10 @@ internal fun resolveHud2dDragPreview(
         }
     }
 
+    val gridColumns = context.layoutSettings.gridColumns
+    val gridRows = context.layoutSettings.gridRows
+    val snapToGrid = context.layoutSettings.snapToGrid
+
     if (isBlocked(rect)) {
         val bestFallback = findNearestOpenGridRect(
             targetLeft = rect.left,
@@ -503,6 +540,8 @@ internal fun resolveHud2dDragPreview(
             maxLeft = maxLeft,
             maxTop = maxTop,
             protectedTopEndBounds = context.protectedTopEndBounds,
+            gridColumns = gridColumns,
+            gridRows = gridRows,
             isBlocked = ::isBlocked,
         )
         if (bestFallback != null) {
@@ -516,7 +555,9 @@ internal fun resolveHud2dDragPreview(
         clusterWidthDp = effectiveW,
         clusterHeightDp = effectiveH,
         safeArea = safeArea,
-        snapToGrid = true,
+        snapToGrid = snapToGrid,
+        gridColumns = gridColumns,
+        gridRows = gridRows,
     )
 
     // Ensure commit-to-recomposition parity: committing resolvedSnappedPosition must resolve
@@ -541,6 +582,8 @@ internal fun resolveHud2dDragPreview(
             maxLeft = maxLeft,
             maxTop = maxTop,
             protectedTopEndBounds = context.protectedTopEndBounds,
+            gridColumns = gridColumns,
+            gridRows = gridRows,
             isBlocked = ::isBlocked,
         )
         if (openGridRect != null) {
@@ -551,7 +594,9 @@ internal fun resolveHud2dDragPreview(
                 clusterWidthDp = effectiveW,
                 clusterHeightDp = effectiveH,
                 safeArea = safeArea,
-                snapToGrid = true,
+                snapToGrid = snapToGrid,
+                gridColumns = gridColumns,
+                gridRows = gridRows,
             )
         } else if (context.clusters.isNotEmpty()) {
             val updatedSpecs = context.clusters.map { spec ->

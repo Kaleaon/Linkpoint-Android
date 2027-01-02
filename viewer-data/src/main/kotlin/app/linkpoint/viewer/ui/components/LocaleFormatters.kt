@@ -214,10 +214,33 @@ object LocaleFormatters {
         kilobytesTemplate: String = "%s KB",
         megabytesTemplate: String = "%s MB",
         locale: Locale = Locale.getDefault(),
-    ): String = when {
-        bytes < 1024 -> applyTemplate(formatInteger(bytes, locale), bytesTemplate, locale)
-        bytes < 1024 * 1024 -> formatDecimal(bytes / 1024.0, decimals = 1, template = kilobytesTemplate, locale = locale)
-        else -> formatDecimal(bytes / (1024.0 * 1024.0), decimals = 2, template = megabytesTemplate, locale = locale)
+    ): String = formatByteSize(
+        bytes = bytes.toLong(),
+        bytesTemplate = bytesTemplate,
+        kilobytesTemplate = kilobytesTemplate,
+        megabytesTemplate = megabytesTemplate,
+        megabytesDecimals = 2,
+        locale = locale,
+    )
+
+    /**
+     * Format a byte count into B / KB / MB using [locale] and optional localized unit templates.
+     * Negative byte counts are clamped to zero.
+     */
+    fun formatByteSize(
+        bytes: Long,
+        bytesTemplate: String = "%s B",
+        kilobytesTemplate: String = "%s KB",
+        megabytesTemplate: String = "%s MB",
+        megabytesDecimals: Int = 2,
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        val safe = bytes.coerceAtLeast(0L)
+        return when {
+            safe < 1024L -> applyTemplate(formatInteger(safe, locale), bytesTemplate, locale)
+            safe < 1024L * 1024L -> formatDecimal(safe / 1024.0, decimals = 1, template = kilobytesTemplate, locale = locale)
+            else -> formatDecimal(safe / (1024.0 * 1024.0), decimals = megabytesDecimals, template = megabytesTemplate, locale = locale)
+        }
     }
 
     /** Format a duration in seconds with [decimals] fixed fractional digits (default `"%ss"`). */

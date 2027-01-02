@@ -605,4 +605,92 @@ class ThemedAccordionAeroContrastContractTest {
             uniforms,
         )
     }
+
+    @Test
+    fun accordionHeadersPassMacAquaPorcelainAndHighContrastFloorsAcrossAll64Palettes() {
+        assertEquals("Expected 64 canonical palettes", 64, Palettes.ALL.size)
+        val aquaPack = LayoutPacks.MAC_AQUA
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, aquaPack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, aquaPack, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(aquaPack, cs, extra, palette.effects, highContrast = highContrast)
+                val expectedTreatment = if (highContrast) SurfaceTreatment.STANDARD else SurfaceTreatment.AQUA_PORCELAIN
+                assertEquals(
+                    "${palette.key}(hc=$highContrast) expected $expectedTreatment",
+                    expectedTreatment,
+                    look.surfaceTreatment,
+                )
+                val textFloor = ColorContrast.textFloor(highContrast)
+                val chromeFloor = ColorContrast.chromeFloor(highContrast)
+
+                for (isDanger in listOf(false, true)) {
+                    val tag = "${palette.key}(hc=$highContrast,danger=$isDanger)"
+                    val headerColors = resolveThemedAccordionHeaderColors(
+                        look = look,
+                        colorScheme = cs,
+                        isDanger = isDanger,
+                        highContrast = highContrast,
+                        specularHighlight = extra.specularHighlight,
+                    )
+                    val surfaceContainer = resolveThemedAccordionHeaderSurfaceContainerColor(
+                        look = look,
+                        colorScheme = cs,
+                        isDanger = isDanger,
+                        highContrast = highContrast,
+                    )
+                    if (isDanger && !highContrast) {
+                        assertEquals(
+                            "$tag Mac Aqua danger header surface container must be pre-composited opaque",
+                            1f,
+                            surfaceContainer.alpha,
+                            0.0001f,
+                        )
+                    }
+
+                    val opaqueBase = if (surfaceContainer.alpha < 1f) {
+                        ColorContrast.compositeOver(surfaceContainer, cs.surfaceContainerHigh)
+                    } else {
+                        surfaceContainer.copy(alpha = 1f)
+                    }
+                    val backdrops = look.contrastBackdropsFor(
+                        baseSurface = opaqueBase,
+                        colorScheme = cs,
+                        highContrast = highContrast,
+                        specularHighlight = extra.specularHighlight,
+                    )
+
+                    for ((idx, bg) in backdrops.withIndex()) {
+                        for ((slot, fg) in listOf(
+                            "title" to headerColors.titleColor,
+                            "summary" to headerColors.summaryColor,
+                        )) {
+                            val ratio = ColorContrast.contrastRatio(fg, bg)
+                            if (ratio + epsilon < textFloor) {
+                                failures += "$tag $slot stop=$idx ${"%.2f".format(ratio)}:1 < $textFloor:1"
+                            }
+                        }
+                        for ((slot, fg) in listOf(
+                            "accentIcon" to headerColors.accentTint,
+                            "chevron" to headerColors.chevronTint,
+                        )) {
+                            val ratio = ColorContrast.contrastRatio(fg, bg)
+                            if (ratio + epsilon < chromeFloor) {
+                                failures += "$tag $slot stop=$idx ${"%.2f".format(ratio)}:1 < $chromeFloor:1"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Accordion Mac Aqua porcelain contrast failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
 }

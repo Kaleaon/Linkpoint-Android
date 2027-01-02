@@ -61,6 +61,7 @@ import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.PrimMesh
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.StudioBuildSyncManifestStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
@@ -129,6 +130,7 @@ fun OfflineBuildStudioScreen(
     gridKey: String = GridCacheKey.DEFAULT,
     accountScope: String? = null,
     outboxStore: OfflineOutboxStore? = host?.offlineOutboxStore,
+    manifestStore: StudioBuildSyncManifestStore? = host?.studioBuildSyncManifestStore,
     preFlightEvaluator: ((Context, RenderEngineBackend, FilamentGraphicsApi) -> BuildStudioPreFlightDecision)? = null,
     rendererFactory: ((Context, BuildStudioPreFlightDecision) -> BuildStudioViewportRenderer)? = null,
     localAssetStore: StudioLocalAssetStore? = null,
@@ -146,25 +148,15 @@ fun OfflineBuildStudioScreen(
     val snack = hostSnack ?: fallbackSnack
     val scope = rememberCoroutineScope()
     val tierDefaults = remember(ctx) { LocalGridRuntime.resolveDeviceTierDefaults(ctx) }
-    val persistenceState by if (controller != null) {
-        controller.persistenceState.collectAsStateWithLifecycle()
-    } else {
-        remember { mutableStateOf(OfflineBuildStudioPersistenceState(isInitialized = true)) }
-    }
-
-    LaunchedEffect(controller) {
-        controller?.ensureLoaded()
-    }
-    DisposableEffect(controller) {
-        onDispose {
-            controller?.flushPendingAutosave()
-        }
-    }
-
     val screenState = rememberOfflineBuildStudioScreenState(
         state = state,
         accountScope = accountScope,
         gridKey = gridKey,
+    )
+    val persistenceState = rememberOfflineBuildStudioPersistenceState(
+        controller = controller,
+        state = state,
+        screenState = screenState,
     )
 
     val fallbackDeviceTierFlow = remember { MutableStateFlow(DeviceTier.STANDARD) }
@@ -230,24 +222,16 @@ fun OfflineBuildStudioScreen(
             asset?.takeIf { it.kind == PfsAssetKind.SCULPT }?.bytes
         }
     }
-    val studioAssetResolver = remember(
-        controller,
-        host,
-        gridKey,
-        projectBaseMaterialProvider,
-        projectMeshBytesProvider,
-        projectSculptBytesProvider,
-    ) {
-        val effectiveGrid = GridCacheKey.sanitize(gridKey)
-        BuildStudioAsyncAssetResolver(
-            projectBaseMaterialProvider = projectBaseMaterialProvider,
-            projectMeshBytesProvider = projectMeshBytesProvider,
-            projectSculptBytesProvider = projectSculptBytesProvider,
-            assetCacheManager = host?.caches,
-            effectiveGridKeyProvider = { effectiveGrid },
-            deviceTierProvider = { currentDeviceTier },
-        )
-    }
+    val studioAssetResolver = rememberStudioAssetResolver(
+        controller = controller,
+        host = host,
+        gridKey = gridKey,
+        memoryBudgetProfile = memoryBudgetProfile,
+        projectBaseMaterialProvider = projectBaseMaterialProvider,
+        projectMeshBytesProvider = projectMeshBytesProvider,
+        projectSculptBytesProvider = projectSculptBytesProvider,
+        deviceTierProvider = { currentDeviceTier },
+    )
 
     val exportMeshBytesProvider: (UUID) -> ByteArray? = remember(host, gridKey, projectMeshBytesProvider) {
         val cache = host?.caches
@@ -385,6 +369,8 @@ fun OfflineBuildStudioScreen(
         },
         resolvedOfflineBaseMaterialLookup = resolvedOfflineBaseMaterialLookup,
         onStatusBannerChange = { screenState.statusBanner = it },
+        onExternalPfsImported = { screenState.importedFromExternalPfs = true },
+        onProjectRecovered = { screenState.resetExternalImportState() },
     )
     val isProjectBusy = fileLaunchers.pfsWorking || persistenceState.isWorking || screenState.isQueueingToOutbox
 
@@ -556,6 +542,7 @@ fun OfflineBuildStudioScreen(
         tierDefaults = tierDefaults,
         outboxTierDefaults = outboxTierDefaults,
         outboxStore = outboxStore,
+        manifestStore = manifestStore,
         normalizedAccountScope = normalizedAccountScope,
         effectiveLocalAssetStore = effectiveLocalAssetStore,
         effectiveTextureStore = effectiveTextureStore,
@@ -620,10 +607,7 @@ fun OfflineBuildStudioScreen(
             inspectorScrollState = inspectorScrollState,
             state = state,
             hasUnsavedChanges = persistenceState.hasUnsavedChanges,
-            showRecoverAction = controller != null && (
-                persistenceState.showRecoveryBanner ||
-                    persistenceState.recoveryStatus.hasRecoveryData
-                ),
+            showRecoverAction = controller != null && (persistenceState.showRecoveryBanner || persistenceState.recoveryStatus.hasRecoveryData),
             backend = backend,
             prims = prims,
             propsMap = propsMap,
@@ -693,6 +677,7 @@ fun OfflineBuildStudioScreen(
             onOpenAssetPicker = openOfflineAssetPicker,
             onStartFaceDropper = { screenState.faceDropperActive = true },
             onUpdateArrayGhostPreview = { screenState.arrayGhostPreview = it },
+            onUpdateParticlePreview = { screenState.particlePreviewOverride = it },
             onEditScript = { prim, item ->
                 screenState.editingOfflineScriptTarget = OfflineTaskContentTarget(
                     localId = prim.localId,
@@ -773,6 +758,43 @@ fun OfflineBuildStudioScreen(
 }
 
 @Composable
+private fun rememberOfflineBuildStudioPersistenceState(
+    controller: OfflineBuildStudioController?,
+    state: OfflineBuildStudioState,
+    screenState: OfflineBuildStudioScreenState,
+): OfflineBuildStudioPersistenceState {
+    val persistenceState by if (controller != null) {
+        controller.persistenceState.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableStateOf(OfflineBuildStudioPersistenceState(isInitialized = true)) }
+    }
+    LaunchedEffect(controller) { controller?.ensureLoaded() }
+    DisposableEffect(controller) {
+        onDispose {
+            controller?.flushPendingAutosave()
+        }
+    }
+    LaunchedEffect(controller, persistenceState.isExternallyImportedProject) {
+        if (controller != null) {
+            screenState.importedFromExternalPfs = persistenceState.isExternallyImportedProject
+        }
+    }
+    DisposableEffect(controller, state) {
+        if (controller == null) {
+            state.setOnSceneReplacedListener {
+                screenState.resetExternalImportState()
+            }
+        }
+        onDispose {
+            if (controller == null) {
+                state.setOnSceneReplacedListener(null)
+            }
+        }
+    }
+    return persistenceState
+}
+
+@Composable
 private fun OfflineBuildStudioDialogs(
     screenState: OfflineBuildStudioScreenState,
     controller: OfflineBuildStudioController?,
@@ -787,6 +809,7 @@ private fun OfflineBuildStudioDialogs(
     tierDefaults: DeviceTierDefaults,
     outboxTierDefaults: DeviceTierDefaults?,
     outboxStore: OfflineOutboxStore?,
+    manifestStore: StudioBuildSyncManifestStore?,
     normalizedAccountScope: String?,
     effectiveLocalAssetStore: StudioLocalAssetStore,
     effectiveTextureStore: LocalTextureStore,
@@ -815,6 +838,7 @@ private fun OfflineBuildStudioDialogs(
         tierDefaults = tierDefaults,
         outboxTierDefaults = outboxTierDefaults,
         outboxStore = outboxStore,
+        manifestStore = manifestStore,
         normalizedAccountScope = normalizedAccountScope,
         effectiveTextureStore = effectiveTextureStore,
         resolvedOfflineBaseMaterialLookup = resolvedOfflineBaseMaterialLookup,
@@ -1001,6 +1025,7 @@ internal fun OfflineBuildStudioFloorplanOutboxDialogs(
     tierDefaults: DeviceTierDefaults,
     outboxTierDefaults: DeviceTierDefaults?,
     outboxStore: OfflineOutboxStore?,
+    manifestStore: StudioBuildSyncManifestStore? = host?.studioBuildSyncManifestStore,
     normalizedAccountScope: String?,
     effectiveTextureStore: LocalTextureStore,
     resolvedOfflineBaseMaterialLookup: suspend (UUID) -> GltfMaterial?,
@@ -1114,7 +1139,16 @@ internal fun OfflineBuildStudioFloorplanOutboxDialogs(
                                 ?: tierDefaults
                             val freeSpaceProvider: (File) -> Long = outboxStagingFreeSpaceBytesProvider
                                 ?: { dir -> allocatableSpaceBytesForStaging(ctx, dir) }
+                            val isExternalImport = projectToQueue == null &&
+                                ((controller?.isExternallyImportedProject() == true) || screenState.importedFromExternalPfs)
                             val enqueueResult = withContext(Dispatchers.IO) {
+                                val resolvedProvenanceToken = resolveOfflineLocalManifestProvenanceToken(
+                                    manifestStore = manifestStore,
+                                    accountScope = scopeKey,
+                                    projectId = project.manifest.projectId,
+                                    targetRegionName = request.targetRegionName,
+                                    isExternalImport = isExternalImport,
+                                )
                                 val writeArchive = prepareBoundedOfflineOutboxArchiveWriter(
                                     filesDir = ctx.filesDir,
                                     project = project,
@@ -1133,6 +1167,8 @@ internal fun OfflineBuildStudioFloorplanOutboxDialogs(
                                     uploadBundledAssets = request.uploadBundledAssets,
                                     approvedUploadFeeLinden = null,
                                     conflictResolution = request.conflictResolution,
+                                    manifestProvenanceToken = resolvedProvenanceToken,
+                                    allowInPlaceUpdates = request.allowInPlaceUpdates,
                                     writeArchive = writeArchive,
                                 )
                             }
@@ -1278,6 +1314,7 @@ private fun OfflineBuildStudioViewportPane(
                 cameraState = screenState.cameraState,
                 onCameraChange = { screenState.cameraState = it },
                 arrayGhostPreview = screenState.arrayGhostPreview,
+                particlePreviewOverride = screenState.particlePreviewOverride,
                 gizmoConfig = gizmoConfig,
                 gizmoCallbacks = gizmoCallbacks,
                 onGizmoModeChange = { screenState.gizmoMode = it },
@@ -1356,6 +1393,7 @@ private fun OfflineBuildStudioViewportPane(
                     }
                 },
                 boxSelectEnabled = state.boxSelectEnabled,
+                selectBySurrounding = state.gridSettings.selectBySurrounding,
                 copySelectionEnabled = state.copySelectionEnabled,
                 selectedCount = state.selectedLocalIds.size,
                 onMarqueeSelect = { ids ->
@@ -1681,4 +1719,35 @@ internal fun resolveOfflineBuildStudioPickAction(
     gizmoMode == GizmoMode.MEASURE -> if (hasHit) OfflineBuildStudioPickAction.PIN_MEASURE_POINT else OfflineBuildStudioPickAction.NONE
     !hasHit -> if (hasSelection) OfflineBuildStudioPickAction.CLEAR_SELECTION else OfflineBuildStudioPickAction.NONE
     else -> OfflineBuildStudioPickAction.SELECT_PRIM
+}
+
+@Composable
+private fun rememberStudioAssetResolver(
+    controller: OfflineBuildStudioController?,
+    host: ViewerHost?,
+    gridKey: String,
+    memoryBudgetProfile: MemoryBudgetProfile,
+    projectBaseMaterialProvider: (UUID) -> GltfMaterial?,
+    projectMeshBytesProvider: (UUID) -> ByteArray?,
+    projectSculptBytesProvider: (UUID) -> ByteArray?,
+    deviceTierProvider: () -> DeviceTier,
+): BuildStudioAsyncAssetResolver = remember(
+    controller,
+    host,
+    gridKey,
+    memoryBudgetProfile,
+    projectBaseMaterialProvider,
+    projectMeshBytesProvider,
+    projectSculptBytesProvider,
+) {
+    val effectiveGrid = GridCacheKey.sanitize(gridKey)
+    BuildStudioAsyncAssetResolver(
+        projectBaseMaterialProvider = projectBaseMaterialProvider,
+        projectMeshBytesProvider = projectMeshBytesProvider,
+        projectSculptBytesProvider = projectSculptBytesProvider,
+        assetCacheManager = host?.caches,
+        effectiveGridKeyProvider = { effectiveGrid },
+        deviceTierProvider = deviceTierProvider,
+        memoryBudgetProfile = memoryBudgetProfile,
+    )
 }

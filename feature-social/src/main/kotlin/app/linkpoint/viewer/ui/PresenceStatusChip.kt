@@ -61,7 +61,6 @@ fun PresenceStatusChip(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .testTag("presence_status_chip"),
-        shape = MaterialTheme.shapes.small,
         role = Role.Button,
         active = true,
         accent = border,

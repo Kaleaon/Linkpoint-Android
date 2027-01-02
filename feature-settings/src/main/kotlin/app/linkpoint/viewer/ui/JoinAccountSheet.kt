@@ -13,14 +13,12 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -29,7 +27,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,24 +40,26 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GridWebViewStorageManager
+import app.linkpoint.viewer.input.TextInputFocusController
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.WorldTextInputFocusViewBinding
 import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
 import app.linkpoint.viewer.ui.components.attachWorldTextInputFocusLease
@@ -250,13 +249,45 @@ private fun JoinAccountSheetCard(
     onJoinFlowUri: (String) -> Unit,
     webContentOverride: (@Composable (onJoinFlowUri: (String) -> Unit) -> Unit)?,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
     val densityTokens = LocalLinkpointDensity.current
+    val useLargeFontScroll = currentEffectiveFontScale() >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.PANEL,
-        shape = look.cardShape,
+    ThemedToolPanel(
+        title = titleText,
+        titleTestTag = "join_account_sheet_title",
+        subtitle = subtitleText,
+        subtitleTestTag = "join_account_sheet_origin",
+        onClose = onClose,
+        closeTestTag = "join_account_sheet_close_button",
+        closeContentDescription = stringResource(FeatureSettingsR.string.shell_join_sheet_close_cd),
+        headerFocusRequester = headerFocusRequester,
+        scrollableBody = useLargeFontScroll,
+        fillHeight = true,
+        applyReadingMeasure = false,
+        headerActions = if (webController.canGoBack) {
+            {
+                ThemedIconButton(
+                    onClick = { webController.goBack() },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("join_account_sheet_back_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.Back,
+                        contentDescription = viewerStringResource(
+                            "shell_slurl_webview_back_cd",
+                            "Go back to previous page",
+                        ),
+                    )
+                }
+            }
+        } else {
+            null
+        },
+        headerActionCount = if (webController.canGoBack) 1 else 0,
+        footer = {
+            JoinAccountLegalFooter(onJoinFlowUri = onJoinFlowUri)
+        },
         modifier = Modifier
             .then(if (boundsMaxWidth != Dp.Unspecified) Modifier.widthIn(max = boundsMaxWidth) else Modifier)
             .then(if (boundsMaxHeight != Dp.Unspecified) Modifier.heightIn(max = boundsMaxHeight) else Modifier)
@@ -271,179 +302,79 @@ private fun JoinAccountSheetCard(
             }
             .testTag("join_account_sheet"),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
+        val useCompactBody = LocalCompactChromeUnifiedScroll.current || useLargeFontScroll
+        JoinAccountNonPersistenceNotice()
+        statusNoticeRes?.let { noticeRes ->
+            ThemedInlineStatusBanner(
+                message = stringResource(noticeRes),
+                tone = StatusBadgeTone.PRIMARY,
+                icon = LinkpointIcons.Status.Info,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("join_account_sheet_status_notice"),
+            )
+        }
+        Box(
+            modifier = if (useCompactBody) {
+                Modifier
                     .fillMaxWidth()
-                    .height(2.dp)
-                    .background(cs.primary),
-            )
-            JoinAccountSheetHeader(
-                titleText = titleText,
-                subtitleText = subtitleText,
-                canGoBack = webController.canGoBack,
-                headerFocusRequester = headerFocusRequester,
-                onGoBack = { webController.goBack() },
-                onClose = onClose,
-            )
-            ThemedHorizontalDivider()
-            Column(
-                modifier = Modifier
+                    .heightIn(min = 140.dp)
+            } else {
+                Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(horizontal = densityTokens.cardPadding, vertical = densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            ) {
-                JoinAccountNonPersistenceNotice()
-                statusNoticeRes?.let { noticeRes ->
-                    ThemedInlineStatusBanner(
-                        message = stringResource(noticeRes),
-                        tone = StatusBadgeTone.PRIMARY,
-                        icon = LinkpointIcons.Status.Info,
-                        liveRegionMode = LiveRegionMode.Polite,
-                        modifier = Modifier.testTag("join_account_sheet_status_notice"),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                ) {
-                    if (webContentOverride != null) {
-                        webContentOverride(onJoinFlowUri)
-                    } else {
-                        JoinAccountWebView(
-                            url = registerUrl,
-                            gridCacheKey = GridCacheKey.fromGrid(grid),
-                            webViewStorage = webViewStorage,
-                            controller = webController,
-                            contentDescription = stringResource(
-                                FeatureSettingsR.string.shell_join_sheet_webview_cd,
-                                grid.label,
-                            ),
-                            appLanguageTag = appLanguageTag,
-                            onJoinFlowAction = onJoinFlowAction,
-                            onOpenInBrowser = onOpenInBrowser,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("join_account_sheet_webview"),
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    ThemedButton(
-                        onClick = onOpenInBrowser,
-                        variant = ThemedButtonVariant.TEXT,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("join_account_sheet_open_browser_button"),
-                    ) {
-                        Text(
-                            text = stringResource(FeatureSettingsR.string.shell_grid_splash_open_in_browser),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.width(densityTokens.compactSpacing))
-                        Icon(
-                            imageVector = LinkpointIcons.Action.OpenExternal,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-            ThemedHorizontalDivider()
-            JoinAccountLegalFooter(onJoinFlowUri = onJoinFlowUri)
-        }
-    }
-}
-
-@Composable
-private fun JoinAccountSheetHeader(
-    titleText: String,
-    subtitleText: String,
-    canGoBack: Boolean,
-    headerFocusRequester: FocusRequester,
-    onGoBack: () -> Unit,
-    onClose: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointDensity.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = densityTokens.cardPadding, vertical = densityTokens.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-    ) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            containerColor = cs.surfaceContainerHigh,
-            modifier = Modifier.size(40.dp),
+            },
         ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Icon(
-                    imageVector = LinkpointIcons.Avatar.AddFriend,
-                    contentDescription = null,
-                    tint = cs.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .focusRequester(headerFocusRequester),
-            verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
-        ) {
-            Text(
-                text = titleText,
-                style = MaterialTheme.typography.titleMedium,
-                color = cs.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .semantics { heading() }
-                    .testTag("join_account_sheet_title"),
-            )
-            Text(
-                text = subtitleText,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("join_account_sheet_origin"),
-            )
-        }
-        if (canGoBack) {
-            ThemedIconButton(
-                onClick = onGoBack,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("join_account_sheet_back_button"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Nav.Back,
-                    contentDescription = viewerStringResource(
-                        "shell_slurl_webview_back_cd",
-                        "Go back to previous page",
+            if (webContentOverride != null) {
+                webContentOverride(onJoinFlowUri)
+            } else {
+                JoinAccountWebView(
+                    url = registerUrl,
+                    gridCacheKey = GridCacheKey.fromGrid(grid),
+                    webViewStorage = webViewStorage,
+                    controller = webController,
+                    contentDescription = stringResource(
+                        FeatureSettingsR.string.shell_join_sheet_webview_cd,
+                        grid.label,
                     ),
+                    appLanguageTag = appLanguageTag,
+                    onJoinFlowAction = onJoinFlowAction,
+                    onOpenInBrowser = onOpenInBrowser,
+                    modifier = if (useCompactBody) {
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 140.dp, max = 320.dp)
+                            .testTag("join_account_sheet_webview")
+                    } else {
+                        Modifier
+                            .fillMaxSize()
+                            .testTag("join_account_sheet_webview")
+                    },
                 )
             }
         }
-        ThemedIconButton(
-            onClick = onClose,
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("join_account_sheet_close_button"),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
         ) {
-            Icon(
-                imageVector = LinkpointIcons.Action.Close,
-                contentDescription = stringResource(FeatureSettingsR.string.shell_join_sheet_close_cd),
-            )
+            ThemedButton(
+                onClick = onOpenInBrowser,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("join_account_sheet_open_browser_button"),
+            ) {
+                Text(
+                    text = stringResource(FeatureSettingsR.string.shell_grid_splash_open_in_browser),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.width(densityTokens.compactSpacing))
+                Icon(
+                    imageVector = LinkpointIcons.Action.OpenExternal,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }
@@ -459,6 +390,7 @@ private fun JoinAccountNonPersistenceNotice() {
             .fillMaxWidth()
             .testTag("join_account_sheet_notice"),
     ) {
+        val noticeCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -469,7 +401,7 @@ private fun JoinAccountNonPersistenceNotice() {
             Icon(
                 imageVector = LinkpointIcons.Status.Info,
                 contentDescription = null,
-                tint = cs.primary,
+                tint = noticeCs.primary,
                 modifier = Modifier
                     .padding(top = 1.dp)
                     .size(18.dp),
@@ -477,7 +409,7 @@ private fun JoinAccountNonPersistenceNotice() {
             Text(
                 text = stringResource(FeatureSettingsR.string.shell_join_sheet_notice),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = noticeCs.onSurfaceVariant,
             )
         }
     }
@@ -492,9 +424,7 @@ private fun JoinAccountLegalFooter(
     val tcCd = stringResource(FeatureSettingsR.string.shell_join_sheet_legal_tc_cd)
     val privacyCd = stringResource(FeatureSettingsR.string.shell_join_sheet_legal_privacy_cd)
     FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = densityTokens.cardPadding, vertical = densityTokens.listSpacing),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
     ) {
@@ -579,6 +509,9 @@ private fun JoinAccountWebView(
     var focusLeaseBinding by remember(url, retryCount, gridCacheKey, appLanguageTag) {
         mutableStateOf<WorldTextInputFocusViewBinding?>(null)
     }
+    var boundWorldInput by remember(url, retryCount, gridCacheKey, appLanguageTag) {
+        mutableStateOf<TextInputFocusController?>(null)
+    }
 
     DisposableEffect(controller, url, retryCount, gridCacheKey, appLanguageTag) {
         controller.onGoBack = {
@@ -610,6 +543,7 @@ private fun JoinAccountWebView(
         onDispose {
             focusLeaseBinding?.release()
             focusLeaseBinding = null
+            boundWorldInput = null
             webViewRef?.let { wv ->
                 val _ = runCatching {
                     wv.stopLoading()
@@ -676,6 +610,7 @@ private fun JoinAccountWebView(
                         applyThemedWebViewSurface(this, surfaceColor, isDark)
                         val _ = webViewStorage?.attachWebView(this, gridCacheKey)
                         focusLeaseBinding?.release()
+                        boundWorldInput = worldInput
                         focusLeaseBinding = worldInput?.let { attachWorldTextInputFocusLease(it) }
                         setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
                         settings.javaScriptEnabled = true
@@ -766,6 +701,7 @@ private fun JoinAccountWebView(
                                 if (view == null || webViewRef === view) {
                                     focusLeaseBinding?.release()
                                     focusLeaseBinding = null
+                                    boundWorldInput = null
                                 }
                                 if (view != null) {
                                     (view.parent as? android.view.ViewGroup)?.removeView(view)
@@ -784,6 +720,11 @@ private fun JoinAccountWebView(
                 update = { webView ->
                     webView.contentDescription = contentDescription
                     applyThemedWebViewSurface(webView, surfaceColor, isDark)
+                    if (boundWorldInput !== worldInput) {
+                        focusLeaseBinding?.release()
+                        boundWorldInput = worldInput
+                        focusLeaseBinding = worldInput?.let { webView.attachWorldTextInputFocusLease(it) }
+                    }
                     val loadKey = "$url|$retryCount|$gridCacheKey|$appLanguageTag"
                     if (lastLoaded != loadKey && !shouldBlockSplashNavigation(url)) {
                         lastLoaded = loadKey
@@ -797,6 +738,7 @@ private fun JoinAccountWebView(
                 onRelease = {
                     focusLeaseBinding?.release()
                     focusLeaseBinding = null
+                    boundWorldInput = null
                 },
             )
         }

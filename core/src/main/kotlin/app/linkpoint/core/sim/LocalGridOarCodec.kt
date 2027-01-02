@@ -512,7 +512,7 @@ object LocalGridOarCodec {
         else -> ASSET_TYPE_TEXTURE
     }
 
-    private fun serializeSceneObjectGroup(
+    internal fun serializeSceneObjectGroup(
         root: LocalScenePrim,
         children: List<LocalScenePrim>,
     ): String = buildString {
@@ -628,6 +628,28 @@ object LocalGridOarCodec {
         appendTaskInventoryXml(this, prim.taskInventory)
         appendDynAttrsXml(this, prim.faceMaterialOverrides, prim.faceLegacyMaterials)
         append("</SceneObjectPart>")
+    }
+
+    internal fun parseSceneObjectGroupXml(
+        data: ByteArray,
+        fallbackName: String = "Object",
+        maxPrims: Int = MAX_IMPORT_PRIMS,
+    ): LocalGridSavedLinksetSnapshot? {
+        if (data.isEmpty()) return null
+        val doc = XmlSupport.parseDocument(data)
+        var nextLocalId = 1L
+        val prims = parseSceneObjectGroup(
+            doc = doc,
+            entryName = fallbackName,
+            nextLocalIdProvider = { nextLocalId++ },
+            remainingPrimBudget = maxPrims,
+            maxPrims = maxPrims,
+        )
+        if (prims.isEmpty()) return null
+        return LocalGridSavedLinksetSnapshot(
+            root = prims.first(),
+            children = prims.drop(1),
+        )
     }
 
     private fun parseSceneObjectGroup(

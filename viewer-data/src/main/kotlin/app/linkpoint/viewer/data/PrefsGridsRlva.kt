@@ -210,15 +210,58 @@ fun Prefs.removeCustomGrid(key: String): List<Grid> {
             val _ = blobStore.deleteByGridScopes(scopes)
         }
         val currentSavedAccounts = loadSavedAccounts()
-        val filteredSavedAccounts = currentSavedAccounts.filterNot { profile ->
+        val removedSavedAccounts = ArrayList<SavedAccountProfile>()
+        val filteredSavedAccounts = ArrayList<SavedAccountProfile>(currentSavedAccounts.size)
+        for (profile in currentSavedAccounts) {
             val profileGrid = profile.gridKey.trim().lowercase(Locale.US)
-            if (gridScopeInUse) {
+            val shouldRemove = if (gridScopeInUse) {
                 profileGrid == cleanKey && cleanKey != gridScope
             } else {
                 profileGrid == cleanKey || canonicalGridCacheKey(profileGrid, existing) == gridScope
             }
+            if (shouldRemove) {
+                val _ = removedSavedAccounts.add(profile)
+            } else {
+                val _ = filteredSavedAccounts.add(profile)
+            }
         }
         val savedAccountsChanged = filteredSavedAccounts.size != currentSavedAccounts.size
+        val exclusiveAccountKeysToRemove = LinkedHashSet<String>()
+        if (gridScopeInUse && removedSavedAccounts.isNotEmpty()) {
+            val survivingCanonicalScopes = filteredSavedAccounts.mapTo(LinkedHashSet()) { profile ->
+                ChatLogStore.sanitizeKey(canonicalAccountScope(profile.gridKey, profile.residentName, updated))
+            }
+            for (profile in removedSavedAccounts) {
+                val cleanProfileGrid = profile.gridKey.trim().lowercase(Locale.US)
+                val cleanProfileName = profile.residentName.trim()
+                if (cleanProfileGrid.isEmpty() || cleanProfileName.isEmpty()) continue
+                val rawCanonicalScope = canonicalAccountScope(cleanProfileGrid, cleanProfileName, existing)
+                val canonicalScope = ChatLogStore.sanitizeKey(rawCanonicalScope)
+                if (canonicalScope.isEmpty() || canonicalScope in survivingCanonicalScopes) continue
+                val legacyScope = ChatLogStore.sanitizeKey("${cleanProfileGrid}_$cleanProfileName")
+                if (blobStore.isFileBacked) {
+                    for (namespace in PrefsBlobNamespace.entries) {
+                        if (!namespace.isAccountScoped) continue
+                        val _ = blobStore.delete(namespace, canonicalScope)
+                        if (legacyScope != canonicalScope) {
+                            val _ = blobStore.delete(namespace, legacyScope)
+                        }
+                    }
+                }
+                for (prefix in PrefsKeyRegistry.ACCOUNT_SCOPED_PREFIXES) {
+                    val _ = exclusiveAccountKeysToRemove.add("$prefix$canonicalScope")
+                    if (rawCanonicalScope != canonicalScope) {
+                        val _ = exclusiveAccountKeysToRemove.add("$prefix$rawCanonicalScope")
+                    }
+                    if (legacyScope != canonicalScope) {
+                        val _ = exclusiveAccountKeysToRemove.add("$prefix$legacyScope")
+                    }
+                }
+                legacyCachedFavoritesStorageKey(profile.gridKey, profile.residentName)?.let {
+                    val _ = exclusiveAccountKeysToRemove.add(it)
+                }
+            }
+        }
         val resetGrid = gridKey.trim().lowercase(Locale.US) == cleanKey && (!gridScopeInUse || cleanKey != gridScope)
         editPrefs {
             putString("custom_grids", Grid.encodeCustomList(updated))
@@ -226,6 +269,9 @@ fun Prefs.removeCustomGrid(key: String): List<Grid> {
                 putString("saved_account_profiles", SavedAccountCodec.encode(filteredSavedAccounts))
             }
             for (storedKey in matchingKeys) {
+                remove(storedKey)
+            }
+            for (storedKey in exclusiveAccountKeysToRemove) {
                 remove(storedKey)
             }
             if (resetGrid) {

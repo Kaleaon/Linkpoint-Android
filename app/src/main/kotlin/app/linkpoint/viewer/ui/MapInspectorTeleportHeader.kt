@@ -386,11 +386,11 @@ internal fun MapInspectorTeleportHeader(
             @OptIn(ExperimentalMaterial3Api::class)
             ThemedBottomSheet(
                 onDismissRequest = { showShareOverflowSheet = false },
+                title = stringResource(R.string.visual_lens_action_share),
                 sheetState = shareSheetState,
+                scrollableBody = true,
                 archetype = AdaptiveSheetArchetype.CONTENT_READER,
-                paneTitleText = stringResource(R.string.visual_lens_action_share),
             ) {
-                val frostedCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -399,11 +399,6 @@ internal fun MapInspectorTeleportHeader(
                         .testTag("map_share_sheet"),
                     verticalArrangement = Arrangement.spacedBy(qrActionSpacing),
                 ) {
-                    Text(
-                        text = stringResource(R.string.visual_lens_action_share),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = frostedCs.onSurface,
-                    )
                     ThemedButton(
                         onClick = {
                             showShareOverflowSheet = false

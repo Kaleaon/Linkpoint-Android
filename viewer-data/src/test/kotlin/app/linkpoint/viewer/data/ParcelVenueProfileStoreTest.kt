@@ -3,6 +3,13 @@ package app.linkpoint.viewer.data
 import android.content.SharedPreferences
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.scene.GovernorDegradationPriority
+import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
+import app.linkpoint.viewer.world.EffectsBudgetTier
+import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import app.linkpoint.viewer.world.RenderSettingBounds
+import app.linkpoint.viewer.world.SsaoQuality
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -275,5 +282,183 @@ class ParcelVenueProfileStoreTest {
         assertEquals("Agni Club", targetStore.findMatch(gridScope = "second_life", parcelId = agniUuid)?.parcelName)
         assertEquals("OSGrid Plaza", targetStore.findMatch(gridScope = "osgrid", parcelId = osgridUuid)?.parcelName)
         assertEquals(true, targetStore.findMatch(gridScope = "osgrid", parcelId = osgridUuid)?.snapshot?.miniMapVisible)
+    }
+
+    @Test
+    fun roundTripsFullGraphicsSnapshotGovernorPriorityAndRenderFriendsOnly() {
+        val sp = VenueTestSharedPreferences()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val store = ParcelVenueProfileStore(prefs)
+        val uuid = UUID.fromString("12345678-aaaa-bbbb-cccc-1234567890ab")
+
+        val customGraphics = GraphicsQualitySnapshot(
+            drawDistanceMeters = 176f,
+            maxDrawnObjects = 1450,
+            lodFactor = 2.25f,
+            dynamicResolutionEnabled = false,
+            shadowDetail = 2,
+            shadowResolutionScale = 1.25f,
+            glowOn = true,
+            bounceLightLevel = 2,
+            adaptiveExposure = true,
+            dynamicSkyIbl = true,
+            gpuSkinningEnabled = false,
+            vramBudgetMb = 512,
+            maxAvatarComplexity = 145_000,
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            maxTextureDimension = 1024,
+            keepWorldSceneInBackground = false,
+            predictiveTexturePreloading = false,
+            auroraGodRaysEnabled = false,
+            auroraSkyEnabled = true,
+            pbrMaterialsEnabled = true,
+            avatarPhysicsDetail = 0.4f,
+            maxNonImpostorAvatars = 14,
+            basePresetLevel = 4,
+            anisotropyLevel = 8f,
+            terrainTriplanarEnabled = true,
+            volumetricCloudsEnabled = true,
+            softShadowPcssEnabled = true,
+            effectsBudgetTier = EffectsBudgetTier.HIGH,
+            avatarLodFactor = 1.75f,
+            avatarPbrMaterialsMode = AvatarPbrMaterialsMode.BASE_COLOR_ONLY,
+            avatarDrawDistanceMeters = 52f,
+            maxAttachmentsPerAvatar = 18,
+        )
+
+        val profile = ParcelVenueProfile(
+            key = ParcelVenueKey(gridScope = "second_life", parcelId = uuid.toString()),
+            parcelName = "Custom Club",
+            regionName = "Neon District",
+            snapshot = ParcelVenueSnapshot(
+                graphicsPresetKey = null,
+                drawDistanceMeters = 176f,
+                maxAvatarComplexity = 145_000,
+                musicOn = true,
+                musicVolume = 0.55f,
+                mediaOn = false,
+                voiceMuted = true,
+                miniMapVisible = true,
+                graphicsSnapshot = customGraphics,
+                governorDegradationPriorityKey = GovernorDegradationPriority.PROTECT_AVATARS.key,
+                renderFriendsOnly = true,
+            ),
+        )
+
+        val _ = store.upsert(profile)
+        val loaded = store.findMatch(gridScope = "second_life", parcelId = uuid)
+        assertNotNull(loaded)
+        val snap = loaded!!.snapshot
+        assertNull(snap.graphicsPresetKey)
+        assertEquals(customGraphics, snap.graphicsSnapshot)
+        assertEquals(GovernorDegradationPriority.PROTECT_AVATARS.key, snap.governorDegradationPriorityKey)
+        assertEquals(true, snap.renderFriendsOnly)
+    }
+
+    @Test
+    fun sanitizedClampsMaxAvatarComplexityTo350kAndSanitizesNonFiniteGraphicsFloats() {
+        assertEquals(RenderSettingBounds.MAX_MAX_AVATAR_COMPLEXITY, ParcelVenueSnapshot.MAX_AVATAR_COMPLEXITY)
+        assertEquals(350_000, ParcelVenueSnapshot.MAX_AVATAR_COMPLEXITY)
+
+        assertEquals(0, ParcelVenueSnapshot(maxAvatarComplexity = 0).sanitized().maxAvatarComplexity)
+        assertEquals(0, ParcelVenueSnapshot(maxAvatarComplexity = -100).sanitized().maxAvatarComplexity)
+        assertEquals(
+            RenderSettingBounds.MIN_MAX_AVATAR_COMPLEXITY,
+            ParcelVenueSnapshot(maxAvatarComplexity = 5_000).sanitized().maxAvatarComplexity,
+        )
+        assertEquals(
+            350_000,
+            ParcelVenueSnapshot(maxAvatarComplexity = 500_000).sanitized().maxAvatarComplexity,
+        )
+
+        val dirtyGraphics = GraphicsQualitySnapshot(
+            drawDistanceMeters = Float.NaN,
+            maxDrawnObjects = 999_999,
+            lodFactor = Float.POSITIVE_INFINITY,
+            dynamicResolutionEnabled = true,
+            shadowDetail = 99,
+            shadowResolutionScale = Float.NaN,
+            glowOn = true,
+            dynamicSkyIbl = true,
+            gpuSkinningEnabled = true,
+            vramBudgetMb = 4096,
+            maxAvatarComplexity = 500_000,
+            avatarPhysicsDetail = Float.NaN,
+            anisotropyLevel = Float.NaN,
+            avatarLodFactor = Float.NaN,
+            avatarDrawDistanceMeters = Float.POSITIVE_INFINITY,
+        )
+        val clean = ParcelVenueSnapshot(
+            drawDistanceMeters = Float.NaN,
+            maxAvatarComplexity = 500_000,
+            musicVolume = Float.NaN,
+            graphicsSnapshot = dirtyGraphics,
+            governorDegradationPriorityKey = "unknown_priority",
+        ).sanitized()
+
+        assertEquals(ParcelVenueSnapshot.DEFAULT_DRAW_DISTANCE_METERS, clean.drawDistanceMeters)
+        assertEquals(350_000, clean.maxAvatarComplexity)
+        assertEquals(ParcelVenueSnapshot.DEFAULT_MUSIC_VOLUME, clean.musicVolume)
+        assertEquals(GovernorDegradationPriority.DEFAULT.key, clean.governorDegradationPriorityKey)
+        val g = clean.graphicsSnapshot!!
+        assertEquals(RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS, g.drawDistanceMeters)
+        assertEquals(RenderSettingBounds.DEFAULT_LOD_FACTOR, g.lodFactor)
+        assertEquals(1.0f, g.shadowResolutionScale)
+        assertEquals(350_000, g.maxAvatarComplexity)
+        assertEquals(RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL, g.avatarPhysicsDetail)
+        assertEquals(RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR, g.avatarLodFactor)
+        assertEquals(RenderSettingBounds.DEFAULT_AVATAR_DRAW_DISTANCE_METERS, g.avatarDrawDistanceMeters)
+    }
+
+    @Test
+    fun decodeParsesLegacyV1PayloadWithoutEmbeddedSnapshotAndClampsLegacyArcAbove350k() {
+        val legacyV1Json = """
+            {
+              "version": 1,
+              "profiles": [
+                {
+                  "key": {
+                    "gridScope": "second_life",
+                    "parcelId": "11111111-2222-3333-4444-555555555555",
+                    "regionHandle": 999,
+                    "parcelLocalId": 7
+                  },
+                  "parcelName": "Legacy Jazz Lounge",
+                  "regionName": "Old Sim",
+                  "snapshot": {
+                    "graphicsPresetKey": "HIGH",
+                    "drawDistanceMeters": 192.0,
+                    "maxAvatarComplexity": 480000,
+                    "musicOn": true,
+                    "musicVolume": 0.4,
+                    "mediaOn": false,
+                    "voiceMuted": true,
+                    "miniMapVisible": true
+                  },
+                  "autoRevertOnExit": true,
+                  "paused": false,
+                  "updatedAtEpochMs": 1700000000000
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val decoded = ParcelVenueProfileCodec.decode(legacyV1Json, "second_life")
+        assertEquals(1, decoded.size)
+        val profile = decoded.first()
+        assertEquals("Legacy Jazz Lounge", profile.parcelName)
+        assertEquals("high", profile.snapshot.graphicsPresetKey)
+        assertEquals(192f, profile.snapshot.drawDistanceMeters)
+        assertEquals(350_000, profile.snapshot.maxAvatarComplexity)
+        assertTrue(profile.snapshot.musicOn)
+        assertEquals(0.4f, profile.snapshot.musicVolume)
+        assertFalse(profile.snapshot.mediaOn)
+        assertTrue(profile.snapshot.voiceMuted)
+        assertTrue(profile.snapshot.miniMapVisible)
+        assertNull(profile.snapshot.graphicsSnapshot)
+        assertNull(profile.snapshot.governorDegradationPriorityKey)
+        assertNull(profile.snapshot.renderFriendsOnly)
     }
 }

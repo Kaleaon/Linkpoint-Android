@@ -7,8 +7,7 @@ import org.junit.Test
 import java.io.File
 
 class GroupAdminUiContractTest {
-    private fun resolveAppFile(relativePath: String): File =
-        KotlinPackageSourceLookup.resolveAppSourceFile(relativePath)
+    private fun resolveAppFile(relativePath: String): File = KotlinPackageSourceLookup.resolveAppSourceFile(relativePath)
 
     @Test
     fun groupsScreenExposesFiveTabsWithScrollableTabRowAndAdminWiring() {

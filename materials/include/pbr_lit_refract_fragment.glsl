@@ -22,7 +22,7 @@
             if (useTransmissionMap && useThicknessMap) {
                 vec2 transUv = khrUv(uv, materialParams.uKhrTransmissionXform, materialParams.uKhrTransmissionRotation);
                 if (all(equal(materialParams.uKhrTransmissionXform, materialParams.uKhrThicknessXform)) &&
-                    materialParams.uKhrTransmissionRotation == materialParams.uKhrThicknessRotation) {
+                    all(equal(materialParams.uKhrTransmissionRotation, materialParams.uKhrThicknessRotation))) {
                     vec2 ttTex = texture(materialParams_uTransmissionThicknessMap, transUv).rg;
                     transmission *= ttTex.r;
                     thickness *= ttTex.g;
@@ -56,7 +56,7 @@
         // so the full post-lighting output (including material.transmission and
         // Fresnel reflections from material.ior) is attenuated uniformly before
         // adding fog in-scatter, without touching material.reflectance.
-        vec3 fragPos = getWorldPosition();
+        highp vec3 fragPos = getWorldPosition();
         float exposure = getExposure();
         if (fragPos.z > materialParams.uWaterHeight) {
 //!include pbr_aerial_fog.glsl

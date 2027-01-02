@@ -6,9 +6,11 @@ internal data class ViewportOverlayIsolationState(
     val capturing360: Boolean = false,
     val isHidingCaptureOverlaysForSnapshot: Boolean = false,
     val showSnapshotPreview: Boolean = false,
+    val showContactSheetStudio: Boolean = false,
     val hud2dEditLayoutMode: Boolean = false,
     val hudEditLayoutMode: Boolean = false,
     val cameraPassthroughActive: Boolean = false,
+    val timelapseDimScreenActive: Boolean = false,
     val isInPip: Boolean = false,
 ) {
     fun allows(tier: ViewportOverlayTier): Boolean = when (tier) {
@@ -38,6 +40,28 @@ internal data class ViewportOverlayIsolationState(
                 !hudEditLayoutMode &&
                 !cameraPassthroughActive &&
                 !isInPip
+
+        ViewportOverlayTier.MODAL_SHEET ->
+            !zenMode &&
+                !hud2dEditLayoutMode &&
+                !capturingPhoto &&
+                !capturing360 &&
+                !isHidingCaptureOverlaysForSnapshot &&
+                !showSnapshotPreview &&
+                !isInPip
+
+        ViewportOverlayTier.SHELL_FLOATING_MEDIA_BAR ->
+            !timelapseDimScreenActive &&
+                !hud2dEditLayoutMode &&
+                !hudEditLayoutMode &&
+                !capturingPhoto &&
+                !capturing360 &&
+                !isHidingCaptureOverlaysForSnapshot &&
+                !showSnapshotPreview &&
+                !showContactSheetStudio &&
+                !cameraPassthroughActive &&
+                !zenMode &&
+                !isInPip
     }
 }
 
@@ -45,7 +69,43 @@ internal enum class ViewportOverlayTier {
     CAPTURE_CHROME,
     PROJECTED_WORLD_UI,
     VIEWPORT_LOOK_COMPARE,
+    MODAL_SHEET,
+    SHELL_FLOATING_MEDIA_BAR,
 }
+
+internal data class ViewportModalSheetState(
+    val hasSharedMediaTarget: Boolean = false,
+    val hasVisualLensTarget: Boolean = false,
+    val hasInspectAvatarAttachmentsTarget: Boolean = false,
+    val hasArSpatialInspectorSubject: Boolean = false,
+    val hasInspectedSpatialPin: Boolean = false,
+    val hasEditorSpatialPinDraft: Boolean = false,
+    val hasQuickBuyTarget: Boolean = false,
+    val hasToolbarButtonsPickerEdge: Boolean = false,
+    val showTextureConsoleSheet: Boolean = false,
+    val hasPendingLeasePrompt: Boolean = false,
+) {
+    val hasAnyOpenModalSheet: Boolean
+        get() = hasSharedMediaTarget ||
+            hasVisualLensTarget ||
+            hasInspectAvatarAttachmentsTarget ||
+            hasArSpatialInspectorSubject ||
+            hasInspectedSpatialPin ||
+            hasEditorSpatialPinDraft ||
+            hasQuickBuyTarget ||
+            hasToolbarButtonsPickerEdge ||
+            showTextureConsoleSheet ||
+            hasPendingLeasePrompt
+}
+
+internal fun shouldShowViewportModalSheets(
+    isolationState: ViewportOverlayIsolationState,
+): Boolean = isolationState.allows(ViewportOverlayTier.MODAL_SHEET)
+
+internal fun hasVisibleViewportModalSheet(
+    isolationState: ViewportOverlayIsolationState,
+    modalSheetState: ViewportModalSheetState,
+): Boolean = shouldShowViewportModalSheets(isolationState) && modalSheetState.hasAnyOpenModalSheet
 
 internal fun shouldShowProjectedWorldLabels(
     isolationState: ViewportOverlayIsolationState,

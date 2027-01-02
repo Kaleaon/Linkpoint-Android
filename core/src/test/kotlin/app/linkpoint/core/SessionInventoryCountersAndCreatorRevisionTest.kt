@@ -44,7 +44,7 @@ class SessionInventoryCountersAndCreatorRevisionTest {
     fun receivedItemsCountUpdatesOnlyWhenInboxCountChangesAndResetsOnTeardown() = runTest {
         val scope = liveIoTestScope()
         try {
-            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             val emissions = mutableListOf<Int>()
             val collectorJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 val _ = session.receivedItemsCount.toList(emissions)
@@ -116,7 +116,7 @@ class SessionInventoryCountersAndCreatorRevisionTest {
     fun creatorNamesRevisionIgnoresBystandersAdvancesForLoadedCreatorsAndResetsOnTeardown() = runTest {
         val scope = liveIoTestScope()
         try {
-            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             val rootId = UUID.randomUUID()
             val objectsId = UUID.randomUUID()
             val creatorA = UUID.randomUUID()

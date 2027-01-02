@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.AvatarHealthActionResult
 import app.linkpoint.core.AvatarHealthOutcome
+import app.linkpoint.core.GuestHandoffBlockedAction
 import app.linkpoint.core.MaterialAuthoringError
 import app.linkpoint.core.MaterialAuthoringIoException
 import app.linkpoint.core.MaterialAuthoringValidationException
@@ -272,6 +273,7 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.RlvaPayRestricted)
             add(SessionNoticeReason.RlvaBuyRestricted)
             add(SessionNoticeReason.RlvaInteractRestricted)
+            add(SessionNoticeReason.RlvaLocationRestricted)
             add(SessionNoticeReason.TeleportTimedOut)
             add(SessionNoticeReason.TeleportFailed(null))
             add(SessionNoticeReason.TeleportFailed("Destination full"))
@@ -388,6 +390,7 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.SaveShapeFailed(isNewShape = true))
             CofSyncFailureKind.entries.forEach { add(SessionNoticeReason.CofSyncFailed(it)) }
             add(SessionNoticeReason.GesturesDisabled)
+            GuestHandoffBlockedAction.entries.forEach { add(SessionNoticeReason.GuestHandoffBlocked(it)) }
             add(SessionNoticeReason.Generic("Simulator message"))
         }
 
@@ -1461,7 +1464,7 @@ class LocalizedCoreMessagesTest {
         assertEquals(enContext.getString(R.string.material_editor_save_failed), genericMaterialFallback)
         assertFalse(genericMaterialFallback.contains("pcode=99"))
 
-        // 2. Every PathfindingError subtype (12)
+        // 2. Every PathfindingError subtype (14)
         val pathfindingErrors = listOf(
             PathfindingError.UnavailableInRegion,
             PathfindingError.PermissionDeniedNavMesh,
@@ -1475,6 +1478,8 @@ class LocalizedCoreMessagesTest {
             PathfindingError.RebakeFailed,
             PathfindingError.LinksetUpdateFailed,
             PathfindingError.TerrainWalkabilityUpdateFailed,
+            PathfindingError.RlvaEditRestricted,
+            PathfindingError.RlvaInteractRestricted,
         )
         val enPathfinding = pathfindingErrors.associateWith { it.formatLocalized(enContext) }
         for ((err, rendered) in enPathfinding) {
@@ -1482,6 +1487,14 @@ class LocalizedCoreMessagesTest {
             assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%1$"))
             assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%2$"))
         }
+        assertEquals(
+            enContext.getString(R.string.core_notice_rlva_edit_restricted),
+            enPathfinding.getValue(PathfindingError.RlvaEditRestricted),
+        )
+        assertEquals(
+            enContext.getString(R.string.core_notice_rlva_interact_restricted),
+            enPathfinding.getValue(PathfindingError.RlvaInteractRestricted),
+        )
         assertTrue(
             enPathfinding.getValue(PathfindingError.CapabilityUnavailable("NavMeshGenerationStatus"))
                 .contains("NavMeshGenerationStatus"),

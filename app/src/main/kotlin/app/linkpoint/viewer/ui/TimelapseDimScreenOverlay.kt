@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,12 +45,15 @@ import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
+
+internal const val TIMELAPSE_DIM_SCREEN_BRIGHTNESS = 0.05f
 
 /**
  * Optional low-glare dim-screen overlay displayed during active time-lapse or sky hyperlapse
@@ -66,14 +72,44 @@ fun TimelapseDimScreenOverlay(
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
     val wakeLabel = stringResource(R.string.phototools_timelapse_dim_overlay_wake)
+    val performUiAudio = rememberUiAudioPerformer()
     val wakeFocusRequester = remember { FocusRequester() }
     val inputModeManager = LocalInputModeManager.current
     var overlayHasFocus by remember { mutableStateOf(false) }
+    val activity = LocalActivity.current
+
+    DisposableEffect(activity) {
+        val window = activity?.window
+        val previousBrightness = window?.attributes?.screenBrightness
+        if (window != null && previousBrightness != null) {
+            val targetBrightness = if (previousBrightness >= 0f) {
+                minOf(previousBrightness, TIMELAPSE_DIM_SCREEN_BRIGHTNESS)
+            } else {
+                TIMELAPSE_DIM_SCREEN_BRIGHTNESS
+            }
+            window.attributes = WindowManager.LayoutParams().apply {
+                copyFrom(window.attributes)
+                screenBrightness = targetBrightness
+            }
+        }
+        onDispose {
+            if (window != null && previousBrightness != null) {
+                window.attributes = WindowManager.LayoutParams().apply {
+                    copyFrom(window.attributes)
+                    screenBrightness = previousBrightness
+                }
+            }
+        }
+    }
 
     BackHandlerWithSoftKey(
         softKeyRightLabel = wakeLabel,
+        softKeyRightSound = null,
         priority = SoftKeyPriority.TOP_OVERLAY,
-        onBack = onWakeScreen,
+        onBack = {
+            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+            onWakeScreen()
+        },
     )
     NonModalPanelFocusEffect(
         panelFocusRequester = wakeFocusRequester,
@@ -108,6 +144,7 @@ fun TimelapseDimScreenOverlay(
             .linkpointFocusable()
             .onKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                    performUiAudio(UiInteractionSound.DRAWER_CLOSE)
                     onWakeScreen()
                     true
                 } else {
@@ -115,6 +152,7 @@ fun TimelapseDimScreenOverlay(
                 }
             }
             .pointerInput(Unit) {
+                // ui-audio-quiet: scrim absorbs background viewport touches without triggering an action
                 detectTapGestures {}
             }
             .testTag("timelapse_dim_screen_overlay"),
@@ -128,10 +166,8 @@ fun TimelapseDimScreenOverlay(
                 .fillMaxSize()
                 .worldHudOverlayInsetPadding(shellOverlayInsets),
         ) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
+            ThemedViewportOverlay(
                 shape = look.cardShape,
-                containerColor = cs.surfaceContainerLowest,
                 modifier = Modifier
                     .padding(density.sectionSpacing)
                     .testTag("timelapse_dim_overlay_card"),
@@ -190,7 +226,7 @@ fun TimelapseDimScreenOverlay(
                         ThemedChip(
                             label = stringResource(R.string.phototools_timelapse_dim_overlay_stop),
                             icon = LinkpointIcons.Media.Stop,
-                            checked = true,
+                            active = true,
                             accent = contentCs.error,
                             onClick = onStopCapture,
                             modifier = Modifier

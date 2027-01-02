@@ -166,7 +166,7 @@ internal fun ViewerSession.setMovementImpl(
         }
 
         controlFlags = flags
-        if (!turnBlocked) {
+        if (!seated && !groundSitting && !turnBlocked) {
             bodyYaw = yaw
             val _ = headingTracker.update(yaw)
         }

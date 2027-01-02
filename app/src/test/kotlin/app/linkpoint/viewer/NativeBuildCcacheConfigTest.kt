@@ -251,4 +251,44 @@ class NativeBuildCcacheConfigTest {
             Regex("""if\s*\(\s*compileFilamentMaterials\s*!=\s*null\s*&&\s*!skipFilamentMaterials\s*\)\s*\{""").find(appBuild) != null,
         )
     }
+
+    @Test
+    fun resolvedCcachePathProviderPrefersGradlePropertyThenEnvVarBeforePathScan() {
+        val root = repoRoot()
+        val appBuild = stripGradleComments(Files.readString(File(root, "app/build.gradle.kts").toPath()))
+        val providerBlockMatch =
+            Regex("""val\s+resolvedCcachePathProvider\s*=\s*if\s*\(\s*disableCcache\s*\)\s*\{[\s\S]*?\}\s*else\s*\{""")
+                .find(appBuild)
+        assertTrue(
+            "app/build.gradle.kts must declare resolvedCcachePathProvider",
+            providerBlockMatch != null,
+        )
+        val elseBlock =
+            extractBalancedBlock(
+                appBuild.substring(providerBlockMatch!!.range.first),
+                Regex("""\}\s*else\s*\{"""),
+            )
+        assertTrue(
+            "resolvedCcachePathProvider must have an else block with the ccache provider chain",
+            elseBlock != null,
+        )
+        val gradlePropMatch =
+            Regex("""(?:providers\s*)?\.\s*gradleProperty\("linkpoint\.ccachePath"\)""").find(elseBlock!!)
+        val envVarMatch =
+            Regex("""(?:providers\s*)?\.\s*environmentVariable\("LINKPOINT_CCACHE_BIN"\)""").find(elseBlock)
+        val pathProviderMatch = Regex("""\bpathCcacheProvider\b""").find(elseBlock)
+
+        assertTrue(
+            "resolvedCcachePathProvider must check linkpoint.ccachePath, LINKPOINT_CCACHE_BIN, and pathCcacheProvider",
+            gradlePropMatch != null && envVarMatch != null && pathProviderMatch != null,
+        )
+        assertTrue(
+            "resolvedCcachePathProvider must evaluate linkpoint.ccachePath before LINKPOINT_CCACHE_BIN",
+            gradlePropMatch!!.range.first < envVarMatch!!.range.first,
+        )
+        assertTrue(
+            "resolvedCcachePathProvider must evaluate LINKPOINT_CCACHE_BIN before pathCcacheProvider to avoid fingerprinting PATH in CI",
+            envVarMatch.range.first < pathProviderMatch!!.range.first,
+        )
+    }
 }

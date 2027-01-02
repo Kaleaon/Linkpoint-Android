@@ -127,6 +127,46 @@ fun resolveSunShadowSplits(
  */
 fun blurHappySize(x: Int, scale: Float): Int = ((x * scale + 16f).toInt() and -16)
 
+/** Minimum power-of-two Filament directional sun shadow-map size. */
+const val SUN_SHADOW_MAP_SIZE_MIN = 512
+
+/** Medium power-of-two Filament directional sun shadow-map size. */
+const val SUN_SHADOW_MAP_SIZE_MEDIUM = 1024
+
+/** Maximum power-of-two Filament directional sun shadow-map size. */
+const val SUN_SHADOW_MAP_SIZE_MAX = 2048
+
+/**
+ * Default Filament `LightManager.ShadowOptions.shadowFarHint` value enabling smooth shadow
+ * fading near `shadowFar` instead of hard clipping at the far shadow boundary.
+ */
+const val SHADOW_FAR_HINT_DEFAULT = 1.0f
+
+/**
+ * Quantizes a viewport-derived sun shadow-map dimension into a power-of-two Filament tier
+ * (`512`, `1024`, or `2048`), clamped to [maxMapSize].
+ *
+ * Midpoint thresholds between adjacent tiers (`<= 768 -> 512`, `<= 1536 -> 1024`, `> 1536 -> 2048`)
+ * keep minor viewport resizes within the same bucket so Filament avoids reallocating GPU shadow
+ * render targets.
+ */
+fun quantizeSunShadowMapSize(
+    requestedMapSize: Int,
+    maxMapSize: Int = SUN_SHADOW_MAP_SIZE_MAX,
+): Int {
+    val ceiling = when {
+        maxMapSize < SUN_SHADOW_MAP_SIZE_MEDIUM -> SUN_SHADOW_MAP_SIZE_MIN
+        maxMapSize < SUN_SHADOW_MAP_SIZE_MAX -> SUN_SHADOW_MAP_SIZE_MEDIUM
+        else -> SUN_SHADOW_MAP_SIZE_MAX
+    }
+    val tier = when {
+        requestedMapSize <= 768 -> SUN_SHADOW_MAP_SIZE_MIN
+        requestedMapSize <= 1536 -> SUN_SHADOW_MAP_SIZE_MEDIUM
+        else -> SUN_SHADOW_MAP_SIZE_MAX
+    }
+    return min(tier, ceiling)
+}
+
 /** Sun shadows run iff `RenderShadowDetail` ≥ 1 (guard, `pipeline.cpp:9915`). */
 fun sunShadowsEnabled(shadowDetail: Int): Boolean = shadowDetail >= SUN_SHADOW_DETAIL_MIN
 

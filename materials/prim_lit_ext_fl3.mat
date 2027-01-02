@@ -43,7 +43,7 @@ fragment {
         }
         material.emissive = vec4(emissive, 1.0);
 //!include pbr_lit_ext_post.glsl
-        vec3 fragPos = getWorldPosition();
+        highp vec3 fragPos = getWorldPosition();
         float exposure = getExposure();
         if (fragPos.z > materialParams.uWaterHeight) {
 //!include pbr_aerial_fog.glsl

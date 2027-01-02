@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.media
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -112,15 +114,24 @@ class MediaPlayerFactory constructor(
     fun unregisterIfActive(player: ExoPlayer): Boolean = registry.consumeRegisteredPlayer(player)
 
     /**
-     * Unregisters and releases [player] idempotently on the Android main thread.
-     * Safe to invoke from Compose `DisposableEffect` even if [ActiveExoPlayerRegistry.releaseVideoOverlaysForCacheReset]
-     * has already stopped, cleared, and released the same player during a cache reset.
+     * Unregisters and releases [player] idempotently on [ExoPlayer.getApplicationLooper].
+     * Safe to invoke from Compose `DisposableEffect` or off-looper callers even if
+     * [ActiveExoPlayerRegistry.releaseVideoOverlaysForCacheReset] has already stopped, cleared,
+     * and released the same player during a cache reset.
      */
     fun releasePlayer(player: ExoPlayer) {
         if (unregisterIfActive(player)) {
-            val _ = runCatching { player.stop() }
-            val _ = runCatching { player.clearMediaItems() }
-            val _ = runCatching { player.release() }
+            val releaseAction = Runnable {
+                val _ = runCatching { player.stop() }
+                val _ = runCatching { player.clearMediaItems() }
+                val _ = runCatching { player.release() }
+            }
+            val looper = player.applicationLooper
+            if (Looper.myLooper() == looper) {
+                releaseAction.run()
+            } else {
+                val _ = Handler(looper).post(releaseAction)
+            }
         }
     }
 

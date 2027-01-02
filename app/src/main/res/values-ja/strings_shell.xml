@@ -128,7 +128,6 @@
     <string name="evidence_locker_captured_label">撮影時刻</string>
     <string name="evidence_locker_captured_targets_header">記録された対象 (%1$d)</string>
     <string name="evidence_locker_clip_action">証拠をクリップ</string>
-    <string name="evidence_locker_clip_to_locker_action">証拠ロッカーにクリップ</string>
     <string name="evidence_locker_clipped_chat_header">クリップしたチャット (%1$d)</string>
     <string name="evidence_locker_delete_cd">証拠を削除</string>
     <string name="evidence_locker_delete_dossier">ファイル削除</string>
@@ -446,6 +445,7 @@
     <plurals name="offline_outbox_banner_subtitle">
         <item quantity="other">確認待ちの予約項目が %1$d 件あります</item>
     </plurals>
+    <string name="offline_outbox_build_allow_in_place_updates_label">既存のライブプリムのインプレース更新を許可</string>
     <string name="offline_outbox_build_quoted_fee_hint">前回の見積もりアップロード料金: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">同梱テクスチャと PBR マテリアルをアップロード</string>
     <string name="offline_outbox_empty">このアカウントの予約アクションはありません。ノートカードを作成するか、チャットログからIM返信を予約するか、次回ログイン時に着用する衣装を選んでください。</string>
@@ -1131,6 +1131,8 @@
     <string name="shell_subview_cache">キャッシュ</string>
     <string name="shell_subview_destinations_categories">カテゴリ</string>
     <string name="shell_subview_destinations_featured">注目</string>
+    <string name="shell_subview_gestures_editor">ステップエディター</string>
+    <string name="shell_subview_gestures_list">ジェスチャー一覧</string>
     <string name="shell_subview_world_camera_short">カメラ</string>
     <string name="shell_subview_world_graphics_short">描画</string>
     <plurals name="shell_tab_unread_count">

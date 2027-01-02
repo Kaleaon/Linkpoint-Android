@@ -612,6 +612,7 @@ class UiInteractionAudioAuditTest {
                 "components/ThemedDialogsAndMenus.kt",
                 "components/ThemedDialog.kt",
                 "components/ThemedBottomSheet.kt",
+                "components/ThemedHudChip.kt",
                 "components/AccessibleModalOverlayHost.kt",
                 "components/SkinSliderControl.kt",
             ),
@@ -1325,5 +1326,131 @@ class UiInteractionAudioAuditTest {
         } finally {
             val _ = tempRoot.deleteRecursively()
         }
+    }
+
+    @Test
+    fun scannerFlagsUnauditedWrapperAudioOptOutsAndAcceptsAudioDispatchOrQuietMarkers() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            import androidx.compose.ui.Modifier
+            fun WrapperOptOutSample(
+                performUiAudio: (UiInteractionSound) -> Unit,
+                playInteractionSound: Boolean = false,
+                sound: UiInteractionSound? = null,
+            ) {
+                val localOptOut = false
+                val sound = null
+                OverflowMenuAction(
+                    label = "Pocket Mode",
+                    onClick = { togglePocketMode() },
+                    playInteractionSound = false,
+                )
+                ThemedDropdownMenuItem(
+                    text = {},
+                    onClick = { togglePrivacy() },
+                    playInteractionSound = false,
+                )
+                ThemedHudChip(
+                    label = "Clock",
+                    onClick = { cycleClock() },
+                    playInteractionSound = false,
+                )
+                Modifier.audioClickable(
+                    sound = null,
+                    onClick = { doDirectAction() },
+                )
+                OverflowMenuAction(
+                    label = "Unmute",
+                    onClick = {
+                        toggleMute()
+                        performUiAudio(UiInteractionSound.TOGGLE_ON)
+                    },
+                    playInteractionSound = false,
+                )
+                ThemedHudChip(
+                    label = "Toggle",
+                    onClick = {
+                        LinkpointUiAudio.performToggle(performUiAudio, true)
+                    },
+                    playInteractionSound = false,
+                )
+                Modifier.audioClickable(sound = null) {
+                    LocalUiAudioFeedback.current(UiInteractionSound.BUTTON_TAP)
+                }
+                OverflowMenuAction(
+                    label = "Sound Sheet",
+                    onClick = { openSoundSheet() },
+                    // ui-audio-quiet: sound sheet emits modal transition audio
+                    playInteractionSound = false,
+                )
+                // ui-audio-quiet: dialog emits close transition audio
+                SoftKeyAction(
+                    label = "Close",
+                    sound = null,
+                    onInvoke = { dismiss() },
+                )
+                ThemedHudChip(
+                    label = "Inline",
+                    onClick = { openSheet() },
+                    playInteractionSound = false, // ui-audio-quiet: sheet emits open audio
+                )
+                OverflowMenuAction(
+                    label = "Invalid Primitive Marker",
+                    onClick = { togglePocketMode() },
+                    // ui-audio-primitive: must not bypass outside primitive files
+                    playInteractionSound = false,
+                )
+                // playInteractionSound = false
+                val literal = "playInteractionSound = false sound = null"
+            }
+            """.trimIndent()
+
+        val violations = UiInteractionAudioScanner.scanSource("WrapperOptOutSample.kt", sample)
+        assertEquals(
+            listOf(
+                UiInteractionAudioScanner.SILENT_WRAPPER_OPT_OUT_VIOLATION,
+                UiInteractionAudioScanner.SILENT_WRAPPER_OPT_OUT_VIOLATION,
+                UiInteractionAudioScanner.SILENT_WRAPPER_OPT_OUT_VIOLATION,
+                UiInteractionAudioScanner.SILENT_SOUND_NULL_VIOLATION,
+                UiInteractionAudioScanner.SILENT_WRAPPER_OPT_OUT_VIOLATION,
+            ),
+            violations.map { it.modifierName },
+        )
+        assertEquals(listOf(13, 18, 23, 26, 68), violations.map { it.lineNumber })
+        assertTrue(
+            "Wrapper opt-out violations must guide developers to ui-audio-quiet or LocalUiAudioFeedback: $violations",
+            violations.all {
+                it.toString().contains("ui-audio-quiet") &&
+                    it.toString().contains("LocalUiAudioFeedback")
+            },
+        )
+
+        val primitiveSample =
+            """
+            package app.linkpoint.viewer.ui.components
+            import androidx.compose.ui.Modifier
+            fun ThemedHudChipSample(hapticClick: () -> Unit) {
+                Modifier.audioClickable(
+                    // ui-audio-primitive: ThemedHudChip dispatches semantic chip audio in hapticClick
+                    sound = null,
+                    onClick = hapticClick,
+                )
+                Modifier.audioClickable(
+                    sound = null,
+                    onClick = hapticClick,
+                )
+            }
+            """.trimIndent()
+
+        val primitiveViolations = UiInteractionAudioScanner.scanSource(
+            "components/ThemedHudChip.kt",
+            primitiveSample,
+        )
+        assertEquals(
+            listOf(UiInteractionAudioScanner.SILENT_SOUND_NULL_VIOLATION),
+            primitiveViolations.map { it.modifierName },
+        )
+        assertEquals(listOf(10), primitiveViolations.map { it.lineNumber })
     }
 }

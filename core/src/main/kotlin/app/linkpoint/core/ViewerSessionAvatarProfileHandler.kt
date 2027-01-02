@@ -80,6 +80,9 @@ internal fun ViewerSession.savePickImpl(
     snapshotId: UUID? = null,
 ): UUID {
     requireConnected()
+    if (posGlobal == null) {
+        RlvaLocationGate.requireShowLocationOrNotice(this)
+    }
     val (gx, gy, gz) = posGlobal ?: currentGlobalPosition()
     val effectiveParcelId = parcelId ?: Messages.NULL_UUID
     circuit!!.send(
@@ -282,6 +285,13 @@ internal fun ViewerSession.createLandmarkForEventImpl(
     val aid = agentIdBacking ?: return false
     val sid = sessionIdBacking ?: return false
     val folderId = targetFolderId ?: landmarksFolderId() ?: defaultFolderForAssetType(FT_LANDMARK)
+    requireCreationDestinationAllowed(
+        folderId = folderId,
+        kind = InventoryCreationKind.LANDMARK,
+        libraryMessage = "Cannot save landmarks inside the Library.",
+        trashMessage = "Cannot save landmarks inside Trash.",
+        currentOutfitMessage = "Cannot save landmarks inside Current Outfit.",
+    )
     val safeName = name.trim().ifBlank { "Event #$eventId" }
     activeCircuit.send(
         Messages.createLandmarkForEvent(
@@ -307,6 +317,9 @@ internal fun ViewerSession.saveClassifiedImpl(
     snapshotId: UUID? = null,
 ): UUID {
     requireConnected()
+    if (posGlobal == null) {
+        RlvaLocationGate.requireShowLocationOrNotice(this)
+    }
     val (gx, gy, gz) = posGlobal ?: currentGlobalPosition()
     val effectiveParcelId = parcelId ?: Messages.NULL_UUID
     val safePrice = priceForListing.coerceAtLeast(0)

@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Application
+import android.content.Context
+import android.view.KeyEvent
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,21 +16,33 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.tools.ActiveGesture
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.ActionWheelActivationMode
 import app.linkpoint.viewer.input.ActionWheelCategory
 import app.linkpoint.viewer.input.ActionWheelState
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -45,6 +61,46 @@ class GamepadActionWheelComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private val createdHosts = mutableListOf<ViewerHost>()
+
+    @After
+    fun tearDown() {
+        createdHosts.forEach { it.close() }
+        createdHosts.clear()
+    }
+
+    private fun createHost(name: String): ViewerHost {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences(name, Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        return ViewerHost(app, Prefs(sp)).also { host ->
+            host.worldInput.worldActive = true
+            host.worldInput.viewportFocused = true
+            createdHosts += host
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(session: Any, fieldName: String, value: T) {
+        val (owner, field) = try {
+            session to session.javaClass.getDeclaredField(fieldName)
+        } catch (_: NoSuchFieldException) {
+            session.javaClass.declaredFields.filter { it.name.endsWith("State") }
+                .firstNotNullOf { delegateField ->
+                    delegateField.isAccessible = true
+                    val delegate = delegateField.get(session) ?: return@firstNotNullOf null
+                    try {
+                        delegate to delegate.javaClass.getDeclaredField(fieldName)
+                    } catch (_: NoSuchFieldException) {
+                        null
+                    }
+                }
+        }
+        field.isAccessible = true
+        val flow = field.get(owner) as MutableStateFlow<T>
+        flow.value = value
+    }
 
     private fun testStrings(): ActionWheelStrings = ActionWheelStrings(
         title = "Action Wheel",
@@ -592,5 +648,414 @@ class GamepadActionWheelComposeRobolectricTest {
         composeRule.onNodeWithTag("gamepad_action_wheel_slice_0").performClick()
         composeRule.waitForIdle()
         assertEquals(slices.first().target, selected?.target)
+    }
+
+    @Test
+    fun wearOutfitSuspendingCoroutineCompletesAfterWheelCloses() {
+        val host = createHost("action_wheel_wear_outfit_lifecycle")
+        val renderer = FakeWorldRenderEngine()
+        val outfitFolderId = UUID.fromString("11111111-2222-4333-8444-555555555555")
+        val outfitFolder = InventoryFolder(
+            id = outfitFolderId,
+            parentId = UUID.randomUUID(),
+            name = "Evening Gala",
+            typeDefault = 47,
+            version = 1,
+        )
+        setSessionFlow(
+            host.session,
+            "_outfitsInventorySnapshot",
+            OutfitsInventorySnapshot(savedOutfitFolders = listOf(outfitFolder)),
+        )
+
+        val releaseWear = CompletableDeferred<Unit>()
+        val startedIds = mutableListOf<UUID>()
+        val completedIds = mutableListOf<UUID>()
+        var cancelled = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GamepadActionWheelOverlay(
+                    host = host,
+                    renderer = renderer,
+                    onToggleTool = {},
+                    wearOutfitFolder = { folderId ->
+                        startedIds += folderId
+                        try {
+                            releaseWear.await()
+                            completedIds += folderId
+                        } catch (ce: CancellationException) {
+                            cancelled = true
+                            throw ce
+                        }
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val outfitsCategoryIndex = ActionWheelCategory.DEFAULT_SLOTS.indexOf(ActionWheelCategory.OUTFITS)
+        composeRule.runOnUiThread {
+            host.worldInput.openActionWheelSubRing(outfitsCategoryIndex)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("gamepad_action_wheel_slice_0").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertFalse("Action wheel should close immediately when WearOutfit is dispatched", host.worldInput.actionWheelState.value.isOpen)
+        composeRule.onNodeWithTag("gamepad_action_wheel_overlay").assertDoesNotExist()
+        assertEquals(listOf(outfitFolderId), startedIds)
+        assertFalse("WearOutfit coroutine must not be cancelled when wheel closes", cancelled)
+        assertTrue("WearOutfit coroutine should still be suspended awaiting completion", completedIds.isEmpty())
+
+        composeRule.runOnUiThread {
+            val _ = releaseWear.complete(Unit)
+        }
+        composeRule.waitForIdle()
+
+        assertFalse("WearOutfit coroutine must finish without cancellation", cancelled)
+        assertEquals(listOf(outfitFolderId), completedIds)
+    }
+
+    @Test
+    fun holdReleaseTopLevelConfirmDispatchesAfterIsOpenTurnsFalse() {
+        val host = createHost("action_wheel_hold_top_level_confirm")
+        val renderer = FakeWorldRenderEngine()
+        val playedSounds = mutableListOf<UiInteractionSound>()
+        assertFalse(host.audioSettings.value.masterMuted)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalUiAudioFeedback provides { sound -> playedSounds += sound },
+                ) {
+                    GamepadActionWheelOverlay(
+                        host = host,
+                        renderer = renderer,
+                        onToggleTool = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val audioMuteSliceIndex = ActionWheelCategory.DEFAULT_SLOTS.indexOf(ActionWheelCategory.AUDIO_MUTE)
+        composeRule.runOnUiThread {
+            assertTrue(
+                host.worldInput.dispatchKeyDirect(
+                    keyCode = KeyEvent.KEYCODE_BUTTON_SELECT,
+                    down = true,
+                    isGamepad = true,
+                ),
+            )
+            host.worldInput.setActionWheelHighlightedSlice(audioMuteSliceIndex)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("gamepad_action_wheel_overlay").assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            assertTrue(
+                host.worldInput.dispatchKeyDirect(
+                    keyCode = KeyEvent.KEYCODE_BUTTON_SELECT,
+                    down = false,
+                    isGamepad = true,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertFalse("HOLD release must close the wheel", host.worldInput.actionWheelState.value.isOpen)
+        assertTrue(
+            "Top-level HOLD release confirmation must toggle master mute after isOpen turns false",
+            host.audioSettings.value.masterMuted,
+        )
+        assertTrue(
+            "Confirming a slice must play BUTTON_TAP audio feedback",
+            UiInteractionSound.BUTTON_TAP in playedSounds,
+        )
+    }
+
+    @Test
+    fun holdReleaseSubRingConfirmResolvesByEventCategoryIndexAfterIsOpenTurnsFalse() {
+        val host = createHost("action_wheel_hold_sub_ring_confirm")
+        val renderer = FakeWorldRenderEngine()
+        val toggledTools = mutableListOf<ActiveWorldTool>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GamepadActionWheelOverlay(
+                    host = host,
+                    renderer = renderer,
+                    onToggleTool = { tool -> toggledTools += tool },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val quickToolsCategoryIndex = ActionWheelCategory.DEFAULT_SLOTS.indexOf(ActionWheelCategory.QUICK_TOOLS)
+        composeRule.runOnUiThread {
+            assertTrue(
+                host.worldInput.dispatchKeyDirect(
+                    keyCode = KeyEvent.KEYCODE_BUTTON_SELECT,
+                    down = true,
+                    isGamepad = true,
+                ),
+            )
+            host.worldInput.openActionWheelSubRing(quickToolsCategoryIndex)
+            // Slice 0 in QUICK_TOOLS is PHOTOTOOLS; top-level slice 0 is OpenCategory(GESTURES).
+            host.worldInput.setActionWheelHighlightedSlice(0)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("gamepad_action_wheel_overlay").assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            assertTrue(
+                host.worldInput.dispatchKeyDirect(
+                    keyCode = KeyEvent.KEYCODE_BUTTON_SELECT,
+                    down = false,
+                    isGamepad = true,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertFalse("HOLD release must close the wheel", host.worldInput.actionWheelState.value.isOpen)
+        assertEquals(
+            "Sub-ring HOLD release must resolve event.categoryIndex (QUICK_TOOLS -> PHOTOTOOLS) instead of top-level index 0",
+            listOf(ActiveWorldTool.PHOTOTOOLS),
+            toggledTools,
+        )
+    }
+
+    @Test
+    fun holdReleaseWithoutHighlightedSlicePlaysDismissedAudioFeedback() {
+        val host = createHost("action_wheel_hold_dismissed_audio")
+        val renderer = FakeWorldRenderEngine()
+        val playedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalUiAudioFeedback provides { sound -> playedSounds += sound },
+                ) {
+                    GamepadActionWheelOverlay(
+                        host = host,
+                        renderer = renderer,
+                        onToggleTool = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnUiThread {
+            assertTrue(
+                host.worldInput.dispatchKeyDirect(
+                    keyCode = KeyEvent.KEYCODE_BUTTON_SELECT,
+                    down = true,
+                    isGamepad = true,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+        assertTrue(host.worldInput.actionWheelState.value.isOpen)
+        assertEquals(null, host.worldInput.actionWheelState.value.highlightedSliceIndex)
+
+        composeRule.runOnUiThread {
+            assertTrue(
+                host.worldInput.dispatchKeyDirect(
+                    keyCode = KeyEvent.KEYCODE_BUTTON_SELECT,
+                    down = false,
+                    isGamepad = true,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertFalse(host.worldInput.actionWheelState.value.isOpen)
+        assertEquals(
+            "Dismissed event after isOpen turns false must still trigger BUTTON_TAP audio feedback",
+            listOf(UiInteractionSound.BUTTON_TAP),
+            playedSounds,
+        )
+    }
+
+    @Test
+    fun holdReleaseWithOutOfRangeSubRingSliceIndexFallsBackToClosingWheel() {
+        val host = createHost("action_wheel_out_of_range_slice")
+        val renderer = FakeWorldRenderEngine()
+        val toggledTools = mutableListOf<ActiveWorldTool>()
+        val playedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalUiAudioFeedback provides { sound -> playedSounds += sound },
+                ) {
+                    GamepadActionWheelOverlay(
+                        host = host,
+                        renderer = renderer,
+                        onToggleTool = { tool -> toggledTools += tool },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // GESTURES with no active gestures only has 1 slice (Open Gestures); index 5 is out of range.
+        val gesturesCategoryIndex = ActionWheelCategory.DEFAULT_SLOTS.indexOf(ActionWheelCategory.GESTURES)
+        composeRule.runOnUiThread {
+            assertTrue(
+                host.worldInput.dispatchKeyDirect(
+                    keyCode = KeyEvent.KEYCODE_BUTTON_SELECT,
+                    down = true,
+                    isGamepad = true,
+                ),
+            )
+            host.worldInput.openActionWheelSubRing(gesturesCategoryIndex)
+            host.worldInput.setActionWheelHighlightedSlice(5)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnUiThread {
+            assertTrue(
+                host.worldInput.dispatchKeyDirect(
+                    keyCode = KeyEvent.KEYCODE_BUTTON_SELECT,
+                    down = false,
+                    isGamepad = true,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertFalse(host.worldInput.actionWheelState.value.isOpen)
+        assertTrue("Out-of-range slice index must not dispatch any tool", toggledTools.isEmpty())
+        assertTrue("Out-of-range slice index must not play confirmation audio", playedSounds.isEmpty())
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w360dp-h800dp", fontScale = 1.5f)
+    fun wheelSlicesScaleWithoutClippingOrOverlapAt1_5xFontScale() {
+        assertWheelSlicesCleanAtFontScale(
+            fontScale = 1.5f,
+            configName = "gamepad_action_wheel_font_scale_1.5x",
+        )
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w360dp-h800dp", fontScale = 2.0f)
+    fun wheelSlicesScaleWithoutClippingOrOverlapAt2_0xFontScale() {
+        assertWheelSlicesCleanAtFontScale(
+            fontScale = 2.0f,
+            configName = "gamepad_action_wheel_font_scale_2.0x",
+        )
+    }
+
+    private fun assertWheelSlicesCleanAtFontScale(
+        fontScale: Float,
+        configName: String,
+    ) {
+        val strings = testStrings()
+        val slices = resolveActionWheelTopSlices(
+            slots = ActionWheelCategory.DEFAULT_SLOTS,
+            isSeated = false,
+            masterMuted = false,
+            micMuted = false,
+            rlva = ActionWheelRlvaPolicy(),
+            strings = strings,
+        )
+        assertEquals(8, slices.size)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                GamepadActionWheelContent(
+                    wheelState = ActionWheelState(isOpen = true, highlightedSliceIndex = 0),
+                    activeCategory = null,
+                    activationMode = ActionWheelActivationMode.HOLD,
+                    slices = slices,
+                    strings = strings,
+                    onSelectSlice = {},
+                    onBackOrClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val ringBounds = composeRule.onNodeWithTag("gamepad_action_wheel_ring")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val hubBounds = composeRule.onNodeWithTag("gamepad_action_wheel_hub")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        val sliceBoundsList = (0 until 8).map { index ->
+            val bounds = composeRule.onNodeWithTag("gamepad_action_wheel_slice_$index")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Slice $index width (${bounds.right - bounds.left}) must be >= 48.dp at ${fontScale}x",
+                bounds.right - bounds.left >= 47.5.dp,
+            )
+            assertTrue(
+                "Slice $index height (${bounds.bottom - bounds.top}) must be >= 48.dp at ${fontScale}x",
+                bounds.bottom - bounds.top >= 47.5.dp,
+            )
+            assertTrue(
+                "Slice $index must stay inside ring bounds at ${fontScale}x (slice=$bounds, ring=$ringBounds)",
+                bounds.left >= ringBounds.left - 1.dp &&
+                    bounds.top >= ringBounds.top - 1.dp &&
+                    bounds.right <= ringBounds.right + 1.dp &&
+                    bounds.bottom <= ringBounds.bottom + 1.dp,
+            )
+            val overlapsHub = bounds.left < hubBounds.right - 1.dp &&
+                bounds.right > hubBounds.left + 1.dp &&
+                bounds.top < hubBounds.bottom - 1.dp &&
+                bounds.bottom > hubBounds.top + 1.dp
+            assertFalse(
+                "Slice $index must not overlap center hub at ${fontScale}x (slice=$bounds, hub=$hubBounds)",
+                overlapsHub,
+            )
+            bounds
+        }
+
+        for (i in sliceBoundsList.indices) {
+            for (j in i + 1 until sliceBoundsList.size) {
+                val a = sliceBoundsList[i]
+                val b = sliceBoundsList[j]
+                val overlaps = a.left < b.right - 1.dp &&
+                    a.right > b.left + 1.dp &&
+                    a.top < b.bottom - 1.dp &&
+                    a.bottom > b.top + 1.dp
+                assertFalse(
+                    "Slices $i and $j must not overlap at ${fontScale}x ($a vs $b)",
+                    overlaps,
+                )
+            }
+        }
+
+        for (slice in slices) {
+            val matchingNodes = composeRule.onAllNodesWithText(slice.label, useUnmergedTree = true)
+                .fetchSemanticsNodes()
+            assertTrue(
+                "Expected slice label '${slice.label}' to be rendered at ${fontScale}x",
+                matchingNodes.isNotEmpty(),
+            )
+        }
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "gamepad_action_wheel_overlay",
+            surfaceDisplayName = "Gamepad Action Wheel Overlay",
+            configName = configName,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScale = fontScale,
+        )
+        assertTrue(
+            "Expected zero layout invariant violations at ${fontScale}x, got:\n" +
+                violations.joinToString("\n") { "${it.baselineKey}: ${it.detail}" },
+            violations.isEmpty(),
+        )
     }
 }

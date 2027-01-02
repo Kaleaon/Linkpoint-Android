@@ -121,11 +121,13 @@ fun GraphicsSettingsPanel(
             maxAllowedTextureDimension = maxAllowedTextureDimension,
         )
     }
-    val presetApplyScope = if (state.preserveAvatarSettings) {
-        GraphicsPresetApplyScope.WORLD_ONLY
-    } else {
-        GraphicsPresetApplyScope.ALL
+    val avatarPreset = remember(snapshot) {
+        WorldRenderOptimization.matchingPreset(
+            snapshot,
+            scope = GraphicsPresetApplyScope.AVATAR_ONLY,
+        )
     }
+    val presetApplyScope = state.presetApplyScope
     val sliderLevel = remember(snapshot, presetApplyScope, backendCap.isGlesActive, maxAllowedTextureDimension) {
         WorldRenderOptimization.nearestPresetLevel(
             snapshot,
@@ -154,6 +156,21 @@ fun GraphicsSettingsPanel(
         presetApplyScope == GraphicsPresetApplyScope.WORLD_ONLY &&
             activeSavedPreset != null &&
             !activeSavedPreset.snapshot.approxEqualsAvatar(snapshot)
+    }
+    val savedPresetWorldDiffers = remember(
+        snapshot,
+        activeSavedPreset,
+        presetApplyScope,
+        backendCap.isGlesActive,
+        maxAllowedTextureDimension,
+    ) {
+        presetApplyScope == GraphicsPresetApplyScope.AVATAR_ONLY &&
+            activeSavedPreset != null &&
+            !activeSavedPreset.snapshot.approxEqualsWorld(
+                snapshot,
+                excludeAntiAliasing = backendCap.isGlesActive,
+                maxAllowedTextureDimension = maxAllowedTextureDimension,
+            )
     }
     val statusLabel = when {
         activeSavedPreset != null -> stringResource(FeatureSettingsR.string.settings_graphics_status_preset, activeSavedPreset.name)
@@ -219,6 +236,7 @@ fun GraphicsSettingsPanel(
             recommendedPreset = recommendedPreset,
             exactPreset = exactPreset,
             worldPreset = worldPreset,
+            avatarPreset = avatarPreset,
             sliderLevel = sliderLevel,
             presetApplyScope = presetApplyScope,
             maxAllowedTextureDimension = maxAllowedTextureDimension,
@@ -233,6 +251,7 @@ fun GraphicsSettingsPanel(
             activeSavedPreset = activeSavedPreset,
             presetApplyScope = presetApplyScope,
             savedPresetAvatarDiffers = savedPresetAvatarDiffers,
+            savedPresetWorldDiffers = savedPresetWorldDiffers,
             panelAccent = panelAccent,
         )
 

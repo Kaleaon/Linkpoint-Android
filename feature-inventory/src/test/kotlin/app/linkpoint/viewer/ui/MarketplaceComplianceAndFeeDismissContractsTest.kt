@@ -24,6 +24,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -113,6 +114,115 @@ class MarketplaceComplianceAndFeeDismissContractsTest {
             // Node is pinned outside any scroll container and directly visible.
         }
         val _ = node.assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun marketplaceComplianceReportSheet_rendersLoadingStateWhenChecking() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    MarketplaceComplianceReportSheet(
+                        row = sampleRow(),
+                        report = null,
+                        isChecking = true,
+                        busy = false,
+                        onCreateListing = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("marketplace_compliance_title").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("marketplace_compliance_loading").assertIsDisplayed()
+        composeRule.onNodeWithTag("marketplace_compliance_findings").assertDoesNotExist()
+        composeRule.onNodeWithTag("marketplace_compliance_create_button").assertDoesNotExist()
+        assertNodeVisible("marketplace_compliance_close_button")
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun marketplaceComplianceReportSheet_rendersFindingsAndInvokesCreateListingAction() {
+        var createListingClicked = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    MarketplaceComplianceReportSheet(
+                        row = sampleRow(),
+                        report = sampleReport(),
+                        isChecking = false,
+                        busy = false,
+                        onCreateListing = { createListingClicked = true },
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("marketplace_compliance_title").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("marketplace_compliance_findings").assertExists()
+        assertNodeVisible("marketplace_finding_version_folder_ready")
+        assertNodeVisible("marketplace_compliance_create_button")
+        val _ = composeRule.onNodeWithTag("marketplace_compliance_create_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected Create Listing action to invoke onCreateListing", createListingClicked)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun marketplaceComplianceReportSheet_rendersCompactUnifiedScrollOn320dpAt1_5xFontScale() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides true,
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    MarketplaceComplianceReportSheet(
+                        row = sampleRow(),
+                        report = sampleReport(),
+                        isChecking = false,
+                        busy = false,
+                        onCreateListing = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("marketplace_compliance_title").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("marketplace_compliance_findings").assertExists()
+        assertNodeVisible("marketplace_compliance_create_button")
+        assertNodeVisible("marketplace_compliance_close_button")
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun marketplaceComplianceReportSheet_rendersCompactUnifiedScrollOn320dpAt2_0xFontScale() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides true,
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    MarketplaceComplianceReportSheet(
+                        row = sampleRow(),
+                        report = sampleReport(),
+                        isChecking = false,
+                        busy = false,
+                        onCreateListing = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("marketplace_compliance_title").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("marketplace_compliance_findings").assertExists()
+        assertNodeVisible("marketplace_compliance_create_button")
+        assertNodeVisible("marketplace_compliance_close_button")
     }
 
     @Test

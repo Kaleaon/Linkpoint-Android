@@ -408,11 +408,13 @@ class SystemHighContrastComposeRobolectricTest {
 
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertExists()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_pipboy_telemetry_rule").assertExists()
         val _ = composeRule.onNodeWithText("CRT ON").assertExists()
 
         highContrastOverride = true
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_pipboy_telemetry_rule").assertExists()
         composeRule.onNodeWithText("CRT ON").assertDoesNotExist()
         composeRule.onNodeWithText("CRT OFF").assertDoesNotExist()
         val _ = composeRule.onNodeWithText("CRT PAUSED").assertExists()
@@ -420,6 +422,7 @@ class SystemHighContrastComposeRobolectricTest {
         highContrastOverride = false
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertExists()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_pipboy_telemetry_rule").assertExists()
         val _ = composeRule.onNodeWithText("CRT ON").assertExists()
     }
 

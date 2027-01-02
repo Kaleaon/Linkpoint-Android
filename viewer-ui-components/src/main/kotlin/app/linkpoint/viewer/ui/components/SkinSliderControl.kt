@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -201,6 +202,7 @@ val M3_EXPRESSIVE_SLIDER_HANDLE_RESTING_WIDTH: Dp = 8.dp
 val M3_EXPRESSIVE_SLIDER_HANDLE_ACTIVE_WIDTH: Dp = 4.dp
 val M3_EXPRESSIVE_SLIDER_HANDLE_HEIGHT: Dp = 26.dp
 val M3_EXPRESSIVE_SLIDER_TRACK_GAP_INSET: Dp = 4.dp
+val M3_EXPRESSIVE_SLIDER_INDICATOR_DOT_RADIUS: Dp = 1.5.dp
 
 fun resolveM3ExpressiveSliderHandleWidth(
     enabled: Boolean,
@@ -680,10 +682,7 @@ fun SkinSlider(
                                     gapInsetPx = M3_EXPRESSIVE_SLIDER_TRACK_GAP_INSET.toPx(),
                                     isRtl = isRtl,
                                 )
-                                fun drawRoundedSegment(
-                                    segment: SliderTrackSegmentBounds,
-                                    fillColor: Color,
-                                ) {
+                                fun drawRoundedSegment(segment: SliderTrackSegmentBounds, fillColor: Color) {
                                     if (!segment.isVisible) return
                                     val segRadius = minOf(r.x, segment.width / 2f)
                                     val segCorner = CornerRadius(segRadius, segRadius)
@@ -712,6 +711,7 @@ fun SkinSlider(
                                 }
                                 drawRoundedSegment(splitGeometry.inactiveSegment, lp.trackFill)
                                 drawRoundedSegment(splitGeometry.activeSegment, cs.primary)
+                                drawM3ExpressiveSliderTrackIndicators(h, centerY, roundedStroke, steps, splitGeometry, isRtl, cs, lp.trackFill, highContrast)
                             } else {
                                 val activeWidth = resolveSliderActiveFillWidth(size.width, frac)
                                 val activeStartX = resolveSliderActiveFillStartX(size.width, activeWidth, isRtl)
@@ -1225,6 +1225,192 @@ fun resolveSplitSliderTrackGeometry(
             gapStartX = gapStartX,
             gapEndX = gapEndX,
         )
+    }
+}
+
+@Immutable
+data class SliderTrackIndicatorDot(
+    val centerX: Float,
+    val isActive: Boolean,
+)
+
+@Immutable
+data class SplitSliderTrackIndicators(
+    val ticks: List<SliderTrackIndicatorDot>,
+    val stopIndicator: SliderTrackIndicatorDot?,
+    val dotRadiusPx: Float,
+) {
+    val isEmpty: Boolean
+        get() = ticks.isEmpty() && stopIndicator == null
+}
+
+@Immutable
+data class M3ExpressiveSliderIndicatorColors(
+    val activeTick: Color,
+    val inactiveTick: Color,
+    val stopIndicator: Color,
+)
+
+fun resolveM3ExpressiveSliderIndicatorColors(
+    colorScheme: ColorScheme,
+    trackFill: Color,
+    highContrast: Boolean = false,
+): M3ExpressiveSliderIndicatorColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val activeTrack = colorScheme.primary.copy(alpha = 1f)
+    val inactiveTrack = trackFill.copy(alpha = 1f)
+    val activeTick = ColorContrast.ensureMinContrast(
+        fg = colorScheme.onPrimary.copy(alpha = 1f),
+        bg = activeTrack,
+        minRatio = chromeFloor,
+    )
+    val inactiveTick = ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary.copy(alpha = 1f),
+        bg = inactiveTrack,
+        minRatio = chromeFloor,
+    )
+    val stopIndicator = ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary.copy(alpha = 1f),
+        bg = inactiveTrack,
+        minRatio = chromeFloor,
+    )
+    return M3ExpressiveSliderIndicatorColors(
+        activeTick = activeTick,
+        inactiveTick = inactiveTick,
+        stopIndicator = stopIndicator,
+    )
+}
+
+fun resolveSplitSliderTrackIndicators(
+    trackWidthPx: Float,
+    trackHeightPx: Float,
+    strokeWidthPx: Float,
+    steps: Int,
+    splitGeometry: SplitSliderTrackGeometry,
+    isRtl: Boolean,
+    nominalDotRadiusPx: Float,
+): SplitSliderTrackIndicators {
+    val empty = SplitSliderTrackIndicators(
+        ticks = emptyList(),
+        stopIndicator = null,
+        dotRadiusPx = 0f,
+    )
+    if (steps < 0) return empty
+    if (!trackWidthPx.isFinite() || trackWidthPx <= 0f) return empty
+    if (!trackHeightPx.isFinite() || trackHeightPx <= 0f) return empty
+    if (!nominalDotRadiusPx.isFinite() || nominalDotRadiusPx <= 0f) return empty
+    if (!splitGeometry.gapStartX.isFinite() || !splitGeometry.gapEndX.isFinite()) return empty
+
+    val safeStroke = if (strokeWidthPx.isFinite()) strokeWidthPx.coerceAtLeast(0f) else 0f
+    val maxDotRadiusPx = ((trackHeightPx - safeStroke * 2f) / 2f).coerceAtLeast(0f)
+    val dotRadiusPx = nominalDotRadiusPx.coerceAtMost(maxDotRadiusPx)
+    if (dotRadiusPx <= 0f) return empty
+
+    val endCapInset = trackHeightPx / 2f
+    val usableSpan = trackWidthPx - endCapInset * 2f
+    if (usableSpan <= 0f) return empty
+
+    fun fitsInSegment(
+        centerX: Float,
+        segment: SliderTrackSegmentBounds,
+    ): Boolean {
+        if (!segment.isVisible) return false
+        val segStroke = safeStroke.coerceAtMost(minOf(segment.width, trackHeightPx))
+        val dotLeft = centerX - dotRadiusPx
+        val dotRight = centerX + dotRadiusPx
+        if (dotRight >= splitGeometry.gapStartX && dotLeft <= splitGeometry.gapEndX) return false
+        return dotLeft >= segment.startX + segStroke && dotRight <= segment.endX - segStroke
+    }
+
+    if (steps == 0) {
+        val stopCenterX = if (isRtl) endCapInset else trackWidthPx - endCapInset
+        val stopDot = if (fitsInSegment(stopCenterX, splitGeometry.inactiveSegment)) {
+            SliderTrackIndicatorDot(centerX = stopCenterX, isActive = false)
+        } else {
+            null
+        }
+        return SplitSliderTrackIndicators(
+            ticks = emptyList(),
+            stopIndicator = stopDot,
+            dotRadiusPx = dotRadiusPx,
+        )
+    }
+
+    val intervals = steps.toLong() + 1L
+    val stepSpacing = usableSpan / intervals.toFloat()
+    if (stepSpacing <= dotRadiusPx * 2f) {
+        return SplitSliderTrackIndicators(
+            ticks = emptyList(),
+            stopIndicator = null,
+            dotRadiusPx = dotRadiusPx,
+        )
+    }
+
+    val ticks = ArrayList<SliderTrackIndicatorDot>(steps + 2)
+    for (i in 0..(steps + 1)) {
+        val tickFraction = i.toFloat() / intervals.toFloat()
+        val centerX = if (isRtl) {
+            trackWidthPx - endCapInset - usableSpan * tickFraction
+        } else {
+            endCapInset + usableSpan * tickFraction
+        }
+        when {
+            fitsInSegment(centerX, splitGeometry.activeSegment) -> {
+                ticks.add(SliderTrackIndicatorDot(centerX = centerX, isActive = true))
+            }
+
+            fitsInSegment(centerX, splitGeometry.inactiveSegment) -> {
+                ticks.add(SliderTrackIndicatorDot(centerX = centerX, isActive = false))
+            }
+        }
+    }
+    return SplitSliderTrackIndicators(
+        ticks = ticks,
+        stopIndicator = null,
+        dotRadiusPx = dotRadiusPx,
+    )
+}
+
+private fun DrawScope.drawM3ExpressiveSliderTrackIndicators(
+    trackHeightPx: Float,
+    centerY: Float,
+    roundedStrokePx: Float,
+    steps: Int,
+    splitGeometry: SplitSliderTrackGeometry,
+    isRtl: Boolean,
+    colorScheme: ColorScheme,
+    trackFill: Color,
+    highContrast: Boolean,
+) {
+    val indicators = resolveSplitSliderTrackIndicators(
+        trackWidthPx = size.width,
+        trackHeightPx = trackHeightPx,
+        strokeWidthPx = roundedStrokePx,
+        steps = steps,
+        splitGeometry = splitGeometry,
+        isRtl = isRtl,
+        nominalDotRadiusPx = M3_EXPRESSIVE_SLIDER_INDICATOR_DOT_RADIUS.toPx(),
+    )
+    if (!indicators.isEmpty) {
+        val indicatorColors = resolveM3ExpressiveSliderIndicatorColors(
+            colorScheme = colorScheme,
+            trackFill = trackFill,
+            highContrast = highContrast,
+        )
+        for (tick in indicators.ticks) {
+            drawCircle(
+                color = if (tick.isActive) indicatorColors.activeTick else indicatorColors.inactiveTick,
+                radius = indicators.dotRadiusPx,
+                center = Offset(tick.centerX, centerY),
+            )
+        }
+        indicators.stopIndicator?.let { stopDot ->
+            drawCircle(
+                color = indicatorColors.stopIndicator,
+                radius = indicators.dotRadiusPx,
+                center = Offset(stopDot.centerX, centerY),
+            )
+        }
     }
 }
 

@@ -45,6 +45,8 @@ import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.activeDeliveryChannelAccountScope
+import app.linkpoint.viewer.activeDeliveryChannelRevision
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.resetKeywordAlertSettingsForActiveAccount
@@ -52,6 +54,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.AccountScopeBanner
 import app.linkpoint.viewer.ui.components.KeywordAlertBadge
@@ -60,9 +63,12 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -97,7 +103,6 @@ fun KeywordAlertsSettingsPanel(
     val (_, activeResidentName) = host.activeGridAndResident()
     val accountKey = host.activeAccountKey()
     val toneUris by host.notificationToneUris.collectAsStateWithLifecycle()
-    val revisions by host.notificationChannelRevisions.collectAsStateWithLifecycle()
 
     var keywordsDraft by remember { mutableStateOf(config.rawKeywords) }
     var negativeKeywordsDraft by remember { mutableStateOf(config.rawNegativeKeywords) }
@@ -206,16 +211,18 @@ fun KeywordAlertsSettingsPanel(
     }
 
     fun openChannelSettings() {
-        val activeRevision = (revisions[channel] ?: 1).coerceAtLeast(1)
         launchChannelSettingsAsync(
             scope = scope,
             context = ctx,
             ensureChannelOnIo = { host.backgroundNotifications.ensureChannelsRegistered() },
             buildIntent = {
+                val accountScope = host.activeDeliveryChannelAccountScope(channel)
+                val revision = host.activeDeliveryChannelRevision(channel, accountScope)
                 BackgroundNotificationManager.buildChannelSettingsIntent(
                     packageName = ctx.packageName,
                     channel = channel,
-                    revision = (host.notificationChannelRevisions.value[channel] ?: activeRevision).coerceAtLeast(1),
+                    revision = revision,
+                    accountScope = accountScope,
                 )
             },
             ioDispatcher = ioDispatcher,
@@ -270,6 +277,8 @@ fun KeywordAlertsSettingsPanel(
         collapseToggleTestTag = collapseToggleTestTag,
         modifier = modifier.testTag(SETTINGS_KEYWORD_ALERTS_PANEL_KEY),
     ) {
+        val keywordBannerResident = activeResidentName.trim().ifBlank { "Resident" }
+        val keywordBannerGrid = activeGrid.label.trim().ifBlank { "Second Life" }
         AccountScopeBanner(
             residentName = activeResidentName,
             gridLabel = activeGrid.label,
@@ -283,6 +292,12 @@ fun KeywordAlertsSettingsPanel(
             },
             modifier = Modifier.testTag("keyword_alerts_account_scope_banner"),
             resetButtonTestTag = "keyword_alerts_account_scope_reset",
+            confirmResetTitle = stringResource(FeatureSettingsR.string.settings_keyword_alerts_reset_confirm_title),
+            confirmResetMessage = stringResource(
+                FeatureSettingsR.string.settings_keyword_alerts_reset_confirm_message,
+                keywordBannerResident,
+                keywordBannerGrid,
+            ),
         )
         ThemedSwitchRow(
             title = stringResource(FeatureSettingsR.string.settings_keyword_alerts_enable_title),
@@ -405,8 +420,17 @@ fun KeywordAlertsSettingsPanel(
                 }
             }
         }
+        val previewLook = LocalLinkpointLook.current
+        val requestedPreviewContainerColor = if (isPreviewMatch) highlightStyle.bubbleSurface else cs.surfaceContainer
+        val resolvedPreviewContainerColor = resolveThemedSurfaceContainerColor(
+            look = previewLook,
+            colorScheme = cs,
+            role = ThemedSurfaceRole.CARD,
+            containerColor = requestedPreviewContainerColor,
+            parentTonalTier = LocalTonalContainerTier.current,
+        )
         ThemedSurface(
-            containerColor = if (isPreviewMatch) highlightStyle.bubbleSurface else cs.surfaceContainer,
+            containerColor = requestedPreviewContainerColor,
             borderColor = if (isPreviewMatch) highlightStyle.bubbleBorder else null,
             modifier = Modifier
                 .fillMaxWidth()
@@ -419,7 +443,14 @@ fun KeywordAlertsSettingsPanel(
         ) {
             val contentCs = MaterialTheme.colorScheme
             Column(
-                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
+                modifier = Modifier.padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = previewLook,
+                        defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                        containerColor = resolvedPreviewContainerColor,
+                    ),
+                    vertical = LocalLinkpointDensity.current.cardPadding,
+                ),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(
@@ -497,6 +528,7 @@ fun KeywordAlertsSettingsPanel(
                 enabled = config.enabled && !isSilent,
                 variant = ThemedButtonVariant.OUTLINED,
                 contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                // ui-audio-quiet: tone preview button avoids masking the previewed alert tone
                 playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)

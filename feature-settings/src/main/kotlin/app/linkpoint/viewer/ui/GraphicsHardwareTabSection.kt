@@ -20,6 +20,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
@@ -29,12 +30,12 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import app.linkpoint.viewer.xr.XrRuntimeKind
-import kotlinx.coroutines.flow.map
 
 @Composable
 internal fun GraphicsHardwareTabSection(
     host: ViewerHost,
     runtimePolicy: GraphicsRuntimePolicyState,
+    disclosure: SettingsSubSectionDisclosureState = rememberSettingsSubSectionDisclosureState(),
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -67,116 +68,137 @@ internal fun GraphicsHardwareTabSection(
         summaryKey = if (vramCapped) controlCap.vramBudgetSummaryKey else VramBudgetSummaryKey.UNRESTRICTED,
         maxAllowedVramMb = controlCap.maxAllowedVramBudgetMb,
     )
-    ThemedLabeledSlider(
-        label = viewerStringResource("settings_graphics_vram_budget_label", "GPU Texture Memory (VRAM Budget)"),
-        summary = vramSummary,
-        value = vramBudgetMb.toFloat(),
-        onValueChange = { host.setVramBudgetMb(it.toInt()) },
-        valueRange = 64f..1024f,
-        unit = SliderValueUnit.MEGABYTES,
-        valueFormatter = vramEffectiveLabel?.let { label -> { label } },
-        titleAccessory = vramBadgeLabel?.let { badgeLabel ->
-            {
-                BackendCapabilityBadge(
-                    label = badgeLabel,
-                    modifier = Modifier.testTag("settings_vram_budget_badge"),
-                )
-            }
-        },
-        sliderModifier = Modifier.testTag("settings_vram_slider"),
-    )
     val textureBadgeLabel = controlCap.textureResolutionBadgeKey?.localizedLabel()
     val effectiveTextureDimension = controlCap.effectiveMaxTextureDimension(maxTextureDimension)
-    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-        ) {
-            ThemedSectionTitle(
-                title = viewerStringResource("settings_graphics_max_texture_res_title", "Maximum Texture Resolution"),
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            textureBadgeLabel?.let { badgeLabel ->
-                BackendCapabilityBadge(
-                    label = badgeLabel,
-                    modifier = Modifier.testTag("settings_max_texture_res_badge"),
-                )
-            }
-        }
-        ThemedSegmentedSelector(
-            options = WorldRenderOptimization.TEXTURE_RESOLUTION_TIERS.map { dim ->
-                ThemedSegmentedOption(
-                    value = dim,
-                    label = "${dim}px",
-                    enabled = controlCap.isTextureDimensionEnabled(dim),
-                    testTag = "settings_max_texture_dim_$dim",
-                )
-            },
-            selectedValue = effectiveTextureDimension,
-            onSelect = { host.setMaxTextureDimension(it) },
-            role = Role.RadioButton,
-            compact = true,
-        )
-        Text(
-            text = textureResolutionSummaryText(
-                summaryKey = controlCap.textureResolutionSummaryKey,
-                maxAllowedDimension = controlCap.maxAllowedTextureDimension,
-            ),
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.testTag("settings_max_texture_res_summary"),
-        )
-    }
-    GraphicsHardwarePromotedControls(
-        host = host,
-        controlCap = controlCap,
-    )
-    val xrRuntimeLabel = if (xrStatus.runtimeKind == XrRuntimeKind.OPENXR_PACKAGE) {
-        stringResource(
-            xrStatus.runtimeKind.labelRes,
-            xrStatus.runtimePackage ?: xrStatus.runtimeName,
-        )
-    } else {
-        stringResource(xrStatus.runtimeKind.labelRes)
-    }
-    val effectiveStereoPreview = controlCap.effectiveStereoPreviewChecked(stereoPreview)
-    val stereoBadgeLabel = controlCap.stereoPreviewBadgeKey?.localizedLabel()
-    ThemedSwitchRow(
-        title = viewerStringResource("settings_graphics_openxr_stereo", "OpenXR / Stereo Dual-Eye Mode"),
-        summary = stereoPreviewSummaryText(
-            summaryKey = controlCap.stereoPreviewSummaryKey(stereoPreview),
-            xrRuntimeLabel = xrRuntimeLabel,
-            xrIpdMm = xrIpdMm,
-        ),
-        checked = effectiveStereoPreview,
-        enabled = controlCap.stereoPreviewEnabled,
-        onCheckedChange = { host.setStereoPreviewEnabled(it) },
-        titleAccessory = stereoBadgeLabel?.let { badgeLabel ->
-            { BackendCapabilityBadge(badgeLabel) }
-        },
-        modifier = Modifier.testTag("settings_stereo_toggle"),
-    )
-    if (effectiveStereoPreview) {
+    val memoryOverrideCount = if (effectiveTextureDimension != 1024) 1 else 0
+    ThemedAccordionSection(
+        title = viewerStringResource("settings_graphics_max_texture_res_title", "Maximum Texture Resolution"),
+        expanded = disclosure.isExpanded(SettingsSubSectionIds.GRAPHICS_HARDWARE_MEMORY_TEXTURES),
+        onToggle = { disclosure.toggle(SettingsSubSectionIds.GRAPHICS_HARDWARE_MEMORY_TEXTURES) },
+        activeCount = memoryOverrideCount,
+        hasActiveOverride = memoryOverrideCount > 0,
+        modifier = Modifier.testTag("settings_graphics_accordion_memory_textures"),
+    ) {
         ThemedLabeledSlider(
-            label = viewerStringResource("settings_graphics_ipd_label", "Interpupillary Distance (IPD)"),
-            value = xrIpdMm,
-            onValueChange = { host.setXrIpdMm(it) },
-            valueRange = 55f..74f,
-            unit = SliderValueUnit.MILLIMETERS,
-            sliderModifier = Modifier.testTag("settings_xr_ipd_slider"),
-        )
-        ThemedSwitchRow(
-            title = viewerStringResource("settings_graphics_imu_head_tracking", "Hardware IMU Head Tracking"),
-            summary = if (xrStatus.hasRotationSensor) {
-                viewerStringResource("settings_graphics_imu_head_tracking_summary_available", "Uses device rotation sensor to steer stereo view")
-            } else {
-                viewerStringResource("settings_graphics_imu_head_tracking_summary_unavailable", "No rotation-vector sensor detected on this device")
+            label = viewerStringResource("settings_graphics_vram_budget_label", "GPU Texture Memory (VRAM Budget)"),
+            summary = vramSummary,
+            value = vramBudgetMb.toFloat(),
+            onValueChange = { host.setVramBudgetMb(it.toInt()) },
+            valueRange = 64f..1024f,
+            unit = SliderValueUnit.MEGABYTES,
+            valueFormatter = vramEffectiveLabel?.let { label -> { label } },
+            titleAccessory = vramBadgeLabel?.let { badgeLabel ->
+                {
+                    BackendCapabilityBadge(
+                        label = badgeLabel,
+                        modifier = Modifier.testTag("settings_vram_budget_badge"),
+                    )
+                }
             },
-            checked = xrHeadTracking,
-            onCheckedChange = { host.setXrHeadTrackingEnabled(it) },
-            enabled = xrStatus.hasRotationSensor,
-            modifier = Modifier.testTag("settings_xr_headtrack_toggle"),
+            sliderModifier = Modifier.testTag("settings_vram_slider"),
         )
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            ) {
+                ThemedSectionTitle(
+                    title = viewerStringResource("settings_graphics_max_texture_res_title", "Maximum Texture Resolution"),
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                textureBadgeLabel?.let { badgeLabel ->
+                    BackendCapabilityBadge(
+                        label = badgeLabel,
+                        modifier = Modifier.testTag("settings_max_texture_res_badge"),
+                    )
+                }
+            }
+            ThemedSegmentedSelector(
+                options = WorldRenderOptimization.TEXTURE_RESOLUTION_TIERS.map { dim ->
+                    ThemedSegmentedOption(
+                        value = dim,
+                        label = "${dim}px",
+                        enabled = controlCap.isTextureDimensionEnabled(dim),
+                        testTag = "settings_max_texture_dim_$dim",
+                    )
+                },
+                selectedValue = effectiveTextureDimension,
+                onSelect = { host.setMaxTextureDimension(it) },
+                role = Role.RadioButton,
+                compact = true,
+            )
+            Text(
+                text = textureResolutionSummaryText(
+                    summaryKey = controlCap.textureResolutionSummaryKey,
+                    maxAllowedDimension = controlCap.maxAllowedTextureDimension,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_max_texture_res_summary"),
+            )
+        }
+        GraphicsHardwarePromotedControls(
+            host = host,
+            controlCap = controlCap,
+        )
+    }
+
+    val effectiveStereoPreview = controlCap.effectiveStereoPreviewChecked(stereoPreview)
+    val openXrOverrideCount = (if (effectiveStereoPreview) 1 else 0) + (if (xrHeadTracking) 1 else 0)
+    ThemedAccordionSection(
+        title = viewerStringResource("settings_graphics_openxr_stereo", "OpenXR / Stereo Dual-Eye Mode"),
+        expanded = disclosure.isExpanded(SettingsSubSectionIds.GRAPHICS_HARDWARE_OPENXR_STEREO),
+        onToggle = { disclosure.toggle(SettingsSubSectionIds.GRAPHICS_HARDWARE_OPENXR_STEREO) },
+        activeCount = openXrOverrideCount,
+        hasActiveOverride = openXrOverrideCount > 0,
+        modifier = Modifier.testTag("settings_graphics_accordion_openxr_stereo"),
+    ) {
+        val xrRuntimeLabel = if (xrStatus.runtimeKind == XrRuntimeKind.OPENXR_PACKAGE) {
+            stringResource(
+                xrStatus.runtimeKind.labelRes,
+                xrStatus.runtimePackage ?: xrStatus.runtimeName,
+            )
+        } else {
+            stringResource(xrStatus.runtimeKind.labelRes)
+        }
+        val stereoBadgeLabel = controlCap.stereoPreviewBadgeKey?.localizedLabel()
+        ThemedSwitchRow(
+            title = viewerStringResource("settings_graphics_openxr_stereo", "OpenXR / Stereo Dual-Eye Mode"),
+            summary = stereoPreviewSummaryText(
+                summaryKey = controlCap.stereoPreviewSummaryKey(stereoPreview),
+                xrRuntimeLabel = xrRuntimeLabel,
+                xrIpdMm = xrIpdMm,
+            ),
+            checked = effectiveStereoPreview,
+            enabled = controlCap.stereoPreviewEnabled,
+            onCheckedChange = { host.setStereoPreviewEnabled(it) },
+            titleAccessory = stereoBadgeLabel?.let { badgeLabel ->
+                { BackendCapabilityBadge(badgeLabel) }
+            },
+            modifier = Modifier.testTag("settings_stereo_toggle"),
+        )
+        if (effectiveStereoPreview) {
+            ThemedLabeledSlider(
+                label = viewerStringResource("settings_graphics_ipd_label", "Interpupillary Distance (IPD)"),
+                value = xrIpdMm,
+                onValueChange = { host.setXrIpdMm(it) },
+                valueRange = 55f..74f,
+                unit = SliderValueUnit.MILLIMETERS,
+                sliderModifier = Modifier.testTag("settings_xr_ipd_slider"),
+            )
+            ThemedSwitchRow(
+                title = viewerStringResource("settings_graphics_imu_head_tracking", "Hardware IMU Head Tracking"),
+                summary = if (xrStatus.hasRotationSensor) {
+                    viewerStringResource("settings_graphics_imu_head_tracking_summary_available", "Uses device rotation sensor to steer stereo view")
+                } else {
+                    viewerStringResource("settings_graphics_imu_head_tracking_summary_unavailable", "No rotation-vector sensor detected on this device")
+                },
+                checked = xrHeadTracking,
+                onCheckedChange = { host.setXrHeadTrackingEnabled(it) },
+                enabled = xrStatus.hasRotationSensor,
+                modifier = Modifier.testTag("settings_xr_headtrack_toggle"),
+            )
+        }
     }
 }

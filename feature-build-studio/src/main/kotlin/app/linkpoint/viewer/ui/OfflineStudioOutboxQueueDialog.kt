@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.StudioBuildConflictResolution
+import app.linkpoint.core.scene.StudioBuildSyncManifestStore
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -40,7 +41,41 @@ data class OfflineStudioOutboxQueueRequest(
     val uploadBundledAssets: Boolean,
     val targetRegionName: String?,
     val conflictResolution: StudioBuildConflictResolution,
+    val allowInPlaceUpdates: Boolean = false,
 )
+
+/**
+ * Resolves a verified local manifest provenance token for a local (non-external) studio build
+ * being queued offline. External `.pfs` imports always fail closed and return `null`.
+ */
+internal fun resolveOfflineLocalManifestProvenanceToken(
+    manifestStore: StudioBuildSyncManifestStore?,
+    accountScope: String,
+    projectId: String,
+    targetRegionName: String?,
+    isExternalImport: Boolean,
+): String? {
+    if (isExternalImport || manifestStore == null) return null
+    val cleanScope = accountScope.trim()
+    val cleanProjectId = projectId.trim()
+    if (cleanScope.isEmpty() || cleanProjectId.isEmpty()) return null
+    val candidates = runCatching { manifestStore.listForAccount(cleanScope) }
+        .getOrDefault(emptyList())
+        .filter { manifest ->
+            manifest.projectId == cleanProjectId && manifest.provenanceToken.isNotBlank()
+        }
+    if (candidates.isEmpty()) return null
+    val cleanTargetRegion = targetRegionName?.trim()?.takeIf { it.isNotEmpty() }
+    val matching = if (cleanTargetRegion != null) {
+        candidates.filter { manifest ->
+            manifest.regionName.equals(cleanTargetRegion, ignoreCase = true) ||
+                manifest.regionId.equals(cleanTargetRegion, ignoreCase = true)
+        }
+    } else {
+        candidates
+    }
+    return matching.maxByOrNull { it.updatedAtUtc }?.provenanceToken?.trim()?.takeIf { it.isNotEmpty() }
+}
 
 /**
  * Dedicated offline queueing dialog for [OfflineBuildStudioScreen].
@@ -59,6 +94,7 @@ fun OfflineStudioOutboxQueueDialog(
     val density = LocalLinkpointLook.current.densityTokens
     var projectName by rememberSaveable(initialProjectName) { mutableStateOf(initialProjectName) }
     var uploadBundledAssets by rememberSaveable { mutableStateOf(true) }
+    var allowInPlaceUpdates by rememberSaveable { mutableStateOf(false) }
     var targetRegionName by rememberSaveable { mutableStateOf("") }
     var conflictResolution by rememberSaveable { mutableStateOf(StudioBuildConflictResolution.PAUSE_ON_CONFLICT) }
     var validationError by remember { mutableStateOf<String?>(null) }
@@ -111,6 +147,7 @@ fun OfflineStudioOutboxQueueDialog(
                                     uploadBundledAssets = uploadBundledAssets,
                                     targetRegionName = targetRegionName.trim().takeIf { it.isNotEmpty() },
                                     conflictResolution = conflictResolution,
+                                    allowInPlaceUpdates = allowInPlaceUpdates,
                                 ),
                             )
                         }
@@ -176,6 +213,30 @@ fun OfflineStudioOutboxQueueDialog(
                     modifier = Modifier
                         .semantics { contentDescription = uploadLabel }
                         .testTag("offline_studio_outbox_upload_assets_switch"),
+                )
+            }
+
+            val allowInPlaceLabel = viewerStringResource(
+                "offline_outbox_build_allow_in_place_updates_label",
+                "Allow updating existing live prims in place",
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = allowInPlaceLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                ThemedSwitch(
+                    checked = allowInPlaceUpdates,
+                    onCheckedChange = { allowInPlaceUpdates = it },
+                    enabled = !isQueueing,
+                    modifier = Modifier
+                        .semantics { contentDescription = allowInPlaceLabel }
+                        .testTag("offline_studio_outbox_allow_in_place_updates_switch"),
                 )
             }
 

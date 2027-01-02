@@ -95,6 +95,7 @@ class MoreHubTaxonomyContractTest {
             "CALENDAR" to MoreScreen.CALENDAR,
             "MCP_AGENT" to MoreScreen.MCP_AGENT,
             "HELP_GRID_STATUS" to MoreScreen.HELP_GRID_STATUS,
+            "EVIDENCE_LOCKER" to MoreScreen.EVIDENCE_LOCKER,
             "REPORT_ABUSE" to MoreScreen.REPORT_ABUSE,
             "DEVELOPER_SETTINGS" to MoreScreen.DEVELOPER_SETTINGS,
         )

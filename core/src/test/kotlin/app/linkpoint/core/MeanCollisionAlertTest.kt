@@ -167,4 +167,79 @@ class MeanCollisionAlertTest {
             }
         }
     }
+
+    @Test
+    fun onMeanCollisionAlertPrunesExpiredCooldownsAndRespectsTierLruCap() = runBlocking {
+        val fakeClock = AtomicLong(10_000L)
+        val s = scope()
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val session = createTestViewerSession(
+            http = noHttp,
+            scope = s,
+            clock = fakeClock::get,
+            deviceTier = DeviceTier.CONSTRAINED,
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val stalePerp = UUID(0x9100L, 1L)
+            val freshPerp = UUID(0x9100L, 2L)
+            session.onMeanCollisionAlert(
+                listOf(
+                    app.linkpoint.core.model.MeanCollisionEntry(
+                        perpetratorId = stalePerp,
+                        timeSeconds = 100L,
+                        magnitude = 2.0f,
+                        type = MeanCollisionType.BUMP,
+                        rawType = 1,
+                    ),
+                ),
+            )
+            assertTrue(session.meanCollisionCooldowns.containsKey(stalePerp to 1))
+
+            // Advance past cooldown: next alert prunes the expired entry before inserting the new one.
+            fakeClock.addAndGet(session.meanCollisionCooldownMs + 1_000L)
+            session.onMeanCollisionAlert(
+                listOf(
+                    app.linkpoint.core.model.MeanCollisionEntry(
+                        perpetratorId = freshPerp,
+                        timeSeconds = 200L,
+                        magnitude = 3.0f,
+                        type = MeanCollisionType.BUMP,
+                        rawType = 1,
+                    ),
+                ),
+            )
+            assertTrue("Expired cooldown must be pruned", !session.meanCollisionCooldowns.containsKey(stalePerp to 1))
+            assertTrue("Fresh cooldown must be retained", session.meanCollisionCooldowns.containsKey(freshPerp to 1))
+
+            // Flood beyond CONSTRAINED cap within the active cooldown window: LRU cap must hold.
+            val total = constrained.meanCollisionCooldownsCap + 30
+            for (i in 1..total) {
+                val id = UUID(0x9200L, i.toLong())
+                session.onMeanCollisionAlert(
+                    listOf(
+                        app.linkpoint.core.model.MeanCollisionEntry(
+                            perpetratorId = id,
+                            timeSeconds = 300L + i,
+                            magnitude = 1.0f,
+                            type = MeanCollisionType.BUMP,
+                            rawType = 1,
+                        ),
+                    ),
+                )
+            }
+            assertEquals(constrained.meanCollisionCooldownsCap, session.meanCollisionCooldowns.size)
+            assertTrue(
+                "Oldest collision cooldown must be evicted by LRU",
+                !session.meanCollisionCooldowns.containsKey(UUID(0x9200L, 1L) to 1),
+            )
+            assertTrue(
+                "Newest collision cooldown must be retained",
+                session.meanCollisionCooldowns.containsKey(UUID(0x9200L, total.toLong()) to 1),
+            )
+        } finally {
+            session.logout()
+            s.cancel()
+        }
+    }
 }

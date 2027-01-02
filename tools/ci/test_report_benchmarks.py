@@ -4822,16 +4822,14 @@ jobs:
                     gh_sum = fh.read()
                 return proc, gh_out, gh_sum
 
-        # 1. Schedule with missing config: succeeds cleanly with warning, ftl_configured=false,
-        #    and states that both APK build jobs and FTL dispatch jobs are skipped.
+        # 1. Schedule with missing config: fails fast with ::error:: and ftl_configured=false
+        #    so unconfigured scheduled runs do not pass silently green.
         proc, gh_out, gh_sum = _run_preflight("schedule", {})
-        self.assertEqual(proc.returncode, 0, msg=f"stderr={proc.stderr}")
+        self.assertEqual(proc.returncode, 1, msg=f"stderr={proc.stderr}")
         self.assertIn("ftl_configured=false", gh_out)
-        self.assertIn("::warning::", proc.stdout)
-        self.assertIn("Both APK build jobs", proc.stdout)
+        self.assertIn("::error::", proc.stdout)
         self.assertIn("tools/ci/provision_physical_device_lab.sh", proc.stdout)
         self.assertIn("docs/PHYSICAL-DEVICE-LAB.md", proc.stdout)
-        self.assertIn("both APK build jobs and Firebase Test Lab dispatch jobs will be skipped", gh_sum)
         self.assertIn("./tools/ci/provision_physical_device_lab.sh --project <GCP_PROJECT_ID>", gh_sum)
         self.assertIn("| `secrets.GCP_WORKLOAD_IDENTITY_PROVIDER` | MISSING |", gh_sum)
         self.assertIn("| `secrets.GCP_SERVICE_ACCOUNT` | MISSING |", gh_sum)
@@ -4903,7 +4901,10 @@ jobs:
             baseline_path = os.path.join(tmp, "baseline.json")
             with mock.patch.dict(
                 os.environ,
-                {"GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567"},
+                {
+                    "GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567",
+                    "GITHUB_REF_NAME": "main",
+                },
                 clear=False,
             ), mock.patch.object(sys, "stdout", io.StringIO()):
                 rc = report_benchmarks.main([
@@ -7995,15 +7996,15 @@ jobs:
             self.assertEqual(rc_no_rez, 1)
             self.assertIn("--require-scene-rez-baselines", stderr_no_rez.getvalue())
 
-            # 2. Candidate with all three SceneRezBenchmark timing metrics passes.
-            valid_benchmarks = dict(base_doc["benchmarks"])
+            # 2. Candidate with only cold SceneRezBenchmark case is rejected because warm cases are required.
+            cold_only_benchmarks = dict(base_doc["benchmarks"])
             for metric_name, med, p95 in (
                 ("timeToFirst3DFrameMs", 240.0, 310.0),
                 ("sceneRez90Ms", 950.0, 1180.0),
                 ("sceneRez100Ms", 1320.0, 1620.0),
             ):
                 metric = f"sceneRezFilamentDensePbrLogin.{metric_name}"
-                valid_benchmarks[f"SceneRezBenchmark::{metric}"] = {
+                cold_only_benchmarks[f"SceneRezBenchmark::{metric}"] = {
                     "suite": "SceneRezBenchmark",
                     "metric": metric,
                     "unit": "ms",
@@ -8013,6 +8014,50 @@ jobs:
                     "p95": p95,
                     "tier": "pr",
                 }
+            cold_only_doc = {
+                **base_doc,
+                "benchmarks": cold_only_benchmarks,
+                "commit": {
+                    **base_doc["commit"],
+                    "benchmarksSha256": report_benchmarks.compute_benchmarks_digest(cold_only_benchmarks),
+                },
+            }
+            cold_only_path = os.path.join(tmp, "cold_only_scene_rez.json")
+            _write_json(cold_only_path, cold_only_doc)
+            stderr_cold_only = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_cold_only):
+                rc_cold_only = report_benchmarks.main([
+                    "--validate-baseline", cold_only_path,
+                    "--require-commit",
+                    "--require-max-spread",
+                    "--require-scene-rez-baselines",
+                ])
+            self.assertEqual(rc_cold_only, 1)
+            self.assertIn("WarmLogin", stderr_cold_only.getvalue())
+            self.assertIn("WarmReturnTeleport", stderr_cold_only.getvalue())
+
+            # 3. Candidate with cold + WarmLogin + WarmReturnTeleport cases (all 3 metrics each) passes.
+            valid_benchmarks = dict(cold_only_benchmarks)
+            for warm_case in (
+                "sceneRezFilamentDensePbrWarmLogin",
+                "sceneRezFilamentWarmReturnTeleport",
+            ):
+                for metric_name, med, p95 in (
+                    ("timeToFirst3DFrameMs", 140.0, 190.0),
+                    ("sceneRez90Ms", 320.0, 410.0),
+                    ("sceneRez100Ms", 420.0, 530.0),
+                ):
+                    metric = f"{warm_case}.{metric_name}"
+                    valid_benchmarks[f"SceneRezBenchmark::{metric}"] = {
+                        "suite": "SceneRezBenchmark",
+                        "metric": metric,
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 5,
+                        "median": med,
+                        "p95": p95,
+                        "tier": "full",
+                    }
             valid_doc = {
                 **base_doc,
                 "benchmarks": valid_benchmarks,
@@ -8032,31 +8077,67 @@ jobs:
                 ])
             self.assertEqual(rc_valid, 0)
 
-            # 3. Missing any single required SceneRezBenchmark metric is rejected.
-            for omitted_metric in report_benchmarks.SCENE_REZ_REQUIRED_METRICS:
-                dropped_benchmarks = dict(valid_benchmarks)
-                missing_key = f"SceneRezBenchmark::sceneRezFilamentDensePbrLogin.{omitted_metric}"
-                del dropped_benchmarks[missing_key]
-                dropped_doc = {
+            # 4. Missing either warm case individually is rejected.
+            for omitted_warm_case, expected_token in (
+                ("sceneRezFilamentDensePbrWarmLogin", "WarmLogin"),
+                ("sceneRezFilamentWarmReturnTeleport", "WarmReturnTeleport"),
+            ):
+                missing_warm_benchmarks = {
+                    k: v
+                    for k, v in valid_benchmarks.items()
+                    if not k.startswith(f"SceneRezBenchmark::{omitted_warm_case}.")
+                }
+                missing_warm_doc = {
                     **base_doc,
-                    "benchmarks": dropped_benchmarks,
+                    "benchmarks": missing_warm_benchmarks,
                     "commit": {
                         **base_doc["commit"],
-                        "benchmarksSha256": report_benchmarks.compute_benchmarks_digest(dropped_benchmarks),
+                        "benchmarksSha256": report_benchmarks.compute_benchmarks_digest(missing_warm_benchmarks),
                     },
                 }
-                dropped_path = os.path.join(tmp, f"missing_{omitted_metric}.json")
-                _write_json(dropped_path, dropped_doc)
-                stderr_missing = io.StringIO()
-                with mock.patch.object(sys, "stderr", stderr_missing):
-                    rc_missing = report_benchmarks.main([
-                        "--validate-baseline", dropped_path,
+                missing_warm_path = os.path.join(tmp, f"missing_{expected_token}.json")
+                _write_json(missing_warm_path, missing_warm_doc)
+                stderr_missing_warm = io.StringIO()
+                with mock.patch.object(sys, "stderr", stderr_missing_warm):
+                    rc_missing_warm = report_benchmarks.main([
+                        "--validate-baseline", missing_warm_path,
                         "--require-commit",
                         "--require-max-spread",
                         "--require-scene-rez-baselines",
                     ])
-                self.assertEqual(rc_missing, 1)
-                self.assertIn(missing_key, stderr_missing.getvalue())
+                self.assertEqual(rc_missing_warm, 1)
+                self.assertIn(expected_token, stderr_missing_warm.getvalue())
+
+            # 5. Missing any single required SceneRezBenchmark metric on cold or warm cases is rejected.
+            for case_name in (
+                "sceneRezFilamentDensePbrLogin",
+                "sceneRezFilamentDensePbrWarmLogin",
+                "sceneRezFilamentWarmReturnTeleport",
+            ):
+                for omitted_metric in report_benchmarks.SCENE_REZ_REQUIRED_METRICS:
+                    dropped_benchmarks = dict(valid_benchmarks)
+                    missing_key = f"SceneRezBenchmark::{case_name}.{omitted_metric}"
+                    del dropped_benchmarks[missing_key]
+                    dropped_doc = {
+                        **base_doc,
+                        "benchmarks": dropped_benchmarks,
+                        "commit": {
+                            **base_doc["commit"],
+                            "benchmarksSha256": report_benchmarks.compute_benchmarks_digest(dropped_benchmarks),
+                        },
+                    }
+                    dropped_path = os.path.join(tmp, f"missing_{case_name}_{omitted_metric}.json")
+                    _write_json(dropped_path, dropped_doc)
+                    stderr_missing = io.StringIO()
+                    with mock.patch.object(sys, "stderr", stderr_missing):
+                        rc_missing = report_benchmarks.main([
+                            "--validate-baseline", dropped_path,
+                            "--require-commit",
+                            "--require-max-spread",
+                            "--require-scene-rez-baselines",
+                        ])
+                    self.assertEqual(rc_missing, 1)
+                    self.assertIn(missing_key, stderr_missing.getvalue())
 
     def test_opensim_workflow_alignment_enforces_tier_parity_and_forbids_allow_missing_metrics(self) -> None:
         repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -8636,6 +8717,167 @@ jobs:
                         "--max-pending-calibration-age-days", "14",
                     ])
                 self.assertEqual(rc_fresh, 0, stdout_fresh.getvalue())
+
+    def test_ci_compare_rejects_non_main_baseline_ref(self) -> None:
+        records = {
+            "SampleSuite::op": {
+                "key": "SampleSuite::op",
+                "suite": "SampleSuite",
+                "metric": "op",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 10,
+                "median": 5.0,
+                "p95": 6.0,
+            }
+        }
+        base_benchmarks = {
+            "SampleSuite::op": {
+                "suite": "SampleSuite",
+                "metric": "op",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 10,
+                "median": 5.0,
+                "p95": 6.0,
+            }
+        }
+
+        def _make_baseline(ref: str) -> dict:
+            return {
+                "schemaVersion": 1,
+                "defaults": {
+                    "softThresholdPct": 35.0,
+                    "hardThresholdPct": 50.0,
+                    "p95SoftThresholdPct": 40.0,
+                    "p95HardThresholdPct": 60.0,
+                    "minSamples": 10,
+                },
+                "commit": {
+                    "sha": "a" * 40,
+                    "ref": ref,
+                    "workflow": "Benchmark Baseline Refresh",
+                    "runId": "123456",
+                    "benchmarksSha256": report_benchmarks.compute_benchmarks_digest(base_benchmarks),
+                },
+                "benchmarks": base_benchmarks,
+            }
+
+        # Feature-branch ref is rejected when in_ci=True and baseline claims CI run provenance.
+        comp_feature = report_benchmarks.compare_against_baseline(
+            records, _make_baseline("stitch/add-astc-jvm-hotpath-benchmarks"), in_ci=True
+        )
+        self.assertIn("non_main_baseline_ref", [f["kind"] for f in comp_feature["failures"]])
+
+        # Legacy pre-calibration baseline (no workflow/runId) emits a warning rather than a hard failure.
+        legacy_feature = _make_baseline("stitch/add-astc-jvm-hotpath-benchmarks")
+        legacy_feature["commit"].pop("workflow", None)
+        legacy_feature["commit"].pop("runId", None)
+        comp_legacy = report_benchmarks.compare_against_baseline(
+            records, legacy_feature, in_ci=True
+        )
+        self.assertEqual(comp_legacy["failures"], [])
+        self.assertIn("non_main_baseline_ref", [w["kind"] for w in comp_legacy["warnings"]])
+
+        # Feature-branch ref is allowed for local non-CI comparisons.
+        comp_local = report_benchmarks.compare_against_baseline(
+            records, _make_baseline("stitch/add-astc-jvm-hotpath-benchmarks"), in_ci=False
+        )
+        self.assertEqual(comp_local["failures"], [])
+
+        # Canonical main refs pass in CI.
+        for valid_ref in ("main", "refs/heads/main"):
+            with self.subTest(ref=valid_ref):
+                comp_main = report_benchmarks.compare_against_baseline(
+                    records, _make_baseline(valid_ref), in_ci=True
+                )
+                self.assertEqual(comp_main["failures"], [])
+
+    def test_ci_workflows_enforce_strict_pending_calibration_with_fail_on_new(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        for rel_path in (
+            ".github/workflows/reusable-opensim-live.yml",
+            ".github/workflows/reusable-verify.yml",
+            ".github/workflows/physical-device-lab.yml",
+        ):
+            with self.subTest(workflow=rel_path):
+                with open(os.path.join(repo_root, rel_path), encoding="utf-8") as fh:
+                    text = fh.read()
+                self.assertIn("--strict-pending-calibration", text)
+                self.assertIn("--max-pending-calibration-age-days", text)
+
+    def test_validate_baseline_rejects_median_below_unit_noise_floor(self) -> None:
+        base_defaults = {
+            "softThresholdPct": 35.0,
+            "hardThresholdPct": 50.0,
+            "minDeltaAbs": 0.05,
+            "minDeltaRelCap": 0.15,
+            "maxP95ToMedianRatio": 4.0,
+            "minDeltaAbsByUnit": {
+                "ms": 0.05,
+                "us": 0.5,
+                "bytes": 0.0,
+            },
+        }
+        below_ms_baseline = {
+            "schemaVersion": 1,
+            "commit": {
+                "sha": "0123456789abcdef0123456789abcdef01234567",
+                "ref": "main",
+            },
+            "defaults": base_defaults,
+            "benchmarks": {
+                "UiStoresCacheBenchmarkTest::gesture_soundboard_load_warm": {
+                    "suite": "UiStoresCacheBenchmarkTest",
+                    "metric": "gesture_soundboard_load_warm",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 0.00392,
+                    "p95": 0.0061,
+                }
+            },
+        }
+        with self.assertRaisesRegex(ValueError, r"below minDeltaAbsByUnit\['ms'\]"):
+            report_benchmarks.validate_baseline_document(below_ms_baseline, source="below_ms.json")
+
+        # Converting the same measurement to 'us' (3.92 us >= 0.5 us) passes validation.
+        above_us_baseline = {
+            "schemaVersion": 1,
+            "defaults": base_defaults,
+            "benchmarks": {
+                "UiStoresCacheBenchmarkTest::gesture_soundboard_load_warm": {
+                    "suite": "UiStoresCacheBenchmarkTest",
+                    "metric": "gesture_soundboard_load_warm",
+                    "unit": "us",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 3.92,
+                    "p95": 6.1,
+                },
+                "ZeroAllocSuite::hot_pass_alloc_bytes": {
+                    "suite": "ZeroAllocSuite",
+                    "metric": "hot_pass_alloc_bytes",
+                    "unit": "bytes",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 0.0,
+                    "p95": 0.0,
+                },
+            },
+        }
+        validated = report_benchmarks.validate_baseline_document(above_us_baseline, source="above_us.json")
+        self.assertEqual(len(validated["benchmarks"]), 2)
+
+        # CLI --validate-baseline returns non-zero when a baseline entry falls below minDeltaAbsByUnit.
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(baseline_path, below_ms_baseline)
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_benchmarks.main(["--validate-baseline", baseline_path])
+            self.assertEqual(rc, 1)
+            self.assertIn("below minDeltaAbsByUnit['ms']", stderr_buf.getvalue())
 
 
 if __name__ == "__main__":

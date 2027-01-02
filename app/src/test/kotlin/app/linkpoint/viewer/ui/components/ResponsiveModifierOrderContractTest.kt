@@ -479,7 +479,7 @@ class ResponsiveModifierOrderContractTest {
             windowHeightDp = 844.dp,
         )
         assertEquals(460.dp, phoneStudio.maxWidth)
-        assertEquals(680.dp, phoneStudio.maxHeight)
+        assertEquals(742.72f, phoneStudio.maxHeight.value, 0.01f)
         assertFalse(phoneStudio.applyReadingMeasure)
         assertFalse(phoneStudio.twoColumn)
 
@@ -506,7 +506,7 @@ class ResponsiveModifierOrderContractTest {
             windowHeightDp = 1280.dp,
         )
         assertEquals(720.dp, portraitTabletStudio.maxWidth)
-        assertEquals(680.dp, portraitTabletStudio.maxHeight)
+        assertEquals(1126.4f, portraitTabletStudio.maxHeight.value, 0.01f)
         assertFalse(portraitTabletStudio.applyReadingMeasure)
         assertTrue(portraitTabletStudio.twoColumn)
 
@@ -533,7 +533,7 @@ class ResponsiveModifierOrderContractTest {
             windowHeightDp = 800.dp,
         )
         assertEquals(860.dp, landscapeTabletStudio.maxWidth)
-        assertEquals(680.dp, landscapeTabletStudio.maxHeight)
+        assertEquals(672.0f, landscapeTabletStudio.maxHeight.value, 0.01f)
         assertFalse(landscapeTabletStudio.applyReadingMeasure)
         assertTrue(landscapeTabletStudio.twoColumn)
 
@@ -595,6 +595,39 @@ class ResponsiveModifierOrderContractTest {
         )
         assertEquals(720.dp, foldableStudioWidePane.maxWidth)
         assertTrue(foldableStudioWidePane.twoColumn)
+
+        // Separating foldable TABLETOP safePaneHeightDp < 480.dp disables twoColumn and clamps
+        // CREATIVE_STUDIO width to 460.dp even when unfolded windowWidthDp >= 840.dp and
+        // windowHeightDp == 800.dp.
+        val foldableStudioTabletopBelow = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 840.dp,
+            safePaneHeightDp = 479.dp,
+        )
+        assertEquals(460.dp, foldableStudioTabletopBelow.maxWidth)
+        assertFalse(foldableStudioTabletopBelow.applyReadingMeasure)
+        assertFalse(foldableStudioTabletopBelow.twoColumn)
+
+        val foldableStudioTabletopAt = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 840.dp,
+            safePaneHeightDp = 480.dp,
+        )
+        assertEquals(720.dp, foldableStudioTabletopAt.maxWidth)
+        assertTrue(foldableStudioTabletopAt.twoColumn)
+
+        val foldableStudioTabletopZeroFallback = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneHeightDp = 0.dp,
+        )
+        assertEquals(860.dp, foldableStudioTabletopZeroFallback.maxWidth)
+        assertTrue(foldableStudioTabletopZeroFallback.twoColumn)
     }
 
     @Test
@@ -1130,9 +1163,12 @@ class ResponsiveModifierOrderContractTest {
         )
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(412f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(599.9f, WindowPostureState.FLAT))
-        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(600f, WindowPostureState.FLAT))
-        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(720f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(600f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(673f, WindowPostureState.FLAT, 841f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(720f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(800f, WindowPostureState.FLAT, 800f))
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(840f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(600f, WindowPostureState.FLAT, 479f))
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(844f, WindowPostureState.FLAT, 384f))
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(915f, WindowPostureState.FLAT, 412f))
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(840f, WindowPostureState.FLAT, 480f))
@@ -1398,12 +1434,21 @@ class ResponsiveModifierOrderContractTest {
                     isPersistentRadarMapVisible = visibleInWide,
                 ),
             )
-            assertFalse(
-                "Expected $dest to disable Ctrl+Shift+K on 920x600 landscape tablet with 760dp post-rail width",
+            assertTrue(
+                "Expected $dest to enable Ctrl+Shift+K on 920x600 landscape tablet with 760dp post-rail width",
                 isSwitchableSecondaryPaneVisible(
                     destination = dest,
                     windowClass = landscape920Class,
                     containerWidthDp = 760f,
+                    sidePaneVisible = true,
+                ),
+            )
+            assertFalse(
+                "Expected $dest to disable Ctrl+Shift+K when post-rail width falls below 600dp",
+                isSwitchableSecondaryPaneVisible(
+                    destination = dest,
+                    windowClass = landscape920Class,
+                    containerWidthDp = 599f,
                     sidePaneVisible = true,
                 ),
             )

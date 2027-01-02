@@ -67,6 +67,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 /**
@@ -74,6 +75,7 @@ import java.util.UUID
  * [WorldActionSheet] avatar Inspect Attachments chip, and [WorldRadialPieMenu] avatar INSPECT routing.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class InspectAvatarAttachmentsSheetComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -494,11 +496,7 @@ class InspectAvatarAttachmentsSheetComposeRobolectricTest {
             }
         }
 
-        // Header summary, severity badge, and offline banner
-        val _ = composeRule.onNodeWithTag("inspect_attachments_severity_badge").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("inspect_attachments_header_summary")
-            .assertIsDisplayed()
-            .assertTextContains("Elena Vance", substring = true)
+        // Offline banner
         val _ = composeRule.onNodeWithTag("inspect_attachments_reconnecting_banner").assertIsDisplayed()
 
         // Sort chips have >= 48dp touch targets

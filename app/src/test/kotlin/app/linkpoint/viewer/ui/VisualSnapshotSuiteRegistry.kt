@@ -124,6 +124,7 @@ object VisualSnapshotSuiteRegistry {
         PipBoyVisualSnapshotSpec,
         PressVisualSnapshotSpec,
         ResponsiveLayoutsVisualSnapshotSpec,
+        SkeuomorphVisualSnapshotSpec,
         StargateVisualSnapshotSpec,
         SwissVisualSnapshotSpec,
         TerminalVisualSnapshotSpec,

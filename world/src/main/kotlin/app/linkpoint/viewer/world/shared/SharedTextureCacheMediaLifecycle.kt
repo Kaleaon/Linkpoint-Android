@@ -105,6 +105,7 @@ internal fun <T : Any> SharedTextureCacheCoordinator<T>.updateMediaFrameImpl(
             lru.recordResize(mediaKey, newTotalBytes)
         } else {
             lru.recordInsert(mediaKey, newTotalBytes, markUsedThisFrame = true)
+            invalidateFrameActiveTextureIds()
         }
     } else {
         lru.recordTouch(mediaKey)
@@ -146,7 +147,7 @@ internal fun <T : Any> SharedTextureCacheCoordinator<T>.pruneMediaTexturesImpl(
         }
         candidates ?: return
     }
-    val activeIds = if (!forceAll && protectedIds == null) collectActiveTextureIds?.invoke() else null
+    val activeIds = if (!forceAll && protectedIds == null) resolveFrameActiveTextureIds(nowMs) else null
     for (id in stale) {
         if (activeIds != null && id in activeIds) {
             mediaLastUsed[id] = nowMs
@@ -196,4 +197,5 @@ internal fun <T : Any> SharedTextureCacheCoordinator<T>.evictMediaInternal(
     val _ = mediaSizes.remove(id)
     val _ = mediaLastUsed.remove(id)
     refreshResidentHasAlpha(id)
+    clearFrameEvictionExhausted()
 }

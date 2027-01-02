@@ -356,6 +356,11 @@ fun PredictiveBackSheetContainer(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onProgressChanged: ((Float) -> Unit)? = null,
+    registerSoftKeys: Boolean = true,
+    softKeyLeft: SoftKeyAction? = null,
+    softKeyCenter: SoftKeyAction? = null,
+    softKeyRightLabel: String? = null,
+    backSound: UiInteractionSound? = UiInteractionSound.DRAWER_CLOSE,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val motion = LocalLinkpointMotion.current
@@ -363,6 +368,30 @@ fun PredictiveBackSheetContainer(
     val previewState = rememberPredictiveBackPreviewState()
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val currentOnProgressChanged by rememberUpdatedState(onProgressChanged)
+    val currentBackSound by rememberUpdatedState(backSound)
+    val currentPerformUiAudio by rememberUpdatedState(rememberUiAudioPerformer())
+    val defaultCenterSoftKeyLabel = viewerStringResource("shell_soft_key_select", "Select")
+    val defaultBackSoftKeyLabel = viewerStringResource("shell_soft_key_back", "Back")
+
+    fun dispatchDismiss(performUiAudio: (UiInteractionSound) -> Unit) {
+        currentBackSound?.let(performUiAudio)
+        currentOnDismiss()
+    }
+
+    RegisterSoftKeys(
+        left = softKeyLeft,
+        center = softKeyCenter ?: SoftKeyAction(
+            label = defaultCenterSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = softKeyRightLabel ?: defaultBackSoftKeyLabel,
+            sound = null,
+            allowDuringTextInput = true,
+            onInvoke = { dispatchDismiss(performUiAudio = currentPerformUiAudio) },
+        ),
+        enabled = enabled && registerSoftKeys,
+    )
 
     LaunchedEffect(enabled) {
         if (!enabled) {
@@ -370,7 +399,6 @@ fun PredictiveBackSheetContainer(
         }
     }
 
-    // ui-audio-quiet: sheet container delegates dismissal audio to caller's onDismiss callback
     PredictiveBackHandler(enabled = enabled) { progressFlow ->
         try {
             progressFlow.collect { event ->
@@ -380,7 +408,7 @@ fun PredictiveBackSheetContainer(
                     onProgressChanged = currentOnProgressChanged,
                 )
             }
-            currentOnDismiss()
+            dispatchDismiss(performUiAudio = currentPerformUiAudio)
             previewState.onCompleted(currentOnProgressChanged)
         } catch (e: CancellationException) {
             previewState.onCancelled(
@@ -415,14 +443,22 @@ fun PredictiveBackContentHost(
     softKeyLeft: SoftKeyAction? = null,
     softKeyCenter: SoftKeyAction? = null,
     softKeyRightLabel: String? = null,
+    backSound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val motion = LocalLinkpointMotion.current
     val reducedMotion = rememberReducedMotionEnabled() || motion.isMotionCollapsed
     val previewState = rememberPredictiveBackPreviewState()
     val currentOnBack by rememberUpdatedState(onBack)
+    val currentBackSound by rememberUpdatedState(backSound)
+    val currentPerformUiAudio by rememberUpdatedState(rememberUiAudioPerformer())
     val defaultCenterSoftKeyLabel = viewerStringResource("shell_soft_key_select", "Select")
     val defaultBackSoftKeyLabel = viewerStringResource("shell_soft_key_back", "Back")
+
+    fun dispatchBack(performUiAudio: (UiInteractionSound) -> Unit) {
+        currentBackSound?.let(performUiAudio)
+        currentOnBack()
+    }
 
     RegisterSoftKeys(
         left = softKeyLeft,
@@ -432,8 +468,9 @@ fun PredictiveBackContentHost(
         ),
         right = SoftKeyAction(
             label = softKeyRightLabel ?: defaultBackSoftKeyLabel,
+            sound = null,
             allowDuringTextInput = true,
-            onInvoke = { currentOnBack() },
+            onInvoke = { dispatchBack(performUiAudio = currentPerformUiAudio) },
         ),
         enabled = enabled && registerSoftKeys,
     )
@@ -444,7 +481,6 @@ fun PredictiveBackContentHost(
         }
     }
 
-    // ui-audio-quiet: navigation content host delegates back transition audio to caller's onBack callback
     PredictiveBackHandler(enabled = enabled) { progressFlow ->
         try {
             progressFlow.collect { event ->
@@ -454,7 +490,7 @@ fun PredictiveBackContentHost(
                     previewEnabled = previewEnabled,
                 )
             }
-            currentOnBack()
+            dispatchBack(performUiAudio = currentPerformUiAudio)
             previewState.onCompleted()
         } catch (e: CancellationException) {
             previewState.onCancelled(

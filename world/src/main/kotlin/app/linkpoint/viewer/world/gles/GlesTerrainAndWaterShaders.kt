@@ -364,7 +364,8 @@ internal object GlesTerrainAndWaterShaders {
                 vec2 nuv = khrUv(uv, xform, offset);
                 vec2 nddx = khrGrad(ddx, xform);
                 vec2 nddy = khrGrad(ddy, xform);
-                vec3 n = sampleTerrainArray(uNormalArray, nuv, layer, nddx, nddy).rgb * 2.0 - 1.0;
+                vec2 xy = sampleTerrainArray(uNormalArray, nuv, layer, nddx, nddy).rg * 2.0 - 1.0;
+                vec3 n = vec3(xy, sqrt(max(1.0 - dot(xy, xy), 0.0)));
                 n.xy *= normalScale;
                 return safeNormalize(n, vec3(0.0, 0.0, 1.0));
             }

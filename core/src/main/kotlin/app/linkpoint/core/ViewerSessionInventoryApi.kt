@@ -407,6 +407,18 @@ interface ViewerSessionInventoryApi {
      * or `null` when allowed.
      */
     fun rlvaLandPurchaseBlockReason(rlvaEnabled: Boolean = rlva.enabled): SessionNoticeReason?
+
+    /**
+     * Side-effect-free check for whether RLVa blocks parcel, land, terrain, or world-object edits
+     * (`@interact=n`, `@edit=n`, `@edit_sec=n`, `@editworld=n`, `@editworld_sec=n`,
+     * `@editobj:<uuid>=n`, and `@permissive=n` exception rules under `RlvaEngine.EditScope.WORLD`).
+     * Returns the blocking [SessionNoticeReason], or `null` when allowed.
+     */
+    fun rlvaLandEditBlockReason(
+        localId: Long? = null,
+        objectId: UUID? = null,
+        rlvaEnabled: Boolean = rlva.enabled,
+    ): SessionNoticeReason?
     fun queryRlvaSitReach(
         targetId: UUID?,
         rlvaEnabled: Boolean = rlva.enabled,
@@ -415,6 +427,10 @@ interface ViewerSessionInventoryApi {
     fun receivedItemsOrObjectsFolderId(): UUID
     suspend fun renameInventoryFolderResult(folderId: UUID, newName: String): OutfitActionResult
     suspend fun deleteInventoryFolderResult(folderId: UUID): OutfitActionResult
+    suspend fun deleteInventoryFoldersResult(
+        folderIds: List<UUID>,
+        maxConcurrency: Int = app.linkpoint.core.inventory.InventoryRepository.DEFAULT_BATCH_CONCURRENCY,
+    ): BulkInventoryResult
     suspend fun readNotecard(assetId: UUID): Pair<String, List<SlurlDestination>>
     fun dropInventoryItemResult(itemId: UUID, attachmentPointName: String = ""): OutfitActionResult
     fun rezInventoryItemResult(

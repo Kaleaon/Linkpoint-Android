@@ -265,6 +265,18 @@ internal fun ViewerSession.applyDeviceTierImpl(newTier: DeviceTier, syncLocalMes
 
     seenOfflineImKeys.updateMaxEntries(defaults.seenOfflineImKeysCap)
     confirmedMissingInventoryItemIdsBacking.updateMaxEntries(defaults.confirmedMissingInventoryItemIdsCap)
+    avatarAgeDaysCache.updateMaxEntries(defaults.avatarAgeDaysCacheCap)
+    synchronized(avatarAgeRequestLock) {
+        avatarAgeRequestedIds.updateMaxEntries(defaults.avatarAgeRequestedIdsCap)
+        val maxPending = defaults.avatarAgeRequestedIdsCap.coerceAtLeast(1)
+        while (avatarAgePendingQueue.size > maxPending) {
+            val dropped = avatarAgePendingQueue.removeFirst()
+            val _ = avatarAgeRequestedIds.remove(dropped)
+        }
+    }
+    meanCollisionCooldowns.updateMaxEntries(defaults.meanCollisionCooldownsCap)
+    lastFetchedMediaVersion.updateMaxEntries(defaults.lastFetchedMediaVersionCap)
+    mediaFetchCooldownUntil.updateMaxEntries(defaults.mediaFetchCooldownUntilCap)
 
     var droppedTierFrames: MutableList<MediaFrameEvent>? = null
     synchronized(mediaFrameQueueLock) {

@@ -48,6 +48,7 @@ class ThermalPresetCoordinator(
     private val lock = Any()
     private var stepDownActive: Boolean = false
     private var activeReason: ThermalStepDownReason = ThermalStepDownReason.NONE
+    private var latchedStepDownPreset: CellularDataSaverPreset? = null
     private var pressureStartedAtMs: Long? = null
     private var coolStartedAtMs: Long? = null
 
@@ -95,14 +96,20 @@ class ThermalPresetCoordinator(
 
         val effectiveSaverActive = userSaverActive || stepDownActive
         val effectivePreset = if (stepDownActive) {
-            if (userSaverActive) {
+            val candidatePreset = if (userSaverActive) {
                 CellularDataSaverPolicy.stepDownPreset(userPreset)
             } else if (healthLevel == ThermalHealthLevel.HOT || healthLevel == ThermalHealthLevel.CRITICAL) {
                 maxPreset(userPreset, CellularDataSaverPreset.STRICT)
             } else {
                 userPreset
             }
+            val resolvedPreset = latchedStepDownPreset?.let { latched ->
+                maxPreset(latched, candidatePreset)
+            } ?: candidatePreset
+            latchedStepDownPreset = resolvedPreset
+            resolvedPreset
         } else {
+            latchedStepDownPreset = null
             userPreset
         }
 
@@ -125,6 +132,7 @@ class ThermalPresetCoordinator(
     private fun resetInternalLocked() {
         stepDownActive = false
         activeReason = ThermalStepDownReason.NONE
+        latchedStepDownPreset = null
         pressureStartedAtMs = null
         coolStartedAtMs = null
     }

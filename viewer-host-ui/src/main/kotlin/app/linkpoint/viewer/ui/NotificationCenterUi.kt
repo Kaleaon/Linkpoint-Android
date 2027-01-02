@@ -50,7 +50,6 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -82,6 +81,7 @@ import app.linkpoint.viewer.ui.components.cappedFractionalWidth
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import kotlinx.coroutines.Dispatchers
@@ -104,14 +104,14 @@ fun resolveNotificationMarkAllReadButtonColors(
     colorScheme: ColorScheme,
     look: ResolvedLook,
 ): NotificationMarkAllReadButtonColors {
-    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val usesWireframeChrome = look.usesWireframeChromePolicy
     val containerColor = colorScheme.subtleContainerTint(
         tone = ContainerTone.PRIMARY,
         alpha = 0.18f,
         highContrast = look.highContrast,
-        brutalist = isBrutalist,
+        brutalist = usesWireframeChrome,
     )
-    val contentColor = if (isBrutalist) {
+    val contentColor = if (usesWireframeChrome) {
         ColorContrast.bestOnColor(
             container = containerColor,
             preferred = colorScheme.onPrimaryContainer,
@@ -352,6 +352,7 @@ fun NotificationHubSummaryBanner(
         ThemedSurface( // guardrail-allow-non-overlay-surface: inner summary card inside NotificationHubSummaryBanner
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerLow,
+            suppressTopRule = showHubHeader,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("notices_summary_banner"),
@@ -360,7 +361,13 @@ fun NotificationHubSummaryBanner(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = densityTokens.cardPadding, vertical = bannerVerticalPadding),
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = densityTokens.cardPadding,
+                        ),
+                        vertical = bannerVerticalPadding,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(sectionSpacing),
             ) {
                 ThemedFlowActionRow(

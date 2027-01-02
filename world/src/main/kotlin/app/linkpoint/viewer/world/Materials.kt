@@ -163,10 +163,39 @@ class Materials(
     /** Whether the deferred two-pass blend probe-capable extended PBR material (`prim_lit_ext_probe_blend_2pass`) is loaded and ready. */
     val isPrimLitExtProbeBlend2PassReady: Boolean get() = !destroyed && primLitExtProbeBlend2Pass != null
     internal val worldCoreMaterials: WorldCoreMaterials? = if (loadProfile.loadsWorldMaterials) loadWorldCoreMaterials() else null
-    val particle: Material get() = requireWorldCoreMaterials("particle").particle
-    val particleAdd: Material get() = requireWorldCoreMaterials("particle_add").particleAdd
-    val particleMultiply: Material get() = requireWorldCoreMaterials("particle_multiply").particleMultiply
-    val particleScreen: Material get() = requireWorldCoreMaterials("particle_screen").particleScreen
+    internal var lazyParticleMaterials: ParticleCoreMaterials<Material>? = null
+    internal var lazyParticleLoadFailed: Boolean = false
+
+    /** Whether the 4 particle shaders (`particle*`) are loaded and ready for use. */
+    val areParticleMaterialsReady: Boolean
+        get() = !destroyed && (worldCoreMaterials != null || lazyParticleMaterials != null)
+
+    /**
+     * Ensures the 4 particle shaders (`particle`, `particle_add`, `particle_multiply`,
+     * `particle_screen`) are loaded. Under [MaterialLoadProfile.WORLD] they are already loaded
+     * eagerly; under [MaterialLoadProfile.STUDIO] they are loaded lazily on first active emitter
+     * or particle preview override so Dressing Room and AR Inspector startup stays lean.
+     */
+    fun ensureParticleMaterialsLoaded(): Boolean {
+        if (destroyed) return false
+        if (worldCoreMaterials != null || lazyParticleMaterials != null) return true
+        if (lazyParticleLoadFailed) return false
+        val loaded = loadParticleCoreMaterialsGuarded(
+            loadMaterial = { name -> load(name) },
+            destroyMaterial = { mat -> engine.destroyMaterial(mat) },
+        )
+        if (loaded == null) {
+            lazyParticleLoadFailed = true
+            return false
+        }
+        lazyParticleMaterials = loaded
+        return true
+    }
+
+    val particle: Material get() = worldCoreMaterials?.particle ?: lazyParticleMaterials?.particle ?: requireWorldCoreMaterials("particle").particle
+    val particleAdd: Material get() = worldCoreMaterials?.particleAdd ?: lazyParticleMaterials?.particleAdd ?: requireWorldCoreMaterials("particle_add").particleAdd
+    val particleMultiply: Material get() = worldCoreMaterials?.particleMultiply ?: lazyParticleMaterials?.particleMultiply ?: requireWorldCoreMaterials("particle_multiply").particleMultiply
+    val particleScreen: Material get() = worldCoreMaterials?.particleScreen ?: lazyParticleMaterials?.particleScreen ?: requireWorldCoreMaterials("particle_screen").particleScreen
     val flat = load("flat")
 
     /** Compiled from materials/terrain_low.mat on [DeviceTier.CONSTRAINED] and materials/terrain.mat on STANDARD/HIGH_END. */
@@ -1355,10 +1384,22 @@ class Materials(
             colorA: Float,
             outputLinear: Boolean,
             setFloat: (String, Float) -> Unit,
+            setFloat2: (String, Float, Float) -> Unit,
             setFloat3: (String, Float, Float, Float) -> Unit,
             setFloat4: (String, Float, Float, Float, Float) -> Unit,
             setFallbackSampler: (String) -> Unit,
-        ) = applyUnlitTerrainBaseParamsImpl(colorR, colorG, colorB, colorA, outputLinear, setFloat, setFloat3, setFloat4, setFallbackSampler)
+        ) = applyUnlitTerrainBaseParamsImpl(
+            colorR,
+            colorG,
+            colorB,
+            colorA,
+            outputLinear,
+            setFloat,
+            setFloat2,
+            setFloat3,
+            setFloat4,
+            setFallbackSampler,
+        )
 
         internal fun resolveUnlitFullbright(hud: Boolean, fullbright: Boolean, unlit: Boolean): Float = if (hud || fullbright || unlit) 1f else 0f
 

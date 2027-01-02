@@ -14,6 +14,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.HudTapMacro
@@ -82,6 +83,7 @@ internal data class WorldHudLayoutMetrics(
     val actionSpacing: Dp,
     val chatBarMaxWidth: Dp,
     val chatBarMinHeight: Dp,
+    val chatBarScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     val minimapScale: Float,
     val bottomSlots: WorldHudBottomSlots,
     val pick: PickHit?,
@@ -132,6 +134,7 @@ internal data class WorldHudLayoutMetrics(
     val topLeadingChromeOccupiedWidthDp: Dp = 0.dp,
     val topCenterChromeClearanceDp: Dp = 0.dp,
     val topCenterChromeOccupiedWidthDp: Dp = 0.dp,
+    val vehicleCockpitBudget: VehicleCockpitBudget? = null,
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive

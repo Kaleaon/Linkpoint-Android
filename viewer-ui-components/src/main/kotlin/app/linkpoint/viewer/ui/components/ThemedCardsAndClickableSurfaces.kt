@@ -224,6 +224,7 @@ fun ThemedCard(
             rawContentColor = resolvedContent,
             containerAlpha = glossBase.alpha,
             minTextContrast = look.textFloor,
+            linkpointColors = lp,
         )
     } else {
         null
@@ -265,6 +266,7 @@ fun ThemedCard(
             bevelRaised = !isPressed,
             cornerRadii = asymmetricCornerRadii,
             minChromeContrast = look.chromeFloor,
+            bevelInset = if (LookResolver.isSharpBevel(layout)) surfacePolicy.surfaceBorder?.width ?: 0.dp else 0.dp,
         )
     } else {
         Modifier
@@ -600,6 +602,7 @@ fun ThemedClickableSurface(
             rawContentColor = effectiveContentColor,
             containerAlpha = glossBase.alpha,
             minTextContrast = look.textFloor,
+            linkpointColors = lp,
         )
     } else {
         null
@@ -687,6 +690,7 @@ fun ThemedClickableSurface(
                         bevelRaised = bevelRaised,
                         enabled = enabled,
                         minChromeContrast = look.chromeFloor,
+                        bevelInset = if (LookResolver.isSharpBevel(layout)) resolvedSurfaceColors.border?.width ?: 0.dp else 0.dp,
                     )
                 } else {
                     Modifier
@@ -913,6 +917,7 @@ fun ThemedToggleableSurface(
             rawContentColor = effectiveContentColor,
             containerAlpha = glossBase.alpha,
             minTextContrast = look.textFloor,
+            linkpointColors = lp,
         )
     } else {
         null
@@ -1013,6 +1018,7 @@ fun ThemedToggleableSurface(
                         bevelRaised = bevelRaised,
                         enabled = enabled,
                         minChromeContrast = look.chromeFloor,
+                        bevelInset = if (LookResolver.isSharpBevel(layout)) resolvedSurfaceColors.border?.width ?: 0.dp else 0.dp,
                     )
                 } else {
                     Modifier

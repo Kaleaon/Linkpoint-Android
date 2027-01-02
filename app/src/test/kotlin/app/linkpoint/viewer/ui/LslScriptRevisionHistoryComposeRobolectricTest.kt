@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.MemoryTrimTier
@@ -15,6 +16,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.ScriptCompileOutcome
+import app.linkpoint.viewer.data.ScriptRevision
 import app.linkpoint.viewer.data.ScriptRevisionKey
 import app.linkpoint.viewer.data.ScriptRevisionKind
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -24,6 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -173,5 +176,70 @@ class LslScriptRevisionHistoryComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("lsl_read_only_state").assertIsDisplayed()
         composeRule.onNodeWithTag("lsl_history_button").assertDoesNotExist()
         composeRule.onNodeWithTag("lsl_recovered_draft_banner").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun revisionHistoryDialogRendersCompareChipsRevisionsRollbackAndDiffOn320dp() {
+        var rolledBackId: String? = null
+        val revisions = listOf(
+            ScriptRevision(
+                id = "rev_2",
+                scriptKey = "inv-compact-320",
+                timestampMs = 2_000L,
+                kind = ScriptRevisionKind.POST_COMPILE,
+                compileOutcome = ScriptCompileOutcome.SUCCESS,
+                target = "MONO",
+                source = "default { state_entry() { llSay(0, \"v2\"); } }",
+            ),
+            ScriptRevision(
+                id = "rev_1",
+                scriptKey = "inv-compact-320",
+                timestampMs = 1_000L,
+                kind = ScriptRevisionKind.AUTOSAVE,
+                compileOutcome = ScriptCompileOutcome.NONE,
+                target = "MONO",
+                source = "default { state_entry() { llSay(0, \"v1\"); } }",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LslScriptRevisionHistoryDialog(
+                    scriptName = "CompactFlipPhone.lsl",
+                    revisions = revisions,
+                    currentSource = "default { state_entry() { llSay(0, \"draft\"); } }",
+                    baselineSource = "default { state_entry() { llSay(0, \"live\"); } }",
+                    readOnly = false,
+                    initialSelectedRevisionId = "rev_2",
+                    onRollback = { rolledBackId = it.id },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("lsl_history_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("lsl_diff_compare_current").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("lsl_diff_compare_live").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("lsl_revision_list").assertExists()
+        val _ = composeRule.onNodeWithTag("lsl_revision_item_0").assertExists()
+        val rollbackNode = composeRule.onNodeWithTag("lsl_revision_rollback_button")
+        try {
+            val _ = rollbackNode.performScrollTo()
+        } catch (_: AssertionError) {
+            // Control is already pinned within viewport.
+        }
+        val _ = rollbackNode.assertIsDisplayed().assertIsEnabled()
+        val diffNode = composeRule.onNodeWithTag("lsl_revision_diff_preview")
+        try {
+            val _ = diffNode.performScrollTo()
+        } catch (_: AssertionError) {
+            // Diff preview is already within viewport.
+        }
+        val _ = diffNode.assertIsDisplayed()
+        val _ = rollbackNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals("rev_2", rolledBackId)
     }
 }

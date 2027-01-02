@@ -48,6 +48,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -490,7 +491,10 @@ class OfflineBuildStudioControllerTest {
         val pfsBytes = ByteArrayOutputStream().also { app.linkpoint.core.sim.PrimforgeProjectCodec.write(importedProject, it) }.toByteArray()
 
         val controller = newController(debounceMs = 60_000L)
-        val _ = controller.importPfs(ByteArrayInputStream(pfsBytes))
+        val importResult = controller.importPfs(ByteArrayInputStream(pfsBytes))
+        val rotatedProjectId = importResult.project.manifest.projectId
+        assertNotEquals("proj-rich-import", rotatedProjectId)
+        assertNotNull(runCatching { UUID.fromString(rotatedProjectId) }.getOrNull())
 
         // Mutate the scene and flush autosave.
         val _ = controller.state.createPrim(position = Vec3(130f, 128f, 26f))
@@ -499,7 +503,8 @@ class OfflineBuildStudioControllerTest {
         val store = OfflineBuildStudioController.studioProjectStore(tempFilesDir)
         val reloaded = store.openWithRecovery().project
         assertNotNull(reloaded)
-        assertEquals("proj-rich-import", reloaded!!.manifest.projectId)
+        assertEquals(rotatedProjectId, reloaded!!.manifest.projectId)
+        assertNotEquals("proj-rich-import", reloaded.manifest.projectId)
         assertEquals("Imported Cathedral", reloaded.manifest.projectName)
         assertEquals(3, reloaded.prims.size)
         assertTrue("Expected pbrMaterials to be retained on autosave", matId in reloaded.pbrMaterials)
@@ -2505,5 +2510,132 @@ class OfflineBuildStudioControllerTest {
         assertNotNull(second.state.primsSnapshot().single().sculpt)
         assertTrue(File(store.journalAssetsDir, preSessionSidecar).isFile)
         assertFalse(File(store.journalAssetsDir, currentSessionSidecar).exists())
+    }
+
+    @Test
+    fun importPfsRotatesProjectIdAcrossRestartAndBackupRecoveryWhilePreservingContent() = runTest {
+        val victimProjectId = "victim-live-project-id"
+        val matId = UUID.fromString("44444444-5555-4666-8777-888888888888")
+        val meshId = UUID.fromString("55555555-6666-4777-8888-999999999999")
+        val meshBytes = byteArrayOf(0x10, 0x20, 0x30, 0x40)
+        val workspaceSettings = PfsWorkspaceSettings(
+            gridSettings = BuildGridSettings(snapEnabled = false, gridUnitMeters = 0.25f),
+            targetParcelBudget = 250,
+            copySelectionKeepTool = true,
+            copySelectionCenterCopy = false,
+            copySelectionRotateCopy = false,
+        )
+        val externalArchive = PrimforgeProject(
+            manifest = PfsManifest(
+                projectId = victimProjectId,
+                projectName = "Shared Pavilion",
+            ),
+            regionName = "Shared Pavilion",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Pavilion Roof",
+                    x = 128f,
+                    y = 128f,
+                    z = 26f,
+                    sx = 4f,
+                    sy = 4f,
+                    sz = 0.5f,
+                    materialIds = listOf(matId),
+                    sculpt = app.linkpoint.core.scene.SculptInfo(assetId = meshId, type = 5),
+                ),
+            ),
+            pbrMaterials = mapOf(
+                matId to app.linkpoint.core.scene.GltfMaterial(metallicFactor = 0.4f, roughnessFactor = 0.6f),
+            ),
+            assets = mapOf(
+                meshId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = meshId,
+                    extension = "llmesh",
+                    bytes = meshBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.MESH,
+                ),
+            ),
+            workspaceSettings = workspaceSettings,
+        )
+        val archiveBytes = ByteArrayOutputStream().also { PrimforgeProjectCodec.write(externalArchive, it) }.toByteArray()
+
+        val controller1 = newController(debounceMs = 60_000L)
+        val importResult = controller1.importPfs(ByteArrayInputStream(archiveBytes))
+        val rotatedProjectId = importResult.project.manifest.projectId
+        assertNotEquals(victimProjectId, rotatedProjectId)
+        assertNotNull(runCatching { UUID.fromString(rotatedProjectId) }.getOrNull())
+        assertTrue(controller1.isExternallyImportedProject())
+        assertTrue(controller1.persistenceState.value.isExternallyImportedProject)
+        assertEquals("Shared Pavilion", importResult.project.manifest.projectName)
+        assertEquals(workspaceSettings.sanitized(), controller1.state.snapshotWorkspaceSettings())
+
+        // Follow-up edit + autosave rotates the imported archive into .pfs.bak.1.
+        val _ = controller1.state.createPrim(position = Vec3(132f, 128f, 26f))
+        assertNotNull(controller1.flushPendingAutosaveNow())
+
+        // Simulate app restart with a fresh controller instance.
+        val controller2 = newController(debounceMs = 60_000L)
+        controller2.ensureLoaded()
+        val reloadedSnapshot = controller2.snapshotProject()
+        assertEquals(rotatedProjectId, reloadedSnapshot.manifest.projectId)
+        assertNotEquals(victimProjectId, reloadedSnapshot.manifest.projectId)
+        assertEquals("Shared Pavilion", reloadedSnapshot.manifest.projectName)
+        assertEquals(2, reloadedSnapshot.prims.size)
+        assertTrue(matId in reloadedSnapshot.pbrMaterials)
+        assertArrayEquals(meshBytes, reloadedSnapshot.assets[meshId]?.bytes)
+        assertEquals(workspaceSettings.sanitized(), reloadedSnapshot.workspaceSettings)
+
+        // Corrupt primary .pfs so rolling .pfs.bak.1 backup recovery is exercised.
+        val store = OfflineBuildStudioController.studioProjectStore(tempFilesDir)
+        assertTrue("Expected rolling backup file .pfs.bak.1", store.backupFile(1).isFile)
+        store.projectFile.writeBytes(byteArrayOf(0x00, 0x01, 0x02, 0x03))
+
+        val controller3 = newController(debounceMs = 60_000L)
+        controller3.ensureLoaded()
+        assertTrue(controller3.persistenceState.value.recoveredFromBackup)
+        val backupSnapshot = controller3.snapshotProject()
+        assertEquals(rotatedProjectId, backupSnapshot.manifest.projectId)
+        assertNotEquals(victimProjectId, backupSnapshot.manifest.projectId)
+        assertEquals("Shared Pavilion", backupSnapshot.manifest.projectName)
+    }
+
+    @Test
+    fun importedFromExternalPfsResetsOnStartNewLocalProjectRecoveryAndSceneReplacement() = runTest {
+        val externalArchive = PrimforgeProject(
+            manifest = PfsManifest(projectId = "ext-taint-id", projectName = "External Build"),
+            prims = listOf(
+                LocalScenePrim(localId = 1L, name = "Ext Prim", x = 128f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f),
+            ),
+        )
+        val archiveBytes = ByteArrayOutputStream().also { PrimforgeProjectCodec.write(externalArchive, it) }.toByteArray()
+
+        // 1. startNewLocalProject clears external import taint and rotates to a fresh local manifest.
+        val controller = newController(debounceMs = 60_000L)
+        val imported = controller.importPfs(ByteArrayInputStream(archiveBytes))
+        assertTrue(controller.isExternallyImportedProject())
+        assertTrue(controller.persistenceState.value.isExternallyImportedProject)
+
+        controller.startNewLocalProject(projectName = "Fresh Local Project")
+        assertFalse(controller.isExternallyImportedProject())
+        assertFalse(controller.persistenceState.value.isExternallyImportedProject)
+        val localSnapshot = controller.snapshotProject()
+        assertEquals("Fresh Local Project", localSnapshot.manifest.projectName)
+        assertNotEquals("ext-taint-id", localSnapshot.manifest.projectId)
+        assertNotEquals(imported.project.manifest.projectId, localSnapshot.manifest.projectId)
+
+        // 2. recoverFromStore clears external import taint after restoring from store.
+        val _ = controller.importPfs(ByteArrayInputStream(archiveBytes))
+        assertTrue(controller.isExternallyImportedProject())
+        val _ = controller.recoverFromStore(discardSessionEdits = true)
+        assertFalse(controller.isExternallyImportedProject())
+        assertFalse(controller.persistenceState.value.isExternallyImportedProject)
+
+        // 3. Direct scene replacement on state clears external import taint.
+        val _ = controller.importPfs(ByteArrayInputStream(archiveBytes))
+        assertTrue(controller.isExternallyImportedProject())
+        controller.state.replaceSceneObjects(emptyList(), clearHistory = true, notifyMutation = false)
+        assertFalse(controller.isExternallyImportedProject())
+        assertFalse(controller.persistenceState.value.isExternallyImportedProject)
     }
 }

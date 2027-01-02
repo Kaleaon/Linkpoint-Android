@@ -767,6 +767,7 @@ fun Modifier.shellTabSelectable(
             interactionSource = resolvedInteractionSource,
             indication = ripple(),
             role = role,
+            // ui-audio-quiet: destination switch audio is dispatched centrally on route change
             sound = null,
             onClick = onClick,
         )
@@ -1036,6 +1037,8 @@ data class ShellChromeState(
     val renderedNavChromeMode: RenderedNavChromeMode? = null,
     val parcelStatus: ParcelStatusSnapshot? = null,
     val onOpenParcelStatus: (() -> Unit)? = null,
+    val onOpenSoundSheet: (() -> Unit)? = null,
+    val onOpenAccountHub: (() -> Unit)? = null,
 ) {
     val isDesktopMode: Boolean
         get() = isWide && splitMode == SplitCockpitMode.DESKTOP_FLOATERS && desktopChrome.enabled

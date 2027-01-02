@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -87,7 +88,6 @@ import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CardStyle
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -1043,7 +1043,7 @@ private fun CommandPaletteSearchBar(
     }
 
     val motion = rememberEffectiveLinkpointMotion()
-    val allowVoiceHalo = look.chromeProfile != ChromeProfile.BRUTALIST && !look.highContrast
+    val allowVoiceHalo = !look.usesWireframeChromePolicy && !look.highContrast
     val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
     val shouldAnimatePulse = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
         requested = isListening && allowVoiceHalo,
@@ -1138,9 +1138,10 @@ private fun CommandPaletteSearchBar(
                         }
                         .testTag("command_palette_voice_button"),
                 ) {
-                    if (isListening && look.chromeProfile != ChromeProfile.BRUTALIST && !look.highContrast) {
+                    if (isListening && !look.usesWireframeChromePolicy && !look.highContrast) {
                         Box(
                             modifier = Modifier
+                                .testTag("command_palette_voice_halo")
                                 .size(38.dp)
                                 .scale(pulseScale)
                                 .alpha(0.4f)
@@ -1421,19 +1422,23 @@ private fun CommandRoutineRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(36.dp)
-                .clip(look.badgeShape)
-                .background(cs.surfaceContainerHigh),
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
+            shape = look.badgeShape,
+            modifier = Modifier.size(36.dp),
         ) {
-            Icon(
-                imageVector = iconForEntry(entry),
-                contentDescription = null,
-                tint = if (disabled) stateTokens.listRowDisabledIconColor else cs.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
+            val badgeCs = MaterialTheme.colorScheme
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Icon(
+                    imageVector = iconForEntry(entry),
+                    contentDescription = null,
+                    tint = if (disabled) stateTokens.listRowDisabledIconColor else badgeCs.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -1525,19 +1530,23 @@ private fun CommandActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(36.dp)
-                .clip(look.badgeShape)
-                .background(cs.surfaceContainerHigh),
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
+            shape = look.badgeShape,
+            modifier = Modifier.size(36.dp),
         ) {
-            Icon(
-                imageVector = leadingIconOverride ?: iconForEntry(entry),
-                contentDescription = null,
-                tint = if (disabled) stateTokens.listRowDisabledIconColor else cs.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
+            val badgeCs = MaterialTheme.colorScheme
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Icon(
+                    imageVector = leadingIconOverride ?: iconForEntry(entry),
+                    contentDescription = null,
+                    tint = if (disabled) stateTokens.listRowDisabledIconColor else badgeCs.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
         Column(
             modifier = Modifier.weight(1f),

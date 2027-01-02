@@ -264,6 +264,7 @@ enum class PresetGroupHeaderIndicator {
     BRUTALIST_BLOCK,
     TACTILE_DOT,
     SOFT_BADGE_DOT,
+    ART_DECO_DIAMOND,
 }
 
 /**
@@ -743,6 +744,7 @@ data class LcarsChromeTokens(
     val pillInputEndClearance: Dp = 16.dp,
     val sweepDeskBottomCornerDelta: Dp = 8.dp,
     val floaterElbowBadgeMaxCapRadius: Dp = 24.dp,
+    val floaterElbowSeparatorWidth: Dp = 2.dp,
     val toolHeaderHorizontalPadding: Dp = 12.dp,
     val toolHeaderVerticalPadding: Dp = 6.dp,
     val hudSurfaceBorderWidth: Dp = 1.5.dp,
@@ -756,7 +758,14 @@ data class LcarsChromeTokens(
     val desktopTaskbarPillCapHeight: Dp = 24.dp,
     val railMergedBadgeHeight: Dp = 20.dp,
     val railMergedBadgeVerticalPadding: Dp = 2.dp,
+    val worldTopBarVerticalPadding: Dp = 16.dp,
     val worldBottomBarVerticalPadding: Dp = 2.dp,
+    val codeBadgeDefaultVerticalPadding: Dp = 2.dp,
+    val worldBadgeBaseTextWidth: Dp = 60.dp,
+    val elbowLabelHorizontalPadding: Dp = 6.dp,
+    val elbowLabelMeasurementBuffer: Dp = 2.dp,
+    val railTwoRowMinHeight: Dp = 44.dp,
+    val railTwoRowMinVerticalPadding: Dp = 4.dp,
     val terminatorMaxHeight: Dp = 48.dp,
     val terminatorVerticalPadding: Dp = 3.dp,
     val slimRailMaxWidth: Dp = 88.dp,
@@ -921,6 +930,7 @@ data class ResolvedFloaterChrome(
     val isStargateTacticalFrame: Boolean = false,
     val isMacAquaChrome: Boolean = false,
     val isCyberpunkCornerTicksFrame: Boolean = false,
+    val isPipBoyBracketsFrame: Boolean = false,
     val isWinampClassicChrome: Boolean = false,
     val isPspXmbChrome: Boolean = false,
     val isCompactDockChrome: Boolean = false,
@@ -971,7 +981,8 @@ data class ResolvedFloaterChrome(
             !isTitlebarChrome &&
             !isSweepDesk &&
             !isStargateTacticalFrame &&
-            !isMacAquaChrome
+            !isMacAquaChrome &&
+            !isPipBoyBracketsFrame
 }
 
 /**
@@ -996,6 +1007,7 @@ data class ResolvedDesktopMenuBarChrome(
     val titleCapShape: Shape = RectangleShape,
     val accentBand: DesktopAccentBand = DesktopAccentBand.PRIMARY,
     val showElbowBar: Boolean = false,
+    val showPipBoyTelemetryRule: Boolean = false,
 )
 
 /**
@@ -1020,6 +1032,7 @@ data class ResolvedDesktopTaskbarChrome(
     val useMonospaceDockLabels: Boolean = true,
     val activeLabelFontWeight: FontWeight = FontWeight.SemiBold,
     val inactiveLabelFontWeight: FontWeight = FontWeight.Normal,
+    val showPipBoyTelemetryRule: Boolean = false,
 )
 
 /**
@@ -1200,6 +1213,7 @@ data class ResolvedLook(
     val hudChipInactiveAlpha: Float,
     val hudChipLabelFontFamily: FontFamily,
     val hudChipLabelLetterSpacing: TextUnit,
+    val chipLabelLetterSpacing: TextUnit = hudChipLabelLetterSpacing,
     val hudOverlayBorderWidth: Dp,
     val hudOverlaySurfaceAlpha: Float,
     val hudBannerSurfaceAlpha: Float,
@@ -1279,6 +1293,32 @@ data class ResolvedLook(
                 -> Unit
             }
         }.distinct()
+
+    /**
+     * Resolves the treatment-aware list of opaque contrast backdrop stops for [baseSurface] under
+     * this look's [surfaceTreatment].
+     *
+     * Delegates to [ColorContrast.surfaceContrastBackdrops] so every [SurfaceTreatment] (including
+     * [SurfaceTreatment.AQUA_PORCELAIN]) is handled exhaustively without a wildcard `else` branch.
+     */
+    fun contrastBackdropsFor(
+        baseSurface: Color,
+        colorScheme: ColorScheme,
+        highContrast: Boolean = this.highContrast,
+        specularHighlight: Color = this.specularHighlight,
+        frostedBackdrops: List<Color> = frostedCardEnvelope,
+        extraGlossBackdrops: List<Color> = emptyList(),
+        extraAquaPorcelainBackdrops: List<Color> = emptyList(),
+    ): List<Color> = ColorContrast.surfaceContrastBackdrops(
+        baseSurface = baseSurface,
+        surfaceTreatment = surfaceTreatment,
+        colorScheme = colorScheme,
+        highContrast = highContrast,
+        specularHighlight = specularHighlight,
+        frostedBackdrops = frostedBackdrops,
+        extraGlossBackdrops = extraGlossBackdrops,
+        extraAquaPorcelainBackdrops = extraAquaPorcelainBackdrops,
+    )
 
     /**
      * Alias for [cardShadowElevation] for shell/chrome callers that read drop-shadow elevation.

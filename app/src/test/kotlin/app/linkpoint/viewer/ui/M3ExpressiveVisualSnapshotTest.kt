@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -34,8 +35,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NearbyAvatar
@@ -58,6 +62,8 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -152,6 +158,18 @@ object M3ExpressiveVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "m3_expressive_phone_360dp_material_light_snackbar_overlay.png"
     const val SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_SNACKBAR_OVERLAY =
         "m3_expressive_phone_360dp_material_dark_high_contrast_snackbar_overlay.png"
+    const val SNAPSHOT_FOLDABLE_BOOK_720DP_MATERIAL_DARK_HIGH_CONTRAST_SHELL =
+        "m3_expressive_foldable_book_720dp_material_dark_high_contrast_shell.png"
+    const val SNAPSHOT_FOLDABLE_TABLETOP_720DP_MATERIAL_DARK_SHELL =
+        "m3_expressive_foldable_tabletop_720dp_material_dark_shell.png"
+    const val SNAPSHOT_PHONE_MATERIAL_DARK_RTL_SHELL =
+        "m3_expressive_phone_360dp_material_dark_rtl_shell.png"
+    const val SNAPSHOT_PHONE_MATERIAL_DARK_ACCORDION_SECTIONS =
+        "m3_expressive_phone_360dp_material_dark_accordion_sections.png"
+    const val SNAPSHOT_PHONE_MATERIAL_LIGHT_ACCORDION_SECTIONS =
+        "m3_expressive_phone_360dp_material_light_accordion_sections.png"
+    const val SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_ACCORDION_SECTIONS =
+        "m3_expressive_phone_360dp_material_dark_high_contrast_accordion_sections.png"
 
     val REQUIRED_SNAPSHOTS: List<String> = listOf(
         SNAPSHOT_PHONE_MATERIAL_DARK_SHELL,
@@ -187,6 +205,12 @@ object M3ExpressiveVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_THEMED_BOTTOM_SHEET,
         SNAPSHOT_PHONE_MATERIAL_LIGHT_SNACKBAR_OVERLAY,
         SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_SNACKBAR_OVERLAY,
+        SNAPSHOT_FOLDABLE_BOOK_720DP_MATERIAL_DARK_HIGH_CONTRAST_SHELL,
+        SNAPSHOT_FOLDABLE_TABLETOP_720DP_MATERIAL_DARK_SHELL,
+        SNAPSHOT_PHONE_MATERIAL_DARK_RTL_SHELL,
+        SNAPSHOT_PHONE_MATERIAL_DARK_ACCORDION_SECTIONS,
+        SNAPSHOT_PHONE_MATERIAL_LIGHT_ACCORDION_SECTIONS,
+        SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_ACCORDION_SECTIONS,
     )
 
     override val expectedSnapshotFileNames: List<String>
@@ -222,6 +246,9 @@ object M3ExpressiveVisualSnapshotSpec : VisualSnapshotSuiteSpec {
  *   light, and dark high-contrast variants.
  * - Tonal modal and transient overlays ([ThemedDialog], [ThemedBottomSheet], and [LinkpointSnackbarHost])
  *   in dark, light, and dark high-contrast variants.
+ * - Foldable postures (`BOOK` high-contrast with leading-pane dock clamping and `TABLETOP`), compact
+ *   RTL scrollable dock with overflow edge fades, and [ThemedAccordionSection] progressive disclosure
+ *   states in dark, light, and dark high-contrast variants.
  *
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, native graphics
@@ -248,16 +275,23 @@ class M3ExpressiveVisualSnapshotTest {
     private val materialLightPalette by lazy { Palettes.byKey("material_design") }
     private val materialYouPalette by lazy { Palettes.MATERIAL_YOU }
     private lateinit var previousTimeZone: TimeZone
+    private lateinit var previousPaletteKey: String
 
     @Before
     fun pinUtcTimeZone() {
         previousTimeZone = TimeZone.getDefault()
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        previousPaletteKey = host.palette.value
     }
 
     @After
     fun restoreTimeZone() {
         TimeZone.setDefault(previousTimeZone)
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        if (::previousPaletteKey.isInitialized && host.palette.value != previousPaletteKey) {
+            host.setPalette(previousPaletteKey)
+        }
     }
 
     private fun advanceDeterministicFrames(
@@ -286,6 +320,9 @@ class M3ExpressiveVisualSnapshotTest {
         settleTimeMs: Long = 0L,
         useDialogRootIfPresent: Boolean = false,
         fontScale: Float? = null,
+        postureKind: DevicePostureKind = DevicePostureKind.FLAT,
+        hingeBoundsPx: HingeBoundsPx? = null,
+        layoutDirection: LayoutDirection? = null,
         roborazziOptions: RoborazziOptions? = null,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
@@ -297,16 +334,44 @@ class M3ExpressiveVisualSnapshotTest {
             filePath = snapshotOutputPath(fileName),
             useDialogRootIfPresent = useDialogRootIfPresent,
             fontScale = fontScale,
+            postureKind = postureKind,
+            hingeBoundsPx = hingeBoundsPx,
+            layoutDirection = layoutDirection,
             roborazziOptions = roborazziOptions
                 ?: M3ExpressiveVisualSnapshotSpec.strictDesktopRoborazziOptionsOrNull(fileName),
         )
     }
 
-    private fun seedOnlineHost(): ViewerHost {
+    private fun seedOnlineHost(palette: PaletteDef): ViewerHost {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setPalette(palette.key)
         app.host.networkMonitor.setOnlineStatus(true)
         runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
         return app.host
+    }
+
+    private fun buildWindowPostureState(
+        postureKind: DevicePostureKind,
+        hingeBoundsPx: HingeBoundsPx?,
+    ): WindowPostureState = when (postureKind) {
+        DevicePostureKind.BOOK -> WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = hingeBoundsPx,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+
+        DevicePostureKind.TABLETOP -> WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = hingeBoundsPx,
+            isSeparating = true,
+        )
+
+        DevicePostureKind.FLAT -> WindowPostureState(
+            kind = DevicePostureKind.FLAT,
+            hingeBoundsPx = hingeBoundsPx,
+        )
     }
 
     @Composable
@@ -314,11 +379,22 @@ class M3ExpressiveVisualSnapshotTest {
         palette: PaletteDef,
         fontScale: Float = 1.0f,
         highContrastOverride: Boolean? = null,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        postureKind: DevicePostureKind = DevicePostureKind.FLAT,
+        hingeBoundsPx: HingeBoundsPx? = null,
         content: @Composable () -> Unit,
     ) {
         val baseDensity = LocalDensity.current
+        val posture = remember(postureKind, hingeBoundsPx) {
+            buildWindowPostureState(
+                postureKind = postureKind,
+                hingeBoundsPx = hingeBoundsPx,
+            )
+        }
         CompositionLocalProvider(
             LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            LocalLayoutDirection provides layoutDirection,
+            LocalWindowPosture provides posture,
             LocalDecorativeMotionAllowed provides false,
             LocalReduceMotionPreference provides true,
         ) {
@@ -340,9 +416,13 @@ class M3ExpressiveVisualSnapshotTest {
         fileName: String,
         highContrast: Boolean = false,
         fontScale: Float = 1.0f,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        postureKind: DevicePostureKind = DevicePostureKind.FLAT,
+        hingeBoundsPx: HingeBoundsPx? = null,
+        viewportWidthDp: Dp? = null,
     ) {
         RuntimeEnvironment.setQualifiers(qualifiers)
-        val host = seedOnlineHost()
+        val host = seedOnlineHost(palette)
         var observedIsLight: Boolean? = null
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
@@ -350,6 +430,9 @@ class M3ExpressiveVisualSnapshotTest {
                 palette = palette,
                 fontScale = fontScale,
                 highContrastOverride = if (highContrast) true else null,
+                layoutDirection = layoutDirection,
+                postureKind = postureKind,
+                hingeBoundsPx = hingeBoundsPx,
             ) {
                 observedIsLight = LocalLinkpoint.current.isLight
                 val snack = remember { SnackbarHostState() }
@@ -358,6 +441,7 @@ class M3ExpressiveVisualSnapshotTest {
                     subtitle = "Material 3 Expressive",
                     balance = "L$ 0",
                     isWide = isWide,
+                    viewportWidthDp = viewportWidthDp,
                     snack = snack,
                     host = host,
                     onOpenBalance = {},
@@ -378,6 +462,14 @@ class M3ExpressiveVisualSnapshotTest {
         captureRootSnapshot(
             fileName = fileName,
             fontScale = fontScale.takeIf { it != 1.0f },
+            postureKind = postureKind,
+            hingeBoundsPx = hingeBoundsPx,
+            layoutDirection = layoutDirection.takeIf { it != LayoutDirection.Ltr },
+        )
+        assertEquals(
+            "Expected ViewerHost palette=${palette.key} for qualifiers=$qualifiers",
+            palette.key,
+            host.palette.value,
         )
         assertEquals(
             "Expected LinkpointTheme isLight=$expectedIsLight for palette=${palette.key} qualifiers=$qualifiers",
@@ -553,7 +645,7 @@ class M3ExpressiveVisualSnapshotTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpM3ExpressiveWorldHud() {
         RuntimeEnvironment.setQualifiers("w360dp-h800dp-night")
-        val host = seedOnlineHost()
+        val host = seedOnlineHost(materialDarkPalette)
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             M3ExpressiveDeterministicFixture(palette = materialDarkPalette) {
@@ -587,7 +679,7 @@ class M3ExpressiveVisualSnapshotTest {
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun tablet1024dpM3ExpressiveDesktopFloaterWorkspace() {
         RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land-night")
-        val host = seedOnlineHost()
+        val host = seedOnlineHost(materialDarkPalette)
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             M3ExpressiveDeterministicFixture(palette = materialDarkPalette) {
@@ -659,7 +751,7 @@ class M3ExpressiveVisualSnapshotTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpM3ExpressiveScrolledTopBar() {
         RuntimeEnvironment.setQualifiers("w360dp-h800dp-night")
-        val host = seedOnlineHost()
+        val host = seedOnlineHost(materialDarkPalette)
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             M3ExpressiveDeterministicFixture(palette = materialDarkPalette) {
@@ -716,7 +808,7 @@ class M3ExpressiveVisualSnapshotTest {
     @Config(qualifiers = "w640dp-h360dp-land")
     fun compactLandscape640dpM3ExpressiveCompressedRail() {
         RuntimeEnvironment.setQualifiers("w640dp-h360dp-land-night")
-        val host = seedOnlineHost()
+        val host = seedOnlineHost(materialDarkPalette)
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             M3ExpressiveDeterministicFixture(palette = materialDarkPalette) {
@@ -798,7 +890,7 @@ class M3ExpressiveVisualSnapshotTest {
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun tablet1024dpM3ExpressiveDesktopFloaterWorkspaceHighContrast() {
         RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land-night")
-        val host = seedOnlineHost()
+        val host = seedOnlineHost(materialDarkPalette)
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             M3ExpressiveDeterministicFixture(
@@ -1350,7 +1442,7 @@ class M3ExpressiveVisualSnapshotTest {
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun tablet1024dpM3ExpressiveDesktopFloaterWorkspaceLight() {
         RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land-notnight")
-        val host = seedOnlineHost()
+        val host = seedOnlineHost(materialLightPalette)
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             M3ExpressiveDeterministicFixture(palette = materialLightPalette) {
@@ -1415,6 +1507,312 @@ class M3ExpressiveVisualSnapshotTest {
         captureRootSnapshot(
             fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_TABLET_MATERIAL_LIGHT_DESKTOP_WORKSPACE,
             roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
+        )
+    }
+
+    @Composable
+    private fun M3ExpressiveFoldableShellBody(
+        title: String,
+        subtitle: String,
+        bodyText: String,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ThemedToolPanel(
+                title = title,
+                subtitle = subtitle,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = bodyText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun foldableBook720dpM3ExpressiveShellMaterialDarkHighContrast() {
+        RuntimeEnvironment.setQualifiers("w720dp-h900dp-port-night")
+        val host = seedOnlineHost(materialDarkPalette)
+        val hinge = HingeBoundsPx(left = 348, top = 0, right = 372, bottom = 900)
+        val bookPosture = buildWindowPostureState(
+            postureKind = DevicePostureKind.BOOK,
+            hingeBoundsPx = hinge,
+        )
+        var observedIsLight: Boolean? = null
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            M3ExpressiveDeterministicFixture(
+                palette = materialDarkPalette,
+                highContrastOverride = true,
+                postureKind = DevicePostureKind.BOOK,
+                hingeBoundsPx = hinge,
+            ) {
+                observedIsLight = LocalLinkpoint.current.isLight
+                val snack = remember { SnackbarHostState() }
+                val state = ShellChromeState(
+                    title = "Settings",
+                    subtitle = "Material 3 Expressive · Book",
+                    balance = "L$ 0",
+                    isWide = shouldUseWideNavChrome(availWidthDp = 720f, posture = bookPosture),
+                    viewportWidthDp = 720.dp,
+                    snack = snack,
+                    host = host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.MORE,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    packGeometry = LpLayoutModel.geometryFor("m3_expressive"),
+                )
+                M3ExpressiveShell(state = state) {
+                    M3ExpressiveFoldableShellBody(
+                        title = "Foldable Book Posture",
+                        subtitle = "High-Contrast Leading-Pane Clamping",
+                        bodyText = "Bottom dock, top divider, and tool panel stay clear of the vertical hinge.",
+                    )
+                }
+            }
+        }
+        captureRootSnapshot(
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_FOLDABLE_BOOK_720DP_MATERIAL_DARK_HIGH_CONTRAST_SHELL,
+            postureKind = DevicePostureKind.BOOK,
+            hingeBoundsPx = hinge,
+        )
+        assertEquals(
+            "Expected ViewerHost palette=${materialDarkPalette.key} for foldable BOOK posture",
+            materialDarkPalette.key,
+            host.palette.value,
+        )
+        assertEquals(
+            "Expected LinkpointTheme isLight=false for foldable BOOK posture",
+            false,
+            observedIsLight,
+        )
+        val _ = composeRule.onNodeWithTag(M3_EXPRESSIVE_PORTRAIT_NAV_TOP_DIVIDER_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun foldableTabletop720dpM3ExpressiveShellMaterialDark() {
+        RuntimeEnvironment.setQualifiers("w720dp-h900dp-port-night")
+        val host = seedOnlineHost(materialDarkPalette)
+        val hinge = HingeBoundsPx(left = 0, top = 438, right = 720, bottom = 462)
+        val tabletopPosture = buildWindowPostureState(
+            postureKind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = hinge,
+        )
+        var observedIsLight: Boolean? = null
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            M3ExpressiveDeterministicFixture(
+                palette = materialDarkPalette,
+                postureKind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = hinge,
+            ) {
+                observedIsLight = LocalLinkpoint.current.isLight
+                val snack = remember { SnackbarHostState() }
+                val state = ShellChromeState(
+                    title = "Settings",
+                    subtitle = "Material 3 Expressive · Tabletop",
+                    balance = "L$ 0",
+                    isWide = shouldUseWideNavChrome(availWidthDp = 720f, posture = tabletopPosture),
+                    viewportWidthDp = 720.dp,
+                    snack = snack,
+                    host = host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.MORE,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    packGeometry = LpLayoutModel.geometryFor("m3_expressive"),
+                )
+                M3ExpressiveShell(state = state) {
+                    M3ExpressiveFoldableShellBody(
+                        title = "Foldable Tabletop Posture",
+                        subtitle = "Upper-Pane Tool Panel & Chrome",
+                        bodyText = "Header chrome and content surface remain clear of the horizontal fold.",
+                    )
+                }
+            }
+        }
+        captureRootSnapshot(
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_FOLDABLE_TABLETOP_720DP_MATERIAL_DARK_SHELL,
+            postureKind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = hinge,
+        )
+        assertEquals(
+            "Expected ViewerHost palette=${materialDarkPalette.key} for foldable TABLETOP posture",
+            materialDarkPalette.key,
+            host.palette.value,
+        )
+        assertEquals(
+            "Expected LinkpointTheme isLight=false for foldable TABLETOP posture",
+            false,
+            observedIsLight,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpM3ExpressiveShellMaterialDarkRtl() {
+        renderM3ExpressiveShellWithSettings(
+            palette = materialDarkPalette,
+            qualifiers = "w360dp-h800dp-night",
+            isWide = false,
+            expectedIsLight = false,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_DARK_RTL_SHELL,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+    }
+
+    private fun renderM3ExpressiveAccordionSections(
+        palette: PaletteDef,
+        qualifiers: String,
+        expectedIsLight: Boolean,
+        fileName: String,
+        highContrast: Boolean = false,
+    ) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        var observedIsLight: Boolean? = null
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            M3ExpressiveDeterministicFixture(
+                palette = palette,
+                highContrastOverride = if (highContrast) true else null,
+            ) {
+                observedIsLight = LocalLinkpoint.current.isLight
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedAccordionSection(
+                        title = "Region Visibility",
+                        summary = "Draw distance and avatar impostor budget",
+                        count = 4,
+                        expanded = false,
+                        onToggle = {},
+                    ) {
+                        Text(
+                            text = "Collapsed section body",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    ThemedAccordionSection(
+                        title = "Atmosphere & Lighting",
+                        summary = "Parcel sky preset and shadow bias",
+                        count = 3,
+                        expanded = true,
+                        onToggle = {},
+                    ) {
+                        ThemedAccordionBodyContainer { contentPadding ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(contentPadding),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "Tonal M3 Expressive accordion body with progressive disclosure controls.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                ThemedRadioRow(
+                                    title = "Use parcel environment",
+                                    selected = true,
+                                    onClick = {},
+                                )
+                            }
+                        }
+                    }
+                    ThemedAccordionSection(
+                        title = "Phototools Overrides",
+                        summary = "Custom lens and exposure calibration",
+                        count = 5,
+                        activeCount = 2,
+                        hasActiveOverride = true,
+                        expanded = false,
+                        onToggle = {},
+                    ) {
+                        Text(
+                            text = "Active override section body",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    ThemedAccordionSection(
+                        title = "Parcel Reset & Purge",
+                        summary = "Clear local cache and return scripted objects",
+                        count = 2,
+                        isDanger = true,
+                        expanded = false,
+                        onToggle = {},
+                    ) {
+                        Text(
+                            text = "Danger section body",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(fileName = fileName)
+        assertEquals(
+            "Expected LinkpointTheme isLight=$expectedIsLight for palette=${palette.key} qualifiers=$qualifiers",
+            expectedIsLight,
+            observedIsLight,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpM3ExpressiveAccordionSections() {
+        renderM3ExpressiveAccordionSections(
+            palette = materialDarkPalette,
+            qualifiers = "w360dp-h800dp-night",
+            expectedIsLight = false,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_DARK_ACCORDION_SECTIONS,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpM3ExpressiveAccordionSectionsLight() {
+        renderM3ExpressiveAccordionSections(
+            palette = materialLightPalette,
+            qualifiers = "w360dp-h800dp-notnight",
+            expectedIsLight = true,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_LIGHT_ACCORDION_SECTIONS,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpM3ExpressiveAccordionSectionsHighContrast() {
+        renderM3ExpressiveAccordionSections(
+            palette = materialDarkPalette,
+            qualifiers = "w360dp-h800dp-night",
+            expectedIsLight = false,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_ACCORDION_SECTIONS,
+            highContrast = true,
         )
     }
 

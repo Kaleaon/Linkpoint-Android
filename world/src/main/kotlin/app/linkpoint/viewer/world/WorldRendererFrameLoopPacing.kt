@@ -8,18 +8,21 @@ internal fun WorldRenderer.applyPostFrameGovernorResult(
     PostFrameGovernorReconciliation.apply(
         frameResult = frameResult,
         lastBudgetAllowSecondaryMaps = lastBudgetAllowSecondaryMaps,
+        lastBudgetAllowAvatarSecondaryMaps = lastBudgetAllowAvatarSecondaryMaps,
         onVsyncDirty = { vsyncDirty = true },
         onDynamicResDirty = { dynamicResDirty = true },
         onSunShadowsDirty = { sunShadowsDirty = true },
         onQualityPostDirty = { qualityPostDirty = true },
         onSecondaryMaterialMapsChanged = { allowSecondaryMaps ->
             lastBudgetAllowSecondaryMaps = allowSecondaryMaps
-            staticInstancePool.destroyAll()
+            staticInstancePool.invalidateSecondaryMaterialBatches()
             forceSync = true
-            hudRenderer.invalidateTextures()
+        },
+        onAvatarSecondaryMaterialMapsChanged = { allowAvatarSecondaryMaps ->
+            lastBudgetAllowAvatarSecondaryMaps = allowAvatarSecondaryMaps
+            forceSync = true
         },
         onBudgetTierChanged = {
-            hudRenderer.invalidateTextures()
             lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
                 previousEffectiveCeiling = lastEffectiveMaxAvatarComplexity,
                 userMaxAvatarComplexity = avatarRenderer.maxAvatarComplexity,

@@ -30,7 +30,6 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -74,7 +73,7 @@ internal fun resolveWorldMapTileStatusPillColors(
     colorScheme: ColorScheme,
     look: ResolvedLook,
 ): WorldMapTileStatusPillColors {
-    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val usesWireframeChrome = look.usesWireframeChromePolicy
     val tone = if (isOnline) ContainerTone.PRIMARY else ContainerTone.ERROR
     val alpha = if (isOnline) 0.18f else 0.22f
     val statusAccent = if (isOnline) colorScheme.primary else colorScheme.error
@@ -82,9 +81,9 @@ internal fun resolveWorldMapTileStatusPillColors(
         tone = tone,
         alpha = alpha,
         highContrast = look.highContrast,
-        brutalist = isBrutalist,
+        brutalist = usesWireframeChrome,
     )
-    val contentColor = if (isBrutalist) {
+    val contentColor = if (usesWireframeChrome) {
         ColorContrast.bestOnColor(
             container = fill,
             preferred = colorScheme.opaqueContainerColors(tone).content,
@@ -237,9 +236,10 @@ internal fun BoxScope.WorldMapTileBadges(
         val statusPillBorder = resolveWorldMapTileStatusPillBorder(statusAccent = statusAccent, look = look)
 
         ThemedSurface(
-            role = ThemedSurfaceRole.BADGE,
+            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
             shape = look.tileShape,
             containerColor = scrimColor,
+            allowTacticalFrame = false,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(microSpacing)
@@ -310,9 +310,10 @@ internal fun BoxScope.WorldMapTileBadges(
         val metadataText = listOfNotNull(ratingLabel, residentLabel).joinToString(" · ")
         if (metadataText.isNotEmpty()) {
             ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.chipShape,
                 containerColor = scrimColor,
+                allowTacticalFrame = false,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(microSpacing),

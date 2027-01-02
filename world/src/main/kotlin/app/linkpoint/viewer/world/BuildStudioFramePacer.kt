@@ -26,6 +26,10 @@ internal class BuildStudioFramePacer(
         private set
 
     @Volatile
+    var continuousAnimationActive: Boolean = false
+        private set
+
+    @Volatile
     var isFrameScheduled: Boolean = false
         private set
 
@@ -80,6 +84,18 @@ internal class BuildStudioFramePacer(
         }
     }
 
+    fun setContinuousAnimation(active: Boolean, started: Boolean, destroyed: Boolean) {
+        if (destroyed) {
+            continuousAnimationActive = false
+            return
+        }
+        if (continuousAnimationActive == active) return
+        continuousAnimationActive = active
+        if (active) {
+            requestFrameIfDirty(started = started, destroyed = destroyed)
+        }
+    }
+
     fun markDirty(started: Boolean, destroyed: Boolean) {
         if (destroyed) return
         isFrameDirty = true
@@ -87,7 +103,7 @@ internal class BuildStudioFramePacer(
     }
 
     fun requestFrameIfDirty(started: Boolean, destroyed: Boolean) {
-        if (destroyed || !started || isPaused || !isFrameDirty || isFrameScheduled) return
+        if (destroyed || !started || isPaused || (!isFrameDirty && !continuousAnimationActive) || isFrameScheduled) return
         isFrameScheduled = true
         scheduleFrame()
     }
@@ -101,7 +117,7 @@ internal class BuildStudioFramePacer(
         renderFrame: () -> Boolean,
     ): Boolean {
         isFrameScheduled = false
-        if (destroyed || !started || isPaused || !isFrameDirty || !hasSurface) {
+        if (destroyed || !started || isPaused || (!isFrameDirty && !continuousAnimationActive) || !hasSurface) {
             presentationPacing.reset()
             return false
         }
@@ -127,7 +143,7 @@ internal class BuildStudioFramePacer(
         if (rendered) {
             lastRenderedFrameNanos = frameTimeNanos
             hasRenderedFrame = true
-            if (isFrameDirty && started && !destroyed && !isPaused && !isFrameScheduled) {
+            if ((isFrameDirty || continuousAnimationActive) && started && !destroyed && !isPaused && !isFrameScheduled) {
                 isFrameScheduled = true
                 scheduleFrame()
             }
@@ -145,6 +161,7 @@ internal class BuildStudioFramePacer(
 
     fun cancelAll() {
         isFrameScheduled = false
+        continuousAnimationActive = false
         presentationPacing.reset()
         cancelFrame()
     }

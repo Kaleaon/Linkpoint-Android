@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -38,10 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -59,6 +57,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -67,18 +66,22 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
-import app.linkpoint.viewer.theme.MetallicEffect
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ArtDecoMetallicStyle
-import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.CyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.PanelDividerRule
+import app.linkpoint.viewer.ui.components.PipBoyBracketedLabel
+import app.linkpoint.viewer.ui.components.PipBoyHeaderTelemetryRule
+import app.linkpoint.viewer.ui.components.PipBoyTelemetryColors
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
+import app.linkpoint.viewer.ui.components.StargateTacticalColors
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -92,448 +95,15 @@ import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedChromeSurfaceDecoration
-import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
-import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
-
-internal const val NON_WORLD_SPLIT_PRIMARY_WEIGHT = 0.56f
-internal const val NON_WORLD_SPLIT_SECONDARY_WEIGHT = 0.44f
-internal const val PERSISTENT_BOTH_HORIZONTAL_MIN_WIDTH_DP = 520f
-internal const val PERSISTENT_WIDE_HEADER_MIN_WIDTH_DP = 600f
-internal const val PERSISTENT_BOTH_VERTICAL_RADAR_MIN_HEIGHT_DP = 180f
-internal const val PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP = 360f
-
-private val RULED_CARD_DETAIL_INSPECTOR_DESTINATIONS: Set<NavDestination> = setOf(
-    NavDestination.CHAT,
-    NavDestination.INVENTORY,
-    NavDestination.OUTFITS,
-    NavDestination.OBJECTS,
-    NavDestination.PARCEL,
-    NavDestination.TRANSACTIONS,
-    NavDestination.MUTE_LIST,
-)
-
-/**
- * Returns whether the split-host summary bar should emit its own [ThemedHorizontalDivider].
- *
- * Packs using [CardStyle.RULE] or [CardStyle.QUIET] omit the host divider when the active detail
- * inspector opens with a ruled [ThemedCard] (so the summary bar and first card do not stack two
- * adjacent horizontal rules). Non-rule/non-quiet packs, hydrating skeleton states, and non-card
- * fallback destinations keep the host divider.
- */
-internal fun shouldShowNonWorldDetailSummaryDivider(
-    cardStyle: CardStyle,
-    destination: NavDestination,
-    isDetailHydrating: Boolean,
-): Boolean {
-    if (cardStyle != CardStyle.RULE && cardStyle != CardStyle.QUIET) return true
-    if (isDetailHydrating) return true
-    return destination !in RULED_CARD_DETAIL_INSPECTOR_DESTINATIONS
-}
-
-internal fun resolveNonWorldSplitHingeChevronIndex(destination: NavDestination): Int = StargateChevronSector.forDestination(destination).chevronIndex
-
-internal fun resolvePersistentRadarMapChevronIndex(mode: PersistentSidePaneMode): Int = when (mode) {
-    PersistentSidePaneMode.BOTH -> 0
-    PersistentSidePaneMode.RADAR -> 1
-    PersistentSidePaneMode.MAP -> 2
-}
-
-internal fun resolveNonWorldSplitToggleFrameStyle(navChrome: NavChrome): ChamferedContainerFrameStyle = resolveChamferedContainerFrameStyle(
-    navChrome = navChrome,
-    role = ChamferedContainerFrameRole.NON_WORLD_SPLIT_TOGGLE,
-)
-
-internal fun resolveNonWorldSplitToggleShape(navChrome: NavChrome): Shape = resolveNonWorldSplitToggleFrameStyle(navChrome).shape
-
-internal fun resolveFrostedSplitChrome(
-    pack: LayoutPack,
-    glassEnabled: Boolean,
-    highContrast: Boolean,
-): Boolean = resolveChromeSurfaceDecorationKind(
-    pack = pack,
-    glassEnabled = glassEnabled,
-    highContrast = highContrast,
-) == ChromeSurfaceDecorationKind.FROSTED
-
-internal fun resolveNonWorldSplitHingeSpacerColor(
-    navChrome: NavChrome,
-    highContrast: Boolean,
-): Color = if (navChrome == NavChrome.PSP_XMB && !highContrast) {
-    Color.Transparent
-} else {
-    Color.Unspecified
-}
-
-internal fun resolveNonWorldSplitArtDecoStyle(
-    navChrome: NavChrome,
-    metallic: MetallicEffect?,
-    fallbackAccent: Color,
-    surfaceBackground: Color,
-    reducedMotion: Boolean = false,
-    highContrast: Boolean = false,
-): ArtDecoMetallicStyle? = if (navChrome == NavChrome.LEFT_RAIL) {
-    resolveArtDecoMetallicStyle(
-        metallic = metallic,
-        fallbackAccent = fallbackAccent,
-        reducedMotion = reducedMotion,
-        highContrast = highContrast,
-        surfaceBackground = surfaceBackground,
-    )
-} else {
-    null
-}
-
-/**
- * Resolves live primary/secondary pane weights for [NonWorldSplitHost], delegating
- * `WIDE_HORIZONTAL` splits with a positive [containerWidthDp] to [resolveWideHorizontalSplitGeometry]
- * and delegating all other postures to [resolveSplitPaneWeights].
- */
-internal fun resolveNonWorldSplitWeights(
-    splitMode: SplitCockpitMode,
-    imeVisible: Boolean,
-    primaryFocused: Boolean,
-    secondaryFocused: Boolean,
-    containerWidthDp: Float = Float.NaN,
-    dividerWidthDp: Float = 0f,
-    trailingRailWidthDp: Float = 0f,
-): SplitPaneWeights {
-    if (splitMode == SplitCockpitMode.WIDE_HORIZONTAL && containerWidthDp.isFinite() && containerWidthDp > 0f) {
-        val geometry = resolveWideHorizontalSplitGeometry(
-            containerWidthDp = containerWidthDp,
-            dividerWidthDp = dividerWidthDp,
-            trailingRailWidthDp = trailingRailWidthDp,
-        )
-        return SplitPaneWeights(
-            primaryWeight = geometry.primaryWeight,
-            secondaryWeight = geometry.secondaryWeight,
-        )
-    }
-    return resolveSplitPaneWeights(
-        splitMode = splitMode,
-        imeVisible = imeVisible,
-        primaryFocused = primaryFocused,
-        secondaryFocused = secondaryFocused,
-        defaultPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
-        defaultSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
-    )
-}
-
-private fun resolveNonWorldSecondarySafeAreaEdges(
-    isVerticalSplit: Boolean,
-    imeVisible: Boolean,
-): WindowInsetsSides = when {
-    isVerticalSplit && imeVisible -> WindowInsetsSides.Start + WindowInsetsSides.End
-    isVerticalSplit -> WindowInsetsSides.Start + WindowInsetsSides.End + WindowInsetsSides.Bottom
-    imeVisible -> WindowInsetsSides.Top + WindowInsetsSides.End
-    else -> WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
-}
-
-/** Display mode for the persistent Radar and Map side pane on non-detail destinations. */
-enum class PersistentSidePaneMode {
-    BOTH,
-    RADAR,
-    MAP,
-    ;
-
-    fun next(): PersistentSidePaneMode = when (this) {
-        BOTH -> RADAR
-        RADAR -> MAP
-        MAP -> BOTH
-    }
-
-    fun previous(): PersistentSidePaneMode = when (this) {
-        BOTH -> MAP
-        RADAR -> BOTH
-        MAP -> RADAR
-    }
-}
-
-/** Destinations that host a contextual two-pane detail inspector on wide/foldable layouts. */
-internal val NON_WORLD_DETAIL_DESTINATIONS: Set<NavDestination> = setOf(
-    NavDestination.CHAT,
-    NavDestination.INVENTORY,
-    NavDestination.RADAR,
-    NavDestination.OUTFITS,
-    NavDestination.OBJECTS,
-    NavDestination.PARCEL,
-    NavDestination.TRANSACTIONS,
-    NavDestination.MUTE_LIST,
-)
-
-/** Returns `true` when [this] destination renders a contextual detail pane in the 56/44 split. */
-internal fun NavDestination.isDetailSplitDestination(): Boolean = this in NON_WORLD_DETAIL_DESTINATIONS
-
-/**
- * Resolves the effective split destination for [destination], mapping detail-aware
- * [NavDestination.MORE] subscreens to their canonical detail destination and mapping the People
- * hub Nearby tab ([NavDestination.FRIENDS] + [PeopleHubTab.NEARBY]) to [NavDestination.RADAR] so
- * [NonWorldSplitHost] mounts the matching [NonWorldDetailSidePane] inspector or Map-only side pane.
- *
- * The More hub (`activeMoreSubscreen == null`), all non-detail More subscreens, and all non-Nearby
- * People hub tabs resolve back to their base destination so they continue rendering
- * [PersistentRadarMapPane].
- */
-internal fun resolveEffectiveSplitDestination(
-    destination: NavDestination,
-    activeMoreSubscreen: String?,
-    activePeopleHubTab: String? = null,
-): NavDestination {
-    if (destination == NavDestination.FRIENDS &&
-        PeopleHubTab.NEARBY.name.equals(activePeopleHubTab, ignoreCase = true)
-    ) {
-        return NavDestination.RADAR
-    }
-    if (destination != NavDestination.MORE) return destination
-    val normalized = MoreScreen.entries.firstOrNull { it.name.equals(activeMoreSubscreen, ignoreCase = true) }
-    return when (normalized) {
-        MoreScreen.INVENTORY -> NavDestination.INVENTORY
-        MoreScreen.OUTFITS -> NavDestination.OUTFITS
-        MoreScreen.AREA_SEARCH -> NavDestination.OBJECTS
-        MoreScreen.PARCEL -> NavDestination.PARCEL
-        MoreScreen.TRANSACTIONS -> NavDestination.TRANSACTIONS
-        MoreScreen.BLOCKED -> NavDestination.MUTE_LIST
-        else -> NavDestination.MORE
-    }
-}
-
-/**
- * Resolves the active split mode for non-world destinations from the centralized
- * [LinkpointWindowClass] and the post-rail [containerWidthDp].
- */
-internal fun resolveNonWorldSplitMode(
-    windowClass: LinkpointWindowClass,
-    containerWidthDp: Float = windowClass.widthDp,
-): SplitCockpitMode = if (windowClass.allowNonWorldSplit) {
-    resolveSplitCockpitMode(
-        windowClass = windowClass,
-        desktopFloatersEnabled = false,
-        containerWidthDp = containerWidthDp,
-    )
-} else {
-    SplitCockpitMode.NONE
-}
-
-/**
- * Returns `true` when [PersistentRadarMapPane] in [PersistentSidePaneMode.BOTH] has enough
- * horizontal room (`availableWidthDp > availableHeightDp` and `availableWidthDp >= 520.dp`) to
- * place Radar and Map side by side in a `Row` rather than stacked vertically in a `Column`.
- */
-internal fun shouldStackPersistentBothHorizontally(
-    availableWidthDp: Float,
-    availableHeightDp: Float,
-): Boolean = availableWidthDp > availableHeightDp &&
-    availableWidthDp >= PERSISTENT_BOTH_HORIZONTAL_MIN_WIDTH_DP
-
-/**
- * Returns the complementary default [PersistentSidePaneMode] for [destination].
- *
- * [NavDestination.CHAT], [NavDestination.FRIENDS], and [NavDestination.RADAR] default to
- * [PersistentSidePaneMode.MAP] so wide Chat and People panes do not duplicate Radar by default;
- * [NavDestination.MAP] defaults to [PersistentSidePaneMode.RADAR].
- */
-internal fun complementaryDefaultSidePaneModeFor(
-    destination: NavDestination,
-): PersistentSidePaneMode? = when (destination) {
-    NavDestination.CHAT, NavDestination.FRIENDS, NavDestination.RADAR -> PersistentSidePaneMode.MAP
-    NavDestination.MAP -> PersistentSidePaneMode.RADAR
-    else -> null
-}
-
-/**
- * Returns the allowed [PersistentSidePaneMode] options for [destination].
- *
- * On [NavDestination.RADAR] and [NavDestination.MAP], only the complementary spatial view is
- * permitted so the secondary pane never duplicates the primary screen.
- */
-internal fun allowedSidePaneModesFor(
-    destination: NavDestination,
-): List<PersistentSidePaneMode> = when (destination) {
-    NavDestination.RADAR -> listOf(PersistentSidePaneMode.MAP)
-
-    NavDestination.MAP -> listOf(PersistentSidePaneMode.RADAR)
-
-    else -> listOf(
-        PersistentSidePaneMode.BOTH,
-        PersistentSidePaneMode.RADAR,
-        PersistentSidePaneMode.MAP,
-    )
-}
-
-/**
- * Cycles [currentMode] to the next mode allowed for [destination].
- */
-internal fun nextAllowedSidePaneMode(
-    destination: NavDestination,
-    currentMode: PersistentSidePaneMode,
-): PersistentSidePaneMode {
-    val allowed = allowedSidePaneModesFor(destination)
-    val currentIndex = allowed.indexOf(currentMode)
-    return if (currentIndex >= 0) {
-        allowed[(currentIndex + 1) % allowed.size]
-    } else {
-        allowed.first()
-    }
-}
-
-/**
- * Cycles [currentMode] to the previous mode allowed for [destination].
- */
-internal fun previousAllowedSidePaneMode(
-    destination: NavDestination,
-    currentMode: PersistentSidePaneMode,
-): PersistentSidePaneMode {
-    val allowed = allowedSidePaneModesFor(destination)
-    val currentIndex = allowed.indexOf(currentMode)
-    return if (currentIndex >= 0) {
-        allowed[(currentIndex - 1 + allowed.size) % allowed.size]
-    } else {
-        allowed.first()
-    }
-}
-
-/**
- * Resolves the effective [PersistentSidePaneMode] for [destination], applying the complementary
- * default on [NavDestination.RADAR] and [NavDestination.MAP] and clamping to
- * [allowedSidePaneModesFor] so the side pane never duplicates the primary screen.
- */
-internal fun resolveEffectiveSidePaneMode(
-    destination: NavDestination,
-    paneMode: PersistentSidePaneMode,
-    hasExplicitModeForDestination: Boolean,
-): PersistentSidePaneMode {
-    val allowed = allowedSidePaneModesFor(destination)
-    val candidate = if (hasExplicitModeForDestination) {
-        paneMode
-    } else {
-        complementaryDefaultSidePaneModeFor(destination) ?: paneMode
-    }
-    return if (candidate in allowed) candidate else allowed.first()
-}
-
-/**
- * Returns `true` when the switchable Radar/Map secondary pane is visible for [destination] in a
- * non-world split layout using the post-rail [containerWidthDp] (all 11 non-world destinations
- * whenever split mode is active and the side pane is expanded).
- */
-internal fun isSwitchableSecondaryPaneVisible(
-    destination: NavDestination,
-    windowClass: LinkpointWindowClass,
-    containerWidthDp: Float,
-    sidePaneVisible: Boolean,
-): Boolean = destination != NavDestination.WORLD &&
-    sidePaneVisible &&
-    resolveNonWorldSplitMode(
-        windowClass = windowClass,
-        containerWidthDp = containerWidthDp,
-    ) != SplitCockpitMode.NONE
-
-/**
- * Returns `true` when the persistent Radar/Map side pane is visible and cycleable via keyboard
- * shortcuts (e.g. Ctrl+K) for [destination], after resolving detail-aware More subscreens and the
- * People hub Nearby tab.
- */
-internal fun isPersistentRadarMapPaneVisible(
-    destination: NavDestination,
-    postRailSplitState: RootPostRailSplitState,
-    sidePaneVisible: Boolean,
-    activeMoreSubscreen: String? = null,
-    activePeopleHubTab: String? = null,
-): Boolean {
-    val effectiveDestination = resolveEffectiveSplitDestination(
-        destination = destination,
-        activeMoreSubscreen = activeMoreSubscreen,
-        activePeopleHubTab = activePeopleHubTab,
-    )
-    return !effectiveDestination.isDetailSplitDestination() &&
-        allowedSidePaneModesFor(effectiveDestination).size > 1 &&
-        isSwitchableSecondaryPaneVisible(
-            destination = effectiveDestination,
-            windowClass = postRailSplitState.windowClass,
-            containerWidthDp = postRailSplitState.containerWidthDp,
-            sidePaneVisible = sidePaneVisible,
-        )
-}
-
-/** Result of cycling the persistent side-pane mode for a non-world split destination. */
-internal data class PersistentSidePaneCycleResult(
-    val paneMode: PersistentSidePaneMode,
-    val explicitSidePaneModeDestination: NavDestination?,
-)
-
-/**
- * Advances or reverses [paneMode] across [allowedSidePaneModesFor] the resolved effective split
- * destination. When the effective destination permits at most one mode (such as [NavDestination.RADAR]
- * or People hub Nearby), returns [paneMode] and [explicitSidePaneModeDestination] unchanged.
- */
-internal fun cyclePersistentSidePane(
-    destination: NavDestination,
-    paneMode: PersistentSidePaneMode,
-    explicitSidePaneModeDestination: NavDestination?,
-    reverse: Boolean = false,
-    activeMoreSubscreen: String? = null,
-    activePeopleHubTab: String? = null,
-): PersistentSidePaneCycleResult {
-    val effectiveDestination = resolveEffectiveSplitDestination(
-        destination = destination,
-        activeMoreSubscreen = activeMoreSubscreen,
-        activePeopleHubTab = activePeopleHubTab,
-    )
-    if (allowedSidePaneModesFor(effectiveDestination).size <= 1) {
-        return PersistentSidePaneCycleResult(
-            paneMode = paneMode,
-            explicitSidePaneModeDestination = explicitSidePaneModeDestination,
-        )
-    }
-    val currentEffectiveMode = resolveEffectiveSidePaneMode(
-        destination = effectiveDestination,
-        paneMode = paneMode,
-        hasExplicitModeForDestination = explicitSidePaneModeDestination == effectiveDestination,
-    )
-    val nextMode = if (reverse) {
-        previousAllowedSidePaneMode(
-            destination = effectiveDestination,
-            currentMode = currentEffectiveMode,
-        )
-    } else {
-        nextAllowedSidePaneMode(
-            destination = effectiveDestination,
-            currentMode = currentEffectiveMode,
-        )
-    }
-    return PersistentSidePaneCycleResult(
-        paneMode = nextMode,
-        explicitSidePaneModeDestination = effectiveDestination,
-    )
-}
-
-/**
- * Resolves the active split mode for non-world destinations.
- *
- * Tabletop-posture foldables activate a vertical hinge-aligned split; book-posture foldables
- * (including `600..839.dp`) and wide landscape/square flat viewports (`>= 840.dp` wide and
- * `>= 480.dp` tall) activate a horizontal split; flat portrait tablets (`>= 768.dp x >= 900.dp`)
- * below `840.dp` activate [SplitCockpitMode.PORTRAIT_STACKED].
- * Compact-height landscape phones (`< 480.dp` tall) and narrow phone layouts (`< 600.dp`) remain
- * single-pane.
- */
-internal fun resolveNonWorldSplitMode(
-    availWidthDp: Float,
-    posture: WindowPostureState,
-    availHeightDp: Float = COMPACT_HEIGHT_MIN_DP,
-): SplitCockpitMode = resolveNonWorldSplitMode(
-    classifyLinkpointWindowClass(
-        widthDp = availWidthDp,
-        heightDp = availHeightDp,
-        posture = posture,
-    ),
-)
 
 /**
  * Persistent 56/44 (or tabletop/book-posture hinge-aligned) two-pane split host for non-world
@@ -608,7 +178,7 @@ internal fun NonWorldSplitHost(
     val headerCollapseAction = if (useHeaderCollapse && sidePaneVisible) onToggleSidePaneVisible else null
     val headerCollapseIcon: ImageVector =
         if (isVerticalSplit) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronRight
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     val isPortraitStackedImeActive = isPortraitStackedMode && imeVisible
     val secondarySafeAreaEdges = resolveNonWorldSecondarySafeAreaEdges(isVerticalSplit, imeVisible)
     var primaryPaneHasFocus by remember { mutableStateOf(false) }
@@ -643,42 +213,14 @@ internal fun NonWorldSplitHost(
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
-    val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
-    val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
-    val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
-    val useFrostedChrome = resolveFrostedSplitChrome(
+    val chrome = resolveNonWorldSplitChromeTokens(
         pack = pack,
+        look = look,
+        cs = cs,
+        lp = lp,
         glassEnabled = glassEnabled,
-        highContrast = look.highContrast,
-    )
-    val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
-    val stargateColors = if (isStargate) {
-        stargateTacticalColors(
-            colorScheme = cs,
-            accentColor = cs.primary,
-            surfaceBackground = look.panelSurface,
-            highContrast = effectiveHighContrast,
-        )
-    } else {
-        null
-    }
-    val cyberpunkColors = if (isCyberpunk) {
-        cyberpunkTacticalColors(
-            colorScheme = cs,
-            accentColor = cs.primary,
-            surfaceBackground = look.panelSurface,
-            highContrast = look.highContrast,
-        )
-    } else {
-        null
-    }
-    val artDecoStyle = resolveNonWorldSplitArtDecoStyle(
-        navChrome = pack.navChrome,
-        metallic = lp.metallic,
-        fallbackAccent = cs.primary,
-        surfaceBackground = look.panelSurface,
         reducedMotion = reducedMotion,
-        highContrast = look.highContrast,
+        effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast,
     )
     var localExplicitMode by remember(effectiveDestination) { mutableStateOf(false) }
     var lastObservedPaneMode by remember(effectiveDestination) { mutableStateOf(paneMode) }
@@ -720,275 +262,30 @@ internal fun NonWorldSplitHost(
     }
 
     val sidePaneToggleRail: @Composable () -> Unit = {
-        val railBackground = if (isStargate || isCyberpunk || isArtDeco) look.panelSurface else cs.surfaceContainerLow
-        val toggleFrameStyle = resolveNonWorldSplitToggleFrameStyle(navChrome = pack.navChrome)
-        val toggleShape = toggleFrameStyle.shape
-        val railSurfaceModifier = if (useFrostedChrome) {
-            Modifier.rememberThemedChromeSurfaceDecoration(
-                pack = pack,
-                accentColor = cs.primary,
-                colorScheme = cs,
-                glassAlpha = 0.82f,
-                cornerRadius = 0.dp,
-                bottomCornerRadius = 0.dp,
-                drawRim = false,
-                glassEnabled = true,
-                cornerRadii = SurfaceCornerRadii.Zero,
-            )
-        } else {
-            Modifier
-                .clip(toggleShape)
-                .background(railBackground, toggleShape)
-        }
-        val railFrameModifier = when {
-            stargateColors != null -> Modifier.stargateTacticalFrame(
-                borderColor = stargateColors.border,
-                chevronColor = stargateColors.chevronActive,
-                chamferSize = toggleFrameStyle.chamferSize,
-                showChevronNotches = false,
-                highContrast = effectiveHighContrast,
-            )
-
-            isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
-                accentColor = cs.primary,
-                containerColor = railBackground,
-                colorScheme = cs,
-                cutSize = toggleFrameStyle.chamferSize,
-                showTopEdgeTicks = false,
-                highContrast = look.highContrast,
-            )
-
-            artDecoStyle != null -> Modifier.artDecoSteppedFrame(style = artDecoStyle)
-
-            else -> Modifier
-        }
-        val railToggleSound = if (sidePaneVisible) {
-            UiInteractionSound.DRAWER_CLOSE
-        } else {
-            UiInteractionSound.DRAWER_OPEN
-        }
-        Box(
-            modifier = Modifier
-                .width(48.dp)
-                .fillMaxHeight()
-                .then(railSurfaceModifier)
-                .then(railFrameModifier)
-                .themedAudioClickable(drawBorder = false, role = Role.Button, sound = railToggleSound) { onToggleSidePaneVisible() }
-                .linkpointExpandableState(
-                    expanded = sidePaneVisible,
-                    expandedStateLabel = stringResource(R.string.a11y_state_expanded),
-                    collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
-                )
-                .testTag("non_world_side_pane_toggle"),
-            contentAlignment = Alignment.Center,
-        ) {
-            FrostedBackdropScope(
-                active = useFrostedChrome,
-                containerTint = cs.surfaceContainerHigh,
-                rawContentColor = look.liquidGlassForeground,
-                glassAlpha = 0.82f,
-                refractionStrength = 0.95f,
-            ) {
-                val contentCs = MaterialTheme.colorScheme
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                ) {
-                    if (stargateColors != null) {
-                        StargateChevronTelemetryAccent(
-                            activeIndex = if (sidePaneVisible) 2 else 0,
-                            chevronCount = 3,
-                            accentColor = contentCs.primary,
-                            surfaceBackground = railBackground,
-                            modifier = Modifier
-                                .width(32.dp)
-                                .height(5.dp)
-                                .testTag("non_world_split_stargate_chevron_accent"),
-                        )
-                    }
-                    Icon(
-                        imageVector = if (sidePaneVisible) {
-                            LinkpointIcons.Nav.ChevronRight
-                        } else {
-                            LinkpointIcons.Nav.ChevronLeft
-                        },
-                        contentDescription = stringResource(
-                            if (sidePaneVisible) {
-                                R.string.shell_side_pane_hide
-                            } else {
-                                R.string.shell_side_pane_show
-                            },
-                        ),
-                        tint = if (useFrostedChrome) {
-                            LocalContentColor.current
-                        } else {
-                            stargateColors?.labelColor
-                                ?: cyberpunkColors?.labelColor
-                                ?: artDecoStyle?.solidColor
-                                ?: contentCs.onSurfaceVariant
-                        },
-                    )
-                }
-            }
-        }
+        NonWorldSidePaneToggleControl(
+            isHorizontalBar = false,
+            sidePaneVisible = sidePaneVisible,
+            onToggleSidePaneVisible = onToggleSidePaneVisible,
+            chrome = chrome,
+        )
     }
 
     val sidePaneToggleBar: @Composable () -> Unit = {
-        val barBackground = if (isStargate || isCyberpunk || isArtDeco) look.panelSurface else cs.surfaceContainerLow
-        val toggleFrameStyle = resolveNonWorldSplitToggleFrameStyle(navChrome = pack.navChrome)
-        val toggleShape = toggleFrameStyle.shape
-        val barSurfaceModifier = if (useFrostedChrome) {
-            Modifier.rememberThemedChromeSurfaceDecoration(
-                pack = pack,
-                accentColor = cs.primary,
-                colorScheme = cs,
-                glassAlpha = 0.82f,
-                cornerRadius = 0.dp,
-                bottomCornerRadius = 0.dp,
-                drawRim = false,
-                glassEnabled = true,
-                cornerRadii = SurfaceCornerRadii.Zero,
-            )
-        } else {
-            Modifier
-                .clip(toggleShape)
-                .background(barBackground, toggleShape)
-        }
-        val barFrameModifier = when {
-            stargateColors != null -> Modifier.stargateTacticalFrame(
-                borderColor = stargateColors.border,
-                chevronColor = stargateColors.chevronActive,
-                chamferSize = toggleFrameStyle.chamferSize,
-                showChevronNotches = false,
-                highContrast = effectiveHighContrast,
-            )
-
-            isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
-                accentColor = cs.primary,
-                containerColor = barBackground,
-                colorScheme = cs,
-                cutSize = toggleFrameStyle.chamferSize,
-                showTopEdgeTicks = false,
-                highContrast = look.highContrast,
-            )
-
-            artDecoStyle != null -> Modifier.artDecoSteppedFrame(style = artDecoStyle)
-
-            else -> Modifier
-        }
-        val barToggleSound = if (sidePaneVisible) {
-            UiInteractionSound.DRAWER_CLOSE
-        } else {
-            UiInteractionSound.DRAWER_OPEN
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .then(barSurfaceModifier)
-                .then(barFrameModifier)
-                .themedAudioClickable(drawBorder = false, role = Role.Button, sound = barToggleSound) { onToggleSidePaneVisible() }
-                .linkpointExpandableState(
-                    expanded = sidePaneVisible,
-                    expandedStateLabel = stringResource(R.string.a11y_state_expanded),
-                    collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
-                )
-                .testTag("non_world_side_pane_toggle"),
-            contentAlignment = Alignment.Center,
-        ) {
-            FrostedBackdropScope(
-                active = useFrostedChrome,
-                containerTint = cs.surfaceContainerHigh,
-                rawContentColor = look.liquidGlassForeground,
-                glassAlpha = 0.82f,
-                refractionStrength = 0.95f,
-            ) {
-                val frostedCs = MaterialTheme.colorScheme
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                ) {
-                    if (stargateColors != null) {
-                        StargateChevronTelemetryAccent(
-                            activeIndex = if (sidePaneVisible) 2 else 0,
-                            chevronCount = 3,
-                            accentColor = frostedCs.primary,
-                            surfaceBackground = barBackground,
-                            modifier = Modifier
-                                .width(32.dp)
-                                .height(5.dp)
-                                .testTag("non_world_split_stargate_chevron_accent"),
-                        )
-                    }
-                    Icon(
-                        imageVector = if (sidePaneVisible) {
-                            LinkpointIcons.Nav.ChevronDown
-                        } else {
-                            LinkpointIcons.Nav.ChevronUp
-                        },
-                        contentDescription = stringResource(
-                            if (sidePaneVisible) {
-                                R.string.shell_side_pane_hide
-                            } else {
-                                R.string.shell_side_pane_show
-                            },
-                        ),
-                        tint = if (useFrostedChrome) {
-                            LocalContentColor.current
-                        } else {
-                            stargateColors?.labelColor
-                                ?: cyberpunkColors?.labelColor
-                                ?: artDecoStyle?.solidColor
-                                ?: frostedCs.onSurfaceVariant
-                        },
-                    )
-                }
-            }
-        }
+        NonWorldSidePaneToggleControl(
+            isHorizontalBar = true,
+            sidePaneVisible = sidePaneVisible,
+            onToggleSidePaneVisible = onToggleSidePaneVisible,
+            chrome = chrome,
+        )
     }
 
-    val artDecoDividerColor = artDecoStyle?.perimeterColor ?: artDecoStyle?.solidColor
-    val verticalBorderColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: artDecoDividerColor ?: Color.Unspecified
-    val horizontalHingeDividerColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: artDecoDividerColor ?: Color.Unspecified
-    val hingeSpacerModifier = when {
-        stargateColors != null -> Modifier.stargateTacticalFrame(
-            borderColor = stargateColors.border,
-            chevronColor = stargateColors.chevronActive,
-            chamferSize = 4.dp,
-            showChevronNotches = false,
-            highContrast = effectiveHighContrast,
-        )
-
-        isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
-            accentColor = cs.primary,
-            containerColor = look.panelSurface,
-            colorScheme = cs,
-            cutSize = 4.dp,
-            showTopEdgeTicks = false,
-            highContrast = look.highContrast,
-        )
-
-        artDecoStyle != null -> Modifier.artDecoSteppedFrame(style = artDecoStyle)
-
-        else -> Modifier
-    }
-    val tabletopHingeCenter: (@Composable BoxScope.() -> Unit)? =
-        if (stargateColors != null) {
-            {
-                StargateChevronTelemetryAccent(
-                    activeIndex = resolveNonWorldSplitHingeChevronIndex(effectiveDestination),
-                    accentColor = cs.primary,
-                    surfaceBackground = cs.background,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .fillMaxWidth(0.4f)
-                        .height(4.dp)
-                        .testTag("non_world_split_hinge_stargate_chevron_accent"),
-                )
-            }
-        } else {
-            null
-        }
+    val verticalBorderColor = chrome.dividerColor
+    val horizontalHingeDividerColor = chrome.dividerColor
+    val hingeSpacerModifier = chrome.hingeSpacerModifier(cs = cs, look = look)
+    val tabletopHingeCenter = chrome.tabletopHingeCenter(
+        effectiveDestination = effectiveDestination,
+        cs = cs,
+    )
 
     FoldableTwoPaneScaffold(
         splitMode = splitMode,
@@ -1019,10 +316,11 @@ internal fun NonWorldSplitHost(
         trailingHorizontalRail =
         if ((useHeaderCollapse && sidePaneVisible) || isPortraitStackedMode) null else sidePaneToggleRail,
         trailingTabletopBar = if (useHeaderCollapse && sidePaneVisible) null else sidePaneToggleBar,
+        onPrimaryFocusChanged = { primaryPaneHasFocus = it },
+        onSecondaryFocusChanged = { secondaryPaneHasFocus = it },
         primaryContent = { paneModifier ->
             Box(
                 modifier = paneModifier
-                    .onFocusChanged { primaryPaneHasFocus = it.hasFocus }
                     .testTag("non_world_split_primary_pane"),
             ) {
                 wrappedPrimaryContent()
@@ -1035,7 +333,6 @@ internal fun NonWorldSplitHost(
             ) {
                 Box(
                     modifier = paneModifier
-                        .onFocusChanged { secondaryPaneHasFocus = it.hasFocus }
                         .testTag("non_world_split_secondary_pane")
                         .safeAreaChromePadding(secondarySafeAreaEdges),
                 ) {
@@ -1079,6 +376,352 @@ internal fun NonWorldSplitHost(
     )
 }
 
+private data class NonWorldSplitChromeTokens(
+    val pack: LayoutPack,
+    val look: ResolvedLook,
+    val cs: ColorScheme,
+    val isStargate: Boolean,
+    val isCyberpunk: Boolean,
+    val isArtDeco: Boolean,
+    val isPipBoy: Boolean,
+    val useFrostedChrome: Boolean,
+    val effectiveHighContrast: Boolean,
+    val stargateColors: StargateTacticalColors?,
+    val cyberpunkColors: CyberpunkTacticalColors?,
+    val artDecoStyle: ArtDecoMetallicStyle?,
+    val pipBoyColors: PipBoyTelemetryColors?,
+    val pipBoyDividerColor: Color?,
+) {
+    val usesPanelSurfaceToggle: Boolean
+        get() = isStargate || isCyberpunk || isArtDeco || isPipBoy
+
+    val dividerColor: Color
+        get() {
+            val artDecoDividerColor = artDecoStyle?.perimeterColor ?: artDecoStyle?.solidColor
+            return stargateColors?.divider
+                ?: cyberpunkColors?.divider
+                ?: artDecoDividerColor
+                ?: pipBoyDividerColor
+                ?: Color.Unspecified
+        }
+
+    fun hingeSpacerModifier(
+        cs: ColorScheme,
+        look: ResolvedLook,
+    ): Modifier = when {
+        stargateColors != null -> Modifier.stargateTacticalFrame(
+            borderColor = stargateColors.border,
+            chevronColor = stargateColors.chevronActive,
+            chamferSize = 4.dp,
+            showChevronNotches = false,
+            highContrast = effectiveHighContrast,
+        )
+
+        isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
+            accentColor = cs.primary,
+            containerColor = look.panelSurface,
+            colorScheme = cs,
+            cutSize = 4.dp,
+            showTopEdgeTicks = false,
+            highContrast = look.highContrast,
+        )
+
+        artDecoStyle != null -> Modifier.artDecoSteppedFrame(style = artDecoStyle)
+
+        pipBoyColors != null -> Modifier.pipBoyTacticalPanelFrame(
+            enabled = true,
+            color = pipBoyDividerColor ?: pipBoyColors.border,
+            armLength = 6.dp,
+            strokeWidth = 1.5.dp,
+        )
+
+        else -> Modifier
+    }
+
+    fun tabletopHingeCenter(
+        effectiveDestination: NavDestination,
+        cs: ColorScheme,
+    ): (@Composable BoxScope.() -> Unit)? = when {
+        stargateColors != null -> {
+            {
+                StargateChevronTelemetryAccent(
+                    activeIndex = resolveNonWorldSplitHingeChevronIndex(effectiveDestination),
+                    accentColor = cs.primary,
+                    surfaceBackground = cs.background,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth(0.4f)
+                        .height(4.dp)
+                        .testTag("non_world_split_hinge_stargate_chevron_accent"),
+                )
+            }
+        }
+
+        pipBoyColors != null -> {
+            {
+                PipBoyHeaderTelemetryRule(
+                    activeIndex = resolveNonWorldSplitPipBoyHingeTelemetryIndex(effectiveDestination),
+                    accentColor = cs.primary,
+                    surfaceBackground = cs.background,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth(0.4f)
+                        .height(4.dp)
+                        .testTag("non_world_split_hinge_pipboy_telemetry_rule")
+                        .clearAndSetSemantics {},
+                )
+            }
+        }
+
+        else -> null
+    }
+}
+
+private fun resolveNonWorldSplitChromeTokens(
+    pack: LayoutPack,
+    look: ResolvedLook,
+    cs: ColorScheme,
+    lp: LinkpointColors,
+    glassEnabled: Boolean,
+    reducedMotion: Boolean,
+    effectiveHighContrast: Boolean,
+): NonWorldSplitChromeTokens {
+    val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
+    val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
+    val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
+    val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
+    val useFrostedChrome = resolveFrostedSplitChrome(
+        pack = pack,
+        glassEnabled = glassEnabled,
+        highContrast = look.highContrast,
+    )
+    val stargateColors = if (isStargate) {
+        stargateTacticalColors(
+            colorScheme = cs,
+            accentColor = cs.primary,
+            surfaceBackground = look.panelSurface,
+            highContrast = effectiveHighContrast,
+        )
+    } else {
+        null
+    }
+    val cyberpunkColors = if (isCyberpunk) {
+        cyberpunkTacticalColors(
+            colorScheme = cs,
+            accentColor = cs.primary,
+            surfaceBackground = look.panelSurface,
+            highContrast = look.highContrast,
+        )
+    } else {
+        null
+    }
+    val artDecoStyle = resolveNonWorldSplitArtDecoStyle(
+        navChrome = pack.navChrome,
+        metallic = lp.metallic,
+        fallbackAccent = cs.primary,
+        surfaceBackground = look.panelSurface,
+        reducedMotion = reducedMotion,
+        highContrast = look.highContrast,
+    )
+    val pipBoyColors = resolveNonWorldSplitPipBoyColors(
+        navChrome = pack.navChrome,
+        colorScheme = cs,
+        accentColor = cs.primary,
+        surfaceBackground = look.panelSurface,
+        highContrast = effectiveHighContrast,
+    )
+    val pipBoyDividerColor = if (isPipBoy) {
+        resolvePipBoyTacticalAccentColor(
+            accentColor = cs.primary,
+            surfaceBackground = cs.background,
+            highContrast = effectiveHighContrast,
+        )
+    } else {
+        null
+    }
+    return NonWorldSplitChromeTokens(
+        pack = pack,
+        look = look,
+        cs = cs,
+        isStargate = isStargate,
+        isCyberpunk = isCyberpunk,
+        isArtDeco = isArtDeco,
+        isPipBoy = isPipBoy,
+        useFrostedChrome = useFrostedChrome,
+        effectiveHighContrast = effectiveHighContrast,
+        stargateColors = stargateColors,
+        cyberpunkColors = cyberpunkColors,
+        artDecoStyle = artDecoStyle,
+        pipBoyColors = pipBoyColors,
+        pipBoyDividerColor = pipBoyDividerColor,
+    )
+}
+
+@Composable
+private fun NonWorldSidePaneToggleControl(
+    isHorizontalBar: Boolean,
+    sidePaneVisible: Boolean,
+    onToggleSidePaneVisible: () -> Unit,
+    chrome: NonWorldSplitChromeTokens,
+) {
+    val toggleBackground = if (chrome.usesPanelSurfaceToggle) chrome.look.panelSurface else chrome.cs.surfaceContainerLow
+    val toggleFrameStyle = resolveNonWorldSplitToggleFrameStyle(navChrome = chrome.pack.navChrome)
+    val toggleShape = toggleFrameStyle.shape
+    val surfaceModifier = if (chrome.useFrostedChrome) {
+        Modifier.rememberThemedChromeSurfaceDecoration(
+            pack = chrome.pack,
+            accentColor = chrome.cs.primary,
+            colorScheme = chrome.cs,
+            glassAlpha = 0.82f,
+            cornerRadius = 0.dp,
+            bottomCornerRadius = 0.dp,
+            drawRim = false,
+            glassEnabled = true,
+            cornerRadii = SurfaceCornerRadii.Zero,
+        )
+    } else {
+        Modifier
+            .clip(toggleShape)
+            .background(toggleBackground, toggleShape)
+    }
+    val frameModifier = when {
+        chrome.stargateColors != null -> Modifier.stargateTacticalFrame(
+            borderColor = chrome.stargateColors.border,
+            chevronColor = chrome.stargateColors.chevronActive,
+            chamferSize = toggleFrameStyle.chamferSize,
+            showChevronNotches = false,
+            highContrast = chrome.effectiveHighContrast,
+        )
+
+        chrome.isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
+            accentColor = chrome.cs.primary,
+            containerColor = toggleBackground,
+            colorScheme = chrome.cs,
+            cutSize = toggleFrameStyle.chamferSize,
+            showTopEdgeTicks = false,
+            highContrast = chrome.look.highContrast,
+        )
+
+        chrome.artDecoStyle != null -> Modifier.artDecoSteppedFrame(style = chrome.artDecoStyle)
+
+        chrome.pipBoyColors != null -> Modifier.pipBoyTacticalPanelFrame(
+            enabled = true,
+            color = chrome.pipBoyColors.border,
+            armLength = 8.dp,
+            strokeWidth = 1.5.dp,
+        )
+
+        else -> Modifier
+    }
+    val toggleSound = if (sidePaneVisible) {
+        UiInteractionSound.DRAWER_CLOSE
+    } else {
+        UiInteractionSound.DRAWER_OPEN
+    }
+    val sizeModifier = if (isHorizontalBar) {
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+    } else {
+        Modifier
+            .width(48.dp)
+            .fillMaxHeight()
+    }
+    Box(
+        modifier = sizeModifier
+            .then(surfaceModifier)
+            .then(frameModifier)
+            .themedAudioClickable(drawBorder = false, role = Role.Button, sound = toggleSound) { onToggleSidePaneVisible() }
+            .linkpointExpandableState(
+                expanded = sidePaneVisible,
+                expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+            )
+            .testTag("non_world_side_pane_toggle"),
+        contentAlignment = Alignment.Center,
+    ) {
+        FrostedBackdropScope(
+            active = chrome.useFrostedChrome,
+            containerTint = chrome.cs.surfaceContainerHigh,
+            rawContentColor = chrome.look.liquidGlassForeground,
+            glassAlpha = 0.82f,
+            refractionStrength = 0.95f,
+        ) {
+            val contentCs = MaterialTheme.colorScheme
+            val telemetryContent: @Composable () -> Unit = {
+                if (chrome.stargateColors != null) {
+                    StargateChevronTelemetryAccent(
+                        activeIndex = if (sidePaneVisible) 2 else 0,
+                        chevronCount = 3,
+                        accentColor = contentCs.primary,
+                        surfaceBackground = toggleBackground,
+                        modifier = Modifier
+                            .width(32.dp)
+                            .height(5.dp)
+                            .testTag("non_world_split_stargate_chevron_accent"),
+                    )
+                } else if (chrome.pipBoyColors != null) {
+                    PipBoyHeaderTelemetryRule(
+                        activeIndex = if (sidePaneVisible) 2 else 0,
+                        segmentCount = 3,
+                        accentColor = contentCs.primary,
+                        surfaceBackground = toggleBackground,
+                        modifier = Modifier
+                            .width(32.dp)
+                            .height(4.dp)
+                            .testTag("non_world_split_pipboy_telemetry_rule")
+                            .clearAndSetSemantics {},
+                    )
+                }
+            }
+            val chevronIcon: @Composable () -> Unit = {
+                val imageVector = when {
+                    isHorizontalBar && sidePaneVisible -> LinkpointIcons.Nav.ChevronDown
+                    isHorizontalBar -> LinkpointIcons.Nav.ChevronUp
+                    sidePaneVisible -> LinkpointIcons.Nav.ChevronRight
+                    else -> LinkpointIcons.Nav.ChevronLeft
+                }
+                Icon(
+                    imageVector = imageVector,
+                    contentDescription = stringResource(
+                        if (sidePaneVisible) {
+                            R.string.shell_side_pane_hide
+                        } else {
+                            R.string.shell_side_pane_show
+                        },
+                    ),
+                    tint = if (chrome.useFrostedChrome) {
+                        LocalContentColor.current
+                    } else {
+                        chrome.stargateColors?.labelColor
+                            ?: chrome.cyberpunkColors?.labelColor
+                            ?: chrome.artDecoStyle?.solidColor
+                            ?: chrome.pipBoyColors?.border
+                            ?: contentCs.onSurfaceVariant
+                    },
+                )
+            }
+            if (isHorizontalBar) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(chrome.look.densityTokens.listSpacing),
+                ) {
+                    telemetryContent()
+                    chevronIcon()
+                }
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(chrome.look.densityTokens.listSpacing),
+                ) {
+                    telemetryContent()
+                    chevronIcon()
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun NonWorldSplitDualPaneInventoryHost(
     host: ViewerHost,
@@ -1117,6 +760,7 @@ internal fun SidePaneCollapseButton(
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector = LinkpointIcons.Nav.ChevronRight,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     ThemedIconButton(
         onClick = onCollapse,
@@ -1129,7 +773,7 @@ internal fun SidePaneCollapseButton(
         Icon(
             imageVector = icon,
             contentDescription = stringResource(R.string.shell_side_pane_hide),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = tint,
         )
     }
 }
@@ -1297,6 +941,16 @@ internal fun NonWorldDetailSidePane(
     val balance by host.session.balance.collectAsStateWithLifecycle()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val mutes by host.session.muteList.collectAsStateWithLifecycle()
+    val privacy = rememberDetailInspectorPrivacyPolicy(host)
+    val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
+    val redactedRegionName = privacy.redactRegionName(
+        rawRegionName = region?.name,
+        hiddenFallback = hiddenLocationLabel,
+    )
+    val redactedParcelName = privacy.redactParcelName(
+        rawParcelName = parcel?.name,
+        hiddenFallback = hiddenLocationLabel,
+    )
 
     val activeSelectionKey: Any? = resolveNonWorldDetailSelectionKey(destination, selectionState)
 
@@ -1312,61 +966,61 @@ internal fun NonWorldDetailSidePane(
     val (panelTitle, panelSubtitle, staticSummary) = when (destination) {
         NavDestination.CHAT -> Triple(
             stringResource(R.string.split_detail_chat_thread_context_title),
-            region?.name ?: "—",
+            redactedRegionName,
             "",
         )
 
         NavDestination.INVENTORY -> Triple(
             stringResource(R.string.tab_inventory),
             host.activeAccountLabel(),
-            region?.name ?: "—",
+            redactedRegionName,
         )
 
         NavDestination.RADAR -> Triple(
             stringResource(R.string.tab_radar),
-            region?.name ?: "—",
+            redactedRegionName,
             "",
         )
 
         NavDestination.MAP -> Triple(
             stringResource(R.string.tab_map),
-            region?.name ?: "—",
+            redactedRegionName,
             "",
         )
 
         NavDestination.OUTFITS -> Triple(
             stringResource(R.string.tab_outfits),
             host.activeAccountLabel(),
-            region?.name ?: "—",
+            redactedRegionName,
         )
 
         NavDestination.OBJECTS -> Triple(
             stringResource(R.string.tab_objects),
-            region?.name ?: "—",
-            parcel?.name?.ifBlank { "—" } ?: "—",
+            redactedRegionName,
+            redactedParcelName,
         )
 
         NavDestination.PARCEL -> Triple(
             stringResource(R.string.tab_parcel),
-            parcel?.name?.ifBlank { "—" } ?: "—",
+            redactedParcelName,
             "${parcel?.areaSqm ?: 0} m²",
         )
 
         NavDestination.TRANSACTIONS -> Triple(
             stringResource(R.string.dest_transactions_title),
             balance?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.lindenFallback(),
-            region?.name ?: "—",
+            redactedRegionName,
         )
 
         NavDestination.MUTE_LIST -> Triple(
             stringResource(R.string.tab_mute_list),
             "${mutes.size}",
-            region?.name ?: "—",
+            redactedRegionName,
         )
 
         else -> Triple(
             stringResource(destination.labelRes),
-            region?.name ?: "—",
+            redactedRegionName,
             "—",
         )
     }
@@ -1439,6 +1093,7 @@ internal fun NonWorldDetailSidePane(
                     accentColor = cs.primary,
                     headerActions = headerActions,
                     bodyPaddingOverride = bodyPaddingOverride,
+                    suppressOuterBorder = LocalLinkpointLook.current.look.card == CardStyle.RULE,
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     Column(
@@ -1658,6 +1313,17 @@ internal fun PersistentRadarMapPane(
     } else {
         null
     }
+    val pipBoyColors = if (!useFrostedHeader) {
+        resolveNonWorldSplitPipBoyColors(
+            navChrome = pack.navChrome,
+            colorScheme = cs,
+            accentColor = cs.primary,
+            surfaceBackground = look.panelSurface,
+            highContrast = effectiveHighContrast,
+        )
+    } else {
+        null
+    }
     val bothChipLabel = "$radarLabel · $mapLabel"
     val paneBackground = if (pack.navChrome == NavChrome.PSP_XMB) {
         Color.Transparent
@@ -1686,6 +1352,16 @@ internal fun PersistentRadarMapPane(
                     chamferSize = 6.dp,
                     showChevronNotches = false,
                     highContrast = effectiveHighContrast,
+                )
+
+        pipBoyColors != null ->
+            Modifier
+                .background(look.panelSurface)
+                .pipBoyTacticalPanelFrame(
+                    enabled = true,
+                    color = pipBoyColors.border,
+                    armLength = 8.dp,
+                    strokeWidth = 1.5.dp,
                 )
 
         else -> Modifier.background(cs.surfaceContainer)
@@ -1722,16 +1398,43 @@ internal fun PersistentRadarMapPane(
                             .testTag("persistent_radar_map_stargate_chevron_accent")
                             .clearAndSetSemantics {},
                     )
+                } else if (pipBoyColors != null) {
+                    PipBoyHeaderTelemetryRule(
+                        activeIndex = resolvePersistentRadarMapChevronIndex(effectiveMode),
+                        segmentCount = 3,
+                        accentColor = headerCs.primary,
+                        surfaceBackground = look.panelSurface,
+                        modifier = Modifier
+                            .width(42.dp)
+                            .height(4.dp)
+                            .testTag("persistent_radar_map_pipboy_telemetry_rule")
+                            .clearAndSetSemantics {},
+                    )
                 }
-                Text(
-                    text = headerTitle,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = stargateColors?.labelColor ?: headerCs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("persistent_pane_header_title"),
-                )
+                if (pipBoyColors != null) {
+                    PipBoyBracketedLabel(
+                        label = headerTitle,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = look.monoFontFamily,
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = pipBoyColors.border,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
+                        testTagValue = "persistent_pane_header_title",
+                    )
+                } else {
+                    Text(
+                        text = headerTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = stargateColors?.labelColor ?: headerCs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("persistent_pane_header_title"),
+                    )
+                }
                 PersistentRadarMapCensusLabel(
                     nearbyFlow = host.visibleNearby,
                     canShowNearbyFlow = host.canShowNearby,
@@ -1818,7 +1521,11 @@ internal fun PersistentRadarMapPane(
                             modeChipsRow(Modifier)
                         }
                         if (onCollapseSidePane != null) {
-                            SidePaneCollapseButton(onCollapse = onCollapseSidePane, icon = collapseIcon)
+                            SidePaneCollapseButton(
+                                onCollapse = onCollapseSidePane,
+                                icon = collapseIcon,
+                                tint = pipBoyColors?.border ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 } else {
@@ -1845,7 +1552,11 @@ internal fun PersistentRadarMapPane(
                         ) {
                             headerTitleBlock(Modifier.weight(1f))
                             if (onCollapseSidePane != null) {
-                                SidePaneCollapseButton(onCollapse = onCollapseSidePane, icon = collapseIcon)
+                                SidePaneCollapseButton(
+                                    onCollapse = onCollapseSidePane,
+                                    icon = collapseIcon,
+                                    tint = pipBoyColors?.border ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                         if (allowedModes.size > 1) {

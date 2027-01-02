@@ -242,15 +242,28 @@ fun ThemedChip(
     ThemedChip(
         onClick = onClick,
         label = {
-            Text(
-                text = displayLabel,
-                style = LocalTextStyle.current.copy(
+            val baseLabelStyle = LocalTextStyle.current
+            val labelStyle = if (pack.uppercaseHeaders) {
+                baseLabelStyle.copy(
                     fontWeight = if (isActive) {
                         FontWeight.Bold
                     } else {
                         FontWeight.Medium
                     },
-                ),
+                    letterSpacing = resolvedLook.chipLabelLetterSpacing,
+                )
+            } else {
+                baseLabelStyle.copy(
+                    fontWeight = if (isActive) {
+                        FontWeight.Bold
+                    } else {
+                        FontWeight.Medium
+                    },
+                )
+            }
+            Text(
+                text = displayLabel,
+                style = labelStyle,
                 maxLines = labelMaxLines,
                 overflow = TextOverflow.Ellipsis,
                 modifier = if (clearLabelSemantics) {
@@ -420,7 +433,7 @@ internal fun ThemedCombinedClickableChip(
     border: BorderStroke?,
     minHeight: Dp,
     resolvedShape: Shape,
-    chipMergeModifier: Modifier,
+    modifier: Modifier,
     baseChromeModifier: Modifier,
     drawInteractiveBorder: Boolean,
     chipSemanticsModifier: Modifier,
@@ -455,7 +468,7 @@ internal fun ThemedCombinedClickableChip(
         useNestedFrostedInset = useNestedFrostedInset,
     )
     val densityTokens = look.densityTokens
-    val combinedModifier = chipMergeModifier
+    val combinedModifier = modifier
         .then(baseChromeModifier)
         .themedInteractiveState(
             interactionSource = interactionSource,

@@ -5,11 +5,16 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapZoom
+import app.linkpoint.core.scene.PhysicsLocomotionResolver
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.Vec4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 import kotlin.math.PI
 
 class WorldMovementAndMinimapStateTest {
@@ -538,6 +543,7 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = false,
                 verticalInput = 1,
                 elapsedMs = 499L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.UNKNOWN,
             ),
         )
         assertEquals(
@@ -550,6 +556,7 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = false,
                 verticalInput = 1,
                 elapsedMs = 1L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.UNKNOWN,
             ),
         )
 
@@ -564,10 +571,11 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = false,
                 verticalInput = 1,
                 elapsedMs = 600L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.UNKNOWN,
             ),
         )
 
-        // Releasing vertical input resets latch so holding crouch while flying can land.
+        // Releasing vertical input resets latch so holding crouch while flying with ground contact can land.
         assertEquals(
             null,
             tracker.step(
@@ -578,6 +586,7 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = false,
                 verticalInput = 0,
                 elapsedMs = 16L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.UNKNOWN,
             ),
         )
         assertEquals(
@@ -590,6 +599,7 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = false,
                 verticalInput = -1,
                 elapsedMs = 250L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.GROUNDED,
             ),
         )
         assertEquals(
@@ -602,6 +612,7 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = false,
                 verticalInput = -1,
                 elapsedMs = 250L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.GROUNDED,
             ),
         )
 
@@ -616,6 +627,7 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = false,
                 verticalInput = -1,
                 elapsedMs = 600L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.GROUNDED,
             ),
         )
     }
@@ -634,6 +646,7 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = false,
                 verticalInput = 1,
                 elapsedMs = 600L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.GROUNDED,
             ),
         )
         assertEquals(
@@ -646,6 +659,7 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = false,
                 verticalInput = 1,
                 elapsedMs = 600L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.GROUNDED,
             ),
         )
         assertEquals(
@@ -658,6 +672,7 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = false,
                 verticalInput = 1,
                 elapsedMs = 600L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.GROUNDED,
             ),
         )
         assertEquals(
@@ -670,6 +685,7 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = true,
                 verticalInput = 1,
                 elapsedMs = 600L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.GROUNDED,
             ),
         )
         assertEquals(
@@ -682,6 +698,7 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = true,
                 verticalInput = -1,
                 elapsedMs = 600L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.GROUNDED,
             ),
         )
     }
@@ -719,6 +736,7 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = false,
                 verticalInput = tapOnlyInput,
                 elapsedMs = 600L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.UNKNOWN,
             ),
         )
 
@@ -733,6 +751,7 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = false,
                 verticalInput = resolveAutomaticFlyVerticalInput(hwUp = 0, upPressed = true, downPressed = false),
                 elapsedMs = 300L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.UNKNOWN,
             ),
         )
         assertEquals(
@@ -745,6 +764,7 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = false,
                 verticalInput = resolveAutomaticFlyVerticalInput(hwUp = 0, upPressed = true, downPressed = true),
                 elapsedMs = 250L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.UNKNOWN,
             ),
         )
         // After opposite-press reset, a fresh 300 ms hold is still below the 500 ms threshold.
@@ -758,6 +778,7 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = false,
                 verticalInput = resolveAutomaticFlyVerticalInput(hwUp = 0, upPressed = true, downPressed = false),
                 elapsedMs = 300L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.UNKNOWN,
             ),
         )
         assertEquals(
@@ -770,10 +791,11 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = false,
                 verticalInput = resolveAutomaticFlyVerticalInput(hwUp = 0, upPressed = true, downPressed = false),
                 elapsedMs = 200L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.UNKNOWN,
             ),
         )
 
-        // Release touch Jump, then hold touch Crouch while flying to land.
+        // Release touch Jump, then hold touch Crouch while flying with ground contact to land.
         assertEquals(
             null,
             tracker.step(
@@ -784,6 +806,7 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = false,
                 verticalInput = resolveAutomaticFlyVerticalInput(hwUp = 0, upPressed = false, downPressed = false),
                 elapsedMs = 16L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.UNKNOWN,
             ),
         )
         assertEquals(
@@ -796,7 +819,255 @@ class WorldMovementAndMinimapStateTest {
                 hasVerticalScriptCapture = false,
                 verticalInput = resolveAutomaticFlyVerticalInput(hwUp = 0, upPressed = false, downPressed = true),
                 elapsedMs = 500L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.GROUNDED,
             ),
+        )
+    }
+
+    @Test
+    fun automaticFlyHoldTrackerSuppressesStopFlyingWhileAirborneOrUnknownGroundContact() {
+        val tracker = AutomaticFlyHoldTracker()
+
+        repeat(40) {
+            assertEquals(
+                null,
+                tracker.step(
+                    enabled = true,
+                    connected = true,
+                    isSeated = false,
+                    isFlying = true,
+                    hasVerticalScriptCapture = false,
+                    verticalInput = -1,
+                    elapsedMs = 50L,
+                    groundContact = PhysicsLocomotionResolver.GroundContact.AIRBORNE,
+                ),
+            )
+        }
+
+        repeat(40) {
+            assertEquals(
+                null,
+                tracker.step(
+                    enabled = true,
+                    connected = true,
+                    isSeated = false,
+                    isFlying = true,
+                    hasVerticalScriptCapture = false,
+                    verticalInput = -1,
+                    elapsedMs = 50L,
+                    groundContact = PhysicsLocomotionResolver.GroundContact.UNKNOWN,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun automaticFlyHoldTrackerStartsLandingTimerOnlyAfterEnteringGroundContact() {
+        val tracker = AutomaticFlyHoldTracker()
+
+        // Continuous airborne descent does not accumulate landing hold time or latch.
+        repeat(20) {
+            assertEquals(
+                null,
+                tracker.step(
+                    enabled = true,
+                    connected = true,
+                    isSeated = false,
+                    isFlying = true,
+                    hasVerticalScriptCapture = false,
+                    verticalInput = -1,
+                    elapsedMs = 50L,
+                    groundContact = PhysicsLocomotionResolver.GroundContact.AIRBORNE,
+                ),
+            )
+        }
+
+        // Entering GROUNDED mid-hold starts a fresh 500 ms landing timer.
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = true,
+                hasVerticalScriptCapture = false,
+                verticalInput = -1,
+                elapsedMs = 499L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.GROUNDED,
+            ),
+        )
+        assertEquals(
+            AutomaticFlyTransition.STOP_FLYING,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = true,
+                hasVerticalScriptCapture = false,
+                verticalInput = -1,
+                elapsedMs = 1L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.GROUNDED,
+            ),
+        )
+    }
+
+    @Test
+    fun automaticFlyHoldTrackerResetsLandingTimerOnBriefLossOfGroundContact() {
+        val tracker = AutomaticFlyHoldTracker()
+
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = true,
+                hasVerticalScriptCapture = false,
+                verticalInput = -1,
+                elapsedMs = 300L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.GROUNDED,
+            ),
+        )
+        // Brief loss of ground contact resets the hold timer.
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = true,
+                hasVerticalScriptCapture = false,
+                verticalInput = -1,
+                elapsedMs = 16L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.AIRBORNE,
+            ),
+        )
+        // Returning to GROUNDED requires a fresh 500 ms hold.
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = true,
+                hasVerticalScriptCapture = false,
+                verticalInput = -1,
+                elapsedMs = 300L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.GROUNDED,
+            ),
+        )
+        assertEquals(
+            AutomaticFlyTransition.STOP_FLYING,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = true,
+                hasVerticalScriptCapture = false,
+                verticalInput = -1,
+                elapsedMs = 200L,
+                groundContact = PhysicsLocomotionResolver.GroundContact.GROUNDED,
+            ),
+        )
+    }
+
+    @Test
+    fun automaticFlyHoldTrackerKeepsStartFlyingUngatedByGroundContact() {
+        for (contact in PhysicsLocomotionResolver.GroundContact.entries) {
+            val tracker = AutomaticFlyHoldTracker()
+            assertEquals(
+                null,
+                tracker.step(
+                    enabled = true,
+                    connected = true,
+                    isSeated = false,
+                    isFlying = false,
+                    hasVerticalScriptCapture = false,
+                    verticalInput = 1,
+                    elapsedMs = 499L,
+                    groundContact = contact,
+                ),
+            )
+            assertEquals(
+                AutomaticFlyTransition.START_FLYING,
+                tracker.step(
+                    enabled = true,
+                    connected = true,
+                    isSeated = false,
+                    isFlying = false,
+                    hasVerticalScriptCapture = false,
+                    verticalInput = 1,
+                    elapsedMs = 1L,
+                    groundContact = contact,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun resolveAutomaticFlyGroundContactEvaluatesOnlyWhenFlyingAndDescending() {
+        val selfId = UUID.randomUUID()
+        val scene = SceneStore()
+        // Ground plane at z = 20 (0*x + 0*y + 1*z - 20 = 0), avatar at z = 21 -> 1 m above plane (GROUNDED).
+        scene.putForTest(
+            SimObject(
+                localId = 1L,
+                fullId = selfId,
+                position = Vec3(128f, 128f, 21f),
+                collisionPlane = Vec4(0f, 0f, 1f, -20f),
+            ),
+        )
+
+        // Not flying or not descending short-circuits to UNKNOWN.
+        assertEquals(
+            PhysicsLocomotionResolver.GroundContact.UNKNOWN,
+            resolveAutomaticFlyGroundContact(isFlying = false, verticalInput = -1, selfId = selfId, scene = scene),
+        )
+        assertEquals(
+            PhysicsLocomotionResolver.GroundContact.UNKNOWN,
+            resolveAutomaticFlyGroundContact(isFlying = true, verticalInput = 0, selfId = selfId, scene = scene),
+        )
+        assertEquals(
+            PhysicsLocomotionResolver.GroundContact.UNKNOWN,
+            resolveAutomaticFlyGroundContact(isFlying = true, verticalInput = 1, selfId = selfId, scene = scene),
+        )
+        assertEquals(
+            PhysicsLocomotionResolver.GroundContact.UNKNOWN,
+            resolveAutomaticFlyGroundContact(isFlying = true, verticalInput = -1, selfId = null, scene = scene),
+        )
+
+        // Flying and descending with grounded collision plane -> GROUNDED.
+        assertEquals(
+            PhysicsLocomotionResolver.GroundContact.GROUNDED,
+            resolveAutomaticFlyGroundContact(isFlying = true, verticalInput = -1, selfId = selfId, scene = scene),
+        )
+
+        // Flying and descending with Vec4.ZERO collision plane -> AIRBORNE.
+        scene.putForTest(
+            SimObject(
+                localId = 1L,
+                fullId = selfId,
+                position = Vec3(128f, 128f, 80f),
+                collisionPlane = Vec4.ZERO,
+            ),
+        )
+        assertEquals(
+            PhysicsLocomotionResolver.GroundContact.AIRBORNE,
+            resolveAutomaticFlyGroundContact(isFlying = true, verticalInput = -1, selfId = selfId, scene = scene),
+        )
+
+        // Missing collision plane -> UNKNOWN.
+        scene.putForTest(
+            SimObject(
+                localId = 1L,
+                fullId = selfId,
+                position = Vec3(128f, 128f, 80f),
+                collisionPlane = null,
+            ),
+        )
+        assertEquals(
+            PhysicsLocomotionResolver.GroundContact.UNKNOWN,
+            resolveAutomaticFlyGroundContact(isFlying = true, verticalInput = -1, selfId = selfId, scene = scene),
         )
     }
 }

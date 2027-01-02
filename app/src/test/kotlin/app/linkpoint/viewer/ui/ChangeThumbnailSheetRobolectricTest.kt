@@ -53,6 +53,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w360dp-h800dp")
 class ChangeThumbnailSheetRobolectricTest {
     @get:Rule
@@ -168,7 +169,7 @@ class ChangeThumbnailSheetRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("change_thumbnail_title").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("change_thumbnail_title").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("change_thumbnail_preview").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("change_thumbnail_sync_caption").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Synced across Second Life viewers").performScrollTo().assertIsDisplayed()
@@ -464,6 +465,10 @@ class ChangeThumbnailSheetRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("inventory_sheet_header_thumbnail").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_organize")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
         val changeThumbRow = composeRule.onNodeWithTag("inventory_sheet_change_thumbnail")
         val _ = changeThumbRow.performScrollTo()
         val _ = changeThumbRow.assertIsDisplayed()
@@ -933,7 +938,6 @@ class ChangeThumbnailSheetRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun toBoundedThumbnailBitmapSelects256x256MipLevelFrom2048x2048MultiMipTexture() {
         val mip0 = solidRgbaLevel(2048, 2048, r = 255, g = 0, b = 0)
         val mip1 = solidRgbaLevel(1024, 1024, r = 255, g = 0, b = 0)
@@ -964,7 +968,6 @@ class ChangeThumbnailSheetRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun toBoundedThumbnailBitmapHonorsIsTopDownWithoutFlippingAndFlipsBottomUp() {
         val w = 4
         val h = 4
@@ -1018,7 +1021,6 @@ class ChangeThumbnailSheetRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun toBoundedThumbnailBitmapRejectsNonRgba8AndFallsBackCleanlyForSingleLevelAndNonSquareMips() {
         val compressed = TextureData(
             width = 256,

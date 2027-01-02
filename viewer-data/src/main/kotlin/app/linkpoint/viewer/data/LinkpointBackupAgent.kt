@@ -8,10 +8,14 @@ import android.app.backup.FullBackupDataOutput
 import android.content.Context
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import app.linkpoint.core.cache.PurgeResult
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Custom [BackupAgent] for Android Auto Backup and Device-to-Device Transfer.
@@ -46,11 +50,12 @@ open class LinkpointBackupAgent : BackupAgent() {
 
     @Throws(IOException::class)
     override fun onFullBackup(data: FullBackupDataOutput) {
+        val _ = activeRunCount.incrementAndGet()
         val stagedFile = stagedBackupFile(this)
         val stagedStoresFile = stagedResidentStoresFile(this)
-        deleteStagedFileQuietly(stagedFile)
-        deleteStagedFileQuietly(stagedStoresFile)
         try {
+            deleteStagedFileQuietly(stagedFile)
+            deleteStagedFileQuietly(stagedStoresFile)
             val prefs = Prefs(this)
             if (prefs.autoBackupSettingsEnabled) {
                 val document = prefs.exportSettingsBackup(
@@ -96,13 +101,19 @@ open class LinkpointBackupAgent : BackupAgent() {
         } finally {
             deleteStagedFileQuietly(stagedFile)
             deleteStagedFileQuietly(stagedStoresFile)
+            val _ = activeRunCount.decrementAndGet()
         }
     }
 
     override fun onRestoreFinished() {
-        super.onRestoreFinished()
-        restoreStagedSettings()
-        restoreStagedResidentStores()
+        val _ = activeRunCount.incrementAndGet()
+        try {
+            super.onRestoreFinished()
+            restoreStagedSettings()
+            restoreStagedResidentStores()
+        } finally {
+            val _ = activeRunCount.decrementAndGet()
+        }
     }
 
     private fun restoreStagedSettings() {
@@ -257,8 +268,88 @@ open class LinkpointBackupAgent : BackupAgent() {
         /** Strict compressed byte budget for staged Auto Backup resident stores (20 MiB). */
         const val MAX_RESIDENT_STORES_BACKUP_BYTES: Long = 20L * 1024L * 1024L
 
+        /**
+         * Grace window protecting recently modified Auto Backup staging files during background
+         * sweeps in case Android runs [LinkpointBackupAgent] in another process.
+         */
+        const val STAGED_FILE_GRACE_WINDOW_MS: Long = 10L * 60L * 1000L
+
+        private val activeRunCount = AtomicInteger(0)
+
         fun stagedBackupFile(context: Context): File = File(context.filesDir, STAGED_BACKUP_FILE_NAME)
 
         fun stagedResidentStoresFile(context: Context): File = File(context.filesDir, STAGED_RESIDENT_STORES_FILE_NAME)
+
+        /**
+         * Returns total bytes currently occupied by staged Auto Backup artifacts in [filesDir],
+         * skipping symlinks and unrelated files.
+         */
+        fun stagedBytesUsed(filesDir: File): Long {
+            if (!isDirectoryNoFollow(filesDir)) return 0L
+            return managedStagedFiles(filesDir).sumOf { it.length().coerceAtLeast(0L) }
+        }
+
+        /**
+         * Reclaims up to [bytesToFree] bytes oldest-first from orphaned Auto Backup staging files
+         * in [filesDir]. Skips deletion while an in-process backup or restore is active, skips
+         * symlinks, and protects files newer than [graceWindowMs] unless [bypassGraceWindow] is
+         * `true`.
+         */
+        fun reclaimStaleFiles(
+            filesDir: File,
+            bytesToFree: Long,
+            bypassGraceWindow: Boolean = false,
+            graceWindowMs: Long = STAGED_FILE_GRACE_WINDOW_MS,
+            nowMs: Long = System.currentTimeMillis(),
+        ): PurgeResult {
+            if (bytesToFree <= 0L || activeRunCount.get() > 0 || !isDirectoryNoFollow(filesDir)) {
+                return PurgeResult()
+            }
+            val effectiveGraceMs = graceWindowMs.coerceAtLeast(0L)
+            val candidates = managedStagedFiles(filesDir)
+                .sortedWith(compareBy<File> { it.lastModified() }.thenBy { it.name })
+            var filesRemoved = 0
+            var bytesFreed = 0L
+            for (file in candidates) {
+                if (bytesFreed >= bytesToFree) break
+                val ageMs = nowMs - file.lastModified()
+                if (!bypassGraceWindow && ageMs < effectiveGraceMs) continue
+                val size = file.length().coerceAtLeast(0L)
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    filesRemoved++
+                    bytesFreed += size
+                }
+            }
+            return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+        }
+
+        /**
+         * Sweeps orphaned Auto Backup staging files in [filesDir] older than [maxAgeMs], skipping
+         * deletion while an in-process backup or restore is active and skipping symlinks.
+         */
+        fun cleanupStaleFiles(
+            filesDir: File,
+            maxAgeMs: Long = STAGED_FILE_GRACE_WINDOW_MS,
+            nowMs: Long = System.currentTimeMillis(),
+        ): Int = reclaimStaleFiles(
+            filesDir = filesDir,
+            bytesToFree = Long.MAX_VALUE,
+            bypassGraceWindow = false,
+            graceWindowMs = maxAgeMs,
+            nowMs = nowMs,
+        ).filesRemoved
+
+        private fun managedStagedFiles(filesDir: File): List<File> = listOf(
+            File(filesDir, STAGED_RESIDENT_STORES_FILE_NAME),
+            File(filesDir, STAGED_BACKUP_FILE_NAME),
+        ).filter(::isRegularFileNoFollow)
+
+        private fun isDirectoryNoFollow(file: File): Boolean = runCatching {
+            Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS)
+        }.getOrDefault(false)
+
+        private fun isRegularFileNoFollow(file: File): Boolean = runCatching {
+            Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)
+        }.getOrDefault(false)
     }
 }

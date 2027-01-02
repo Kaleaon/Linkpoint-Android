@@ -8,6 +8,7 @@ import app.linkpoint.viewer.world.shared.OrmRepackResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
+import app.linkpoint.viewer.world.shared.referencesLocalTexture
 import app.linkpoint.viewer.world.shared.referencesSourceTexture
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
@@ -70,6 +71,12 @@ internal open class FilamentOrmRepackCacheBase<T>(
      * disposing each evicted GPU texture.
      */
     fun evictBySourceTextureId(sourceId: UUID): Int = lru.evictWhere { it.referencesSourceTexture(sourceId) }
+
+    /**
+     * Evicts all cached GPU ORM textures whose [OrmRepackKey] references any synthetic Local
+     * Texture UUID, invoking [onBeforeDestroyTexture] and disposing each evicted GPU texture.
+     */
+    fun evictLocalTextures(): Int = lru.evictWhere { it.referencesLocalTexture() }
 
     fun clear() {
         val entries = lru.drainAll()

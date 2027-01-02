@@ -66,7 +66,7 @@ object SharedAvatarQualityPolicy {
         pbrAutoDisabledForVulkan: Boolean = false,
     ): AvatarQualityResolution {
         val safetyConserveActive =
-            budget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
+            budget.safetyConserveActive ||
                 batterySaverEnabled ||
                 thermalProtectionActive
 
@@ -106,7 +106,7 @@ object SharedAvatarQualityPolicy {
         }
         val safetyAllowsSecondaryMaps =
             tierPolicy.allowSecondaryMaterialMaps &&
-                budget.allowSecondaryMaterialMaps &&
+                budget.allowAvatarSecondaryMaterialMaps &&
                 !safetyConserveActive
         val avatarSecondaryMapsAllowed = userWantsAvatarSecondaryMaps && safetyAllowsSecondaryMaps
         val secondaryMapsClampedBySafetyCeiling = userWantsAvatarSecondaryMaps && !safetyAllowsSecondaryMaps
@@ -225,6 +225,7 @@ object SharedAvatarQualityPolicy {
             currentlyBound = currentlyBound,
             hysteresisMeters = hysteresisMeters,
             minDimension = minDimension,
+            isAvatarAttachment = isAvatarAttachment,
         )
     }
 }

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -8,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,7 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -36,7 +35,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryFolder
@@ -48,8 +46,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
-import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
-import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -57,8 +53,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
-import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
-import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import java.util.Locale
@@ -105,11 +101,19 @@ fun ProtectedFoldersSheet(
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = stringResource(ViewerResourceBridge.stringResByName("inventory_protected_folders_title", "Protected Folders")),
+        title = stringResource(ViewerResourceBridge.stringResByName("inventory_protected_folders_title", "Protected Folders")),
+        subtitle = pluralStringResource(
+            FeatureInventoryR.plurals.inventory_protected_folders_count,
+            filteredEntries.size,
+            filteredEntries.size,
+        ),
+        subtitleTestTag = "protected_folders_count",
+        closeTestTag = "protected_folders_close",
+        closeContentDescription = stringResource(FeatureInventoryR.string.inventory_protected_folders_close_cd),
         sheetState = sheetState,
+        scrollableBody = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         compactBodyHeaderReserve = 220.dp * currentEffectiveFontScale().coerceAtLeast(1f),
-        delegateHeaderFocus = true,
         modifier = Modifier.testTag("protected_folders_sheet"),
     ) {
         ProtectedFoldersSheetContent(
@@ -134,8 +138,6 @@ fun ProtectedFoldersSheetContent(
     onUnprotectFolder: (InventoryFolder) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val headerFocusRequester = LocalPanelHeaderFocusRequester.current
-    val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
     val parentUnifiedScroll = LocalCompactChromeUnifiedScroll.current
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val availableMaxHeight = maxHeight
@@ -161,60 +163,6 @@ fun ProtectedFoldersSheetContent(
                 .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
                 .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
         ) {
-            // Sheet header: title, dynamic count subtitle, close button
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = LocalLinkpointDensity.current.cardPadding),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
-                ) {
-                    Text(
-                        text = stringResource(ViewerResourceBridge.stringResByName("inventory_protected_folders_title", "Protected Folders")),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = if (headerFocusRequester != null) {
-                            Modifier.linkpointFocusableHeader(headerFocusRequester)
-                        } else {
-                            Modifier.linkpointHeading()
-                        },
-                    )
-                    Text(
-                        text = pluralStringResource(
-                            FeatureInventoryR.plurals.inventory_protected_folders_count,
-                            entries.size,
-                            entries.size,
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .testTag("protected_folders_count"),
-                    )
-                }
-                ThemedIconButton(
-                    onClick = {
-                        emitModalCloseAudio?.invoke()
-                        onDismiss()
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("protected_folders_close"),
-                    playInteractionSound = false,
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(FeatureInventoryR.string.inventory_protected_folders_close_cd),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
             // Filter search field
             ThemedSearchTextField(
                 value = query,
@@ -346,18 +294,21 @@ private fun ProtectedFolderRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
     ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(LocalLinkpointLook.current.cardShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            contentAlignment = Alignment.Center,
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
+            shape = LocalLinkpointLook.current.cardShape,
+            modifier = Modifier.size(40.dp),
         ) {
-            Icon(
-                imageVector = LinkpointIcons.Inventory.Folder,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-            )
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Inventory.Folder,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
         Column(
             modifier = Modifier.weight(1f),

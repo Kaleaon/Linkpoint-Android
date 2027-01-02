@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,7 +43,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -76,6 +80,8 @@ private const val WIN95_CLASSIC_CLOCK_TRAY_MIN_EFFECTIVE_WIDTH_DP: Float = 600f
 private val WIN95_START_MENU_SIDEBAR_WIDTH: Dp = 28.dp
 private val WIN95_START_MENU_MIN_WIDTH: Dp = 224.dp
 private val WIN95_START_MENU_MAX_WIDTH: Dp = 300.dp
+private val WIN95_START_MENU_HORIZONTAL_MARGIN: Dp = 16.dp
+private val WIN95_START_MENU_TABLETOP_CLEARANCE_MARGIN: Dp = 16.dp
 
 /**
  * Returns `true` when [Win95ClassicShell] has enough horizontal budget on a wide viewport to mount
@@ -92,6 +98,19 @@ internal fun shouldShowWin95ClassicTaskbarClockTray(
     val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
     return (widthDp.value / safeFontScale) >= WIN95_CLASSIC_CLOCK_TRAY_MIN_EFFECTIVE_WIDTH_DP
 }
+
+/**
+ * Resolves the active viewport navigation items from [state]'s [NavigationLayoutProjection],
+ * selecting [NavigationLayoutProjection.wideItems] on wide viewports and
+ * [NavigationLayoutProjection.compactItems] on compact viewports.
+ */
+internal fun resolveWin95ActiveViewportDestinations(state: ShellChromeState): List<NavDestination> = if (state.isWide) state.navLayout.wideItems else state.navLayout.compactItems
+
+/**
+ * Resolves the active non-[NavDestination.MORE] primary destinations for Win95 navigation chrome
+ * (Start menu, menu bar, and taskbar) from [state]'s active viewport projection.
+ */
+internal fun resolveWin95PrimaryDestinations(state: ShellChromeState): List<NavDestination> = resolveWin95ActiveViewportDestinations(state).filterNot { it == NavDestination.MORE }
 
 /**
  * Computes a single non-double-counted unread count for the Win95 recessed taskbar tray cue.
@@ -154,6 +173,7 @@ internal fun Win95StartButtonWithMenu(
                     interactionSource = startInteractionSource,
                     indication = ripple(),
                     role = Role.Button,
+                    // ui-audio-quiet: start menu popup emits menu open and close transition audio
                     sound = null,
                     onClick = { startMenuExpanded = !startMenuExpanded },
                 )
@@ -200,18 +220,64 @@ private fun Win95StartMenuPopup(
     onDismissRequest: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val configuration = LocalConfiguration.current
-    val viewportWidthDp = state.viewportWidthDp ?: configuration.screenWidthDp.dp
-    val viewportHeightDp = configuration.screenHeightDp.dp
-    val popupMaxWidth = (viewportWidthDp - 16.dp).coerceIn(200.dp, WIN95_START_MENU_MAX_WIDTH)
+    val windowSize = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val posture = LocalWindowPosture.current
+    val compactAvailableWidthDp = LocalCompactNavBarAvailableWidth.current
+    val viewportWidthDp = state.viewportWidthDp ?: with(density) { windowSize.width.toDp() }
+    val viewportHeightDp = with(density) { windowSize.height.toDp() }
+    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
+        viewportWidthDp = viewportWidthDp,
+        posture = posture,
+        layoutDirection = layoutDirection,
+    )
+    val activeHorizontalBudgetDp = when {
+        posture.isBook -> listOfNotNull(bookLeadingPaneWidthDp, compactAvailableWidthDp).minOrNull() ?: viewportWidthDp
+        compactAvailableWidthDp != null -> minOf(viewportWidthDp, compactAvailableWidthDp)
+        else -> viewportWidthDp
+    }
+    val rawMaxWidth = (activeHorizontalBudgetDp - WIN95_START_MENU_HORIZONTAL_MARGIN).coerceAtLeast(48.dp)
+    val popupMaxWidth = if (posture.isBook) {
+        rawMaxWidth.coerceAtMost(WIN95_START_MENU_MAX_WIDTH)
+    } else {
+        rawMaxWidth.coerceIn(200.dp, WIN95_START_MENU_MAX_WIDTH)
+    }
     val popupMinWidth = minOf(WIN95_START_MENU_MIN_WIDTH, popupMaxWidth)
-    val popupMaxHeight = (viewportHeightDp * 0.72f).coerceAtLeast(180.dp)
+    val defaultPopupMaxHeight = (viewportHeightDp * 0.72f).coerceAtLeast(180.dp)
+    val tabletopLowerPaneHeightDp = if (posture.isTabletop) {
+        val safePanePx = resolveHingeSafeOverlayPane(
+            posture = posture,
+            containerWidthPx = with(density) { viewportWidthDp.toPx() },
+            containerHeightPx = with(density) { viewportHeightDp.toPx() },
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+            layoutDirection = layoutDirection,
+            density = density.density,
+        )
+        if (safePanePx.isConstrained && safePanePx.postureKind == DevicePostureKind.TABLETOP) {
+            with(density) { safePanePx.heightPx.toDp() }
+        } else {
+            null
+        }
+    } else {
+        null
+    }
+    val popupMaxHeight = if (tabletopLowerPaneHeightDp != null) {
+        val anchorHeightDp = with(density) { anchorHeightPx.toDp() }.coerceAtLeast(48.dp)
+        val bottomNavInsetDp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+        val tabletopBudgetDp =
+            (tabletopLowerPaneHeightDp - anchorHeightDp - bottomNavInsetDp - WIN95_START_MENU_TABLETOP_CLEARANCE_MARGIN)
+                .coerceAtLeast(48.dp)
+        minOf(defaultPopupMaxHeight, tabletopBudgetDp)
+    } else {
+        defaultPopupMaxHeight
+    }
     val titlebarColors = resolveWin95TitlebarGradientColors(
         colorScheme = cs,
         highContrast = state.look.highContrast,
     )
-    val primaryDestinations = remember(state.navLayout.compactItems) {
-        state.navLayout.compactItems.filterNot { it == NavDestination.MORE }
+    val primaryDestinations = remember(state.isWide, state.navLayout) {
+        resolveWin95PrimaryDestinations(state)
     }
 
     ThemedPopup(
@@ -290,6 +356,7 @@ private fun Win95StartMenuPopup(
                             icon = dest.icon,
                             selected = state.isDestinationActive(dest),
                             badgeCount = state.badgeCount(dest),
+                            // ui-audio-quiet: destination switch audio is dispatched centrally on route change
                             playInteractionSound = false,
                             onClick = {
                                 onDismissRequest()
@@ -306,6 +373,7 @@ private fun Win95StartMenuPopup(
                         icon = NavDestination.MORE.icon,
                         selected = state.isDestinationActive(NavDestination.MORE),
                         badgeCount = state.badgeCount(NavDestination.MORE),
+                        // ui-audio-quiet: destination switch audio is dispatched centrally on route change
                         playInteractionSound = false,
                         onClick = {
                             onDismissRequest()
@@ -451,8 +519,8 @@ private fun Win95StartMenuItem(
 internal fun Win95TaskbarClockTray(
     clockText: String,
     unreadCount: Int,
-    look: ResolvedLook = LocalLinkpointLook.current,
     modifier: Modifier = Modifier,
+    look: ResolvedLook = LocalLinkpointLook.current,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current

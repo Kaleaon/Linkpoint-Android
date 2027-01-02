@@ -211,7 +211,7 @@ fun LslScriptRevisionHistoryDialog(
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 180.dp,
+        compactBodyHeaderReserve = 280.dp,
         closeTestTag = "lsl_history_close_button",
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
@@ -240,9 +240,13 @@ fun LslScriptRevisionHistoryDialog(
                 MovableTwoPaneContainer(
                     useTwoPane = twoColumn,
                     layoutKey = Pair(twoColumn, isUnifiedScroll),
-                    twoPaneModifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false),
+                    twoPaneModifier = if (isUnifiedScroll) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                    },
                     stackedModifier = if (isUnifiedScroll) {
                         Modifier.fillMaxWidth()
                     } else {
@@ -327,6 +331,7 @@ fun LslScriptRevisionHistoryDialog(
                                         val isSelected = selectedRevision == null
                                         ThemedClickableSurface(
                                             onClick = { selectedRevisionId = null },
+                                            selected = isSelected,
                                             color = if (isSelected) {
                                                 cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                                             } else {
@@ -581,6 +586,7 @@ private fun RevisionRowItem(
 
     ThemedClickableSurface(
         onClick = onSelect,
+        selected = selected,
         color = if (selected) {
             cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
         } else {

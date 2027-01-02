@@ -165,6 +165,10 @@
     <string name="frame_rate_cap_summary">Ограничивает FPS области просмотра независимо от режима энергосбережения без снижения разрешения рендеринга или визуальных эффектов. Более строгие лимиты питания сохраняют приоритет.</string>
     <string name="friend_presence_alerts_desc">Настройте отображение уведомлений о входе и выходе друзей. Правила наборов контактов по-прежнему имеют приоритет для заглушённых или выделенных друзей.</string>
     <string name="friend_presence_alerts_title">Уведомления о присутствии друзей</string>
+    <string name="friend_presence_clear_history_action">Очистить историю присутствия</string>
+    <string name="friend_presence_clear_history_done">Сохранённая история присутствия очищена.</string>
+    <string name="friend_presence_history_desc">Сохранять часы онлайна друзей только на этом устройстве для тепловой карты встреч. Отключение очищает историю.</string>
+    <string name="friend_presence_history_title">Локальная история присутствия</string>
     <string name="friend_presence_local_chat_desc">Публиковать уведомления о входе и выходе друзей в локальный чат</string>
     <string name="friend_presence_local_chat_preview">Система: Aria Linden теперь в сети</string>
     <string name="friend_presence_local_chat_title">Уведомления в локальном чате</string>
@@ -441,6 +445,9 @@
     <string name="settings_backup_security_note">Сохранённые пароли, хэши MFA, токены MCP, ID устройства, отметки Условий и параметры безопасности (биометрия, лимиты расходов, доверие RLVa и Lovense, MCP и адреса отправки отчётов об ошибках) хранятся локально на устройстве и никогда не экспортируются, не перезаписываются и не сбрасываются.</string>
     <string name="settings_backup_select_all">Выбрать все</string>
     <string name="settings_backup_select_none">Снять выбор</string>
+    <string name="settings_backup_size_unit_bytes">%1$s Б</string>
+    <string name="settings_backup_size_unit_kb">%1$s КБ</string>
+    <string name="settings_backup_size_unit_mb">%1$s МБ</string>
     <string name="settings_backup_store_chat_social_summary">Журналы чата, ЛС, черновики групп</string>
     <string name="settings_backup_store_chat_social_title">Чат и социальные журналы</string>
     <string name="settings_backup_store_economy_summary">Журнал L$, аренда и договоры жильцов</string>
@@ -457,16 +464,31 @@
     <string name="settings_backup_vault_error_wrong_passphrase">Не удалось открыть хранилище: неверная парольная фраза или измененный архив.</string>
     <string name="settings_backup_vault_export_desc">Защитите настройки вьювера и локальные данные резидента парольной фразой перед сохранением.</string>
     <string name="settings_backup_vault_export_title">Экспорт зашифрованного хранилища</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d файлов · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="one">%1$d файл · %2$s</item>
+        <item quantity="few">%1$d файла · %2$s</item>
+        <item quantity="many">%1$d файлов · %2$s</item>
+        <item quantity="other">%1$d файлов · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">Минимум 8 символов. Сохраненные пароли и ключи устройства никогда не экспортируются.</string>
     <string name="settings_backup_vault_passphrase_label">Парольная фраза хранилища</string>
     <string name="settings_backup_vault_passphrase_mismatch">Парольные фразы не совпадают.</string>
     <string name="settings_backup_vault_restore_desc">Проверьте найденные хранилища резидента и настройки вьювера и выберите, что применить.</string>
     <string name="settings_backup_vault_restore_stores_only_success">Хранилища данных резидента успешно восстановлены.</string>
-    <string name="settings_backup_vault_restore_success">Восстановлено %1$d настроек и %2$d файлов хранилищ резидента.</string>
+    <plurals name="settings_backup_vault_restore_success">
+        <item quantity="one">Восстановлена %1$d настройка и %2$d файлов хранилищ резидента.</item>
+        <item quantity="few">Восстановлены %1$d настройки и %2$d файлов хранилищ резидента.</item>
+        <item quantity="many">Восстановлено %1$d настроек и %2$d файлов хранилищ резидента.</item>
+        <item quantity="other">Восстановлено %1$d настроек и %2$d файлов хранилищ резидента.</item>
+    </plurals>
     <string name="settings_backup_vault_restore_title">Восстановление зашифрованного хранилища</string>
     <string name="settings_backup_vault_save_button">Сохранить хранилище (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">Настройки вьювера (выбрано %1$d из %2$d категорий · %3$d записей)</string>
+    <plurals name="settings_backup_vault_settings_summary">
+        <item quantity="one">Настройки вьювера (выбрано %1$d из %2$d категории · %3$d записей)</item>
+        <item quantity="few">Настройки вьювера (выбрано %1$d из %2$d категорий · %3$d записей)</item>
+        <item quantity="many">Настройки вьювера (выбрано %1$d из %2$d категорий · %3$d записей)</item>
+        <item quantity="other">Настройки вьювера (выбрано %1$d из %2$d категорий · %3$d записей)</item>
+    </plurals>
     <string name="settings_backup_vault_stores_header">Хранилища данных резидента</string>
     <string name="settings_backup_vault_unlock_button">Открыть хранилище</string>
     <string name="settings_backup_vault_unlock_desc">Введите парольную фразу хранилища для просмотра и выборочного восстановления.</string>
@@ -648,6 +670,13 @@
     <string name="settings_chat_translation_title">Перевод чата на устройстве</string>
     <string name="settings_chat_translation_wifi_only_summary">Спрашивать перед загрузкой офлайн-моделей перевода (~30 МБ) через мобильную или лимитную сеть</string>
     <string name="settings_chat_translation_wifi_only_title">Загрузка языковых пакетов только по Wi-Fi</string>
+    <string name="settings_chat_typing_sound_customize">Настроить</string>
+    <string name="settings_chat_typing_sound_preview">Прослушать</string>
+    <string name="settings_chat_typing_sound_status_custom">Звук набора: свой звук</string>
+    <string name="settings_chat_typing_sound_status_default">Звук набора: стандартный сигнал</string>
+    <string name="settings_chat_typing_sound_summary_off">Выкл. — без звука, когда жители рядом начинают печатать в локальном чате</string>
+    <string name="settings_chat_typing_sound_summary_on">Вкл. — воспроизводить мягкий сигнал, когда жители рядом начинают печатать в локальном чате</string>
+    <string name="settings_chat_typing_sound_title">Звук набора в локальном чате</string>
     <string name="settings_clear_history_cancel">Отмена</string>
     <string name="settings_clear_history_cat_chat_logs">Журналы чата и ЛС</string>
     <string name="settings_clear_history_cat_linden_tx">История транзакций Linden</string>
@@ -702,6 +731,13 @@
     <string name="settings_connection_open_cache_manager">Открыть расширенный менеджер кэша</string>
     <string name="settings_connection_subtitle_reconnect_off">Автопереподключение выкл.</string>
     <string name="settings_connection_subtitle_reconnect_on">Автопереподключение вкл.</string>
+    <string name="settings_connection_web_browser_in_app_all">В приложении (все ссылки)</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">В приложении (ссылки SL)</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">Открывает веб-ссылки во встроенной вкладке, чтобы 3D-просмотр оставался активным.</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">Открывает ссылки Second Life и грида во встроенной вкладке; остальные ссылки открываются во внешнем браузере.</string>
+    <string name="settings_connection_web_browser_summary_system">Открывает все веб-ссылки во внешнем браузере по умолчанию.</string>
+    <string name="settings_connection_web_browser_system">Внешний браузер</string>
+    <string name="settings_connection_web_browser_title">Веб-браузер</string>
     <string name="settings_controller_action_short_crouch_fly_down">Присесть / Вниз</string>
     <string name="settings_controller_action_short_focus_chat">Локальный чат</string>
     <string name="settings_controller_action_short_interact_reticle">Взаимодействие</string>
@@ -904,6 +940,7 @@
     <string name="settings_graphics_openxr_stereo_summary_active">Среда: %1$s · Активно (%2$s мм IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">Приостановлено при активной экономии заряда для снижения двойной нагрузки на ГП</string>
     <string name="settings_graphics_openxr_stereo_summary_constrained">Отключено на устройствах с ограниченными ресурсами во избежание двойной нагрузки на ГП</string>
+    <string name="settings_graphics_openxr_stereo_summary_governor_conserve">Приостановлено в экономном режиме регулятора кадров для снижения двойной нагрузки на ГП</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Среда: %1$s · Выкл.</string>
     <string name="settings_graphics_openxr_stereo_summary_thermal">Приостановлено при активной термозащите для снижения нагрева ГП</string>
     <string name="settings_graphics_pbr_materials_title">PBR-материалы и рельеф</string>
@@ -911,6 +948,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">Вкл. — заранее загружает мипмапы (32–128 пикс.) в расширенной области обзора до появления объектов%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">Приостановлено в режиме экономии заряда для снижения фоновой загрузки текстур</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">Отключено на устройствах с ограниченными ресурсами, чтобы фоновая загрузка текстур оставалась в рамках бюджета</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">Приостановлено в экономном режиме регулятора кадров для снижения фоновой загрузки текстур</string>
     <string name="settings_graphics_predictive_preload_summary_off">Выкл. — текстуры загружаются только после попадания объектов в кадр</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">Приостановлено при активной тепловой защите для снижения фоновой загрузки текстур</string>
     <string name="settings_graphics_preserve_avatar_summary_off">Ползунок и кнопки профилей применяют все настройки мира и аватаров вместе.</string>
@@ -919,6 +957,13 @@
     <string name="settings_graphics_preset_high_ultra">Очень высокое</string>
     <string name="settings_graphics_preset_low_mid">Ниже среднего</string>
     <string name="settings_graphics_preset_mid_high">Выше среднего</string>
+    <string name="settings_graphics_preset_scope_all">Все</string>
+    <string name="settings_graphics_preset_scope_avatar_only">Только аватары</string>
+    <string name="settings_graphics_preset_scope_summary_all">Ползунок и чипы профилей применяют сразу все настройки мира, приоритета нагрузки и аватаров.</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">Ползунок и чипы профилей обновляют только настройки аватаров, не меняя качество мира и приоритет нагрузки.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">Ползунок и чипы профилей обновляют только качество мира и приоритет нагрузки, сохраняя пользовательские настройки аватаров.</string>
+    <string name="settings_graphics_preset_scope_title">Область применения профиля</string>
+    <string name="settings_graphics_preset_scope_world_only">Только мир</string>
     <string name="settings_graphics_preset_texture_cap_notice">На этом устройстве текстуры остаются ограничены %1$dpx.</string>
     <string name="settings_graphics_preset_ultra">Ультра</string>
     <string name="settings_graphics_progressive_avatar_summary">Загружает ваш аватар, ближайших жителей и аттачменты раньше окружения</string>
@@ -951,6 +996,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">Солнце / Луна + проекторы</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Тени прожекторов приостановлены в режиме экономии заряда</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Тени прожекторов отключены на устройствах с ограниченными ресурсами для сохранения частоты кадров</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">Тени от прожекторов приостановлены в экономном режиме регулятора кадров</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Тени прожекторов приостановлены при активной тепловой защите</string>
     <string name="settings_graphics_shadow_scale_cap_badge">Лимит %1$dpx</string>
     <string name="settings_graphics_shadow_scale_label">Масштаб разрешения карты теней</string>
@@ -964,6 +1010,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Тени от Солнца/Луны приостановлены при активном режиме энергосбережения</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">Тени Солнца и Луны OpenGL ES отключены на устройствах с ограниченными ресурсами для сохранения частоты кадров</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Тени от Солнца/Луны ограничены 1 каскадом на слабых устройствах для сохранения частоты кадров</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">Тени от Солнца/Луны приостановлены в экономном режиме регулятора кадров</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">Тени от Солнца/Луны приостановлены при активной термозащите</string>
     <string name="settings_graphics_shadows_title">Тени</string>
     <string name="settings_graphics_sky_aurora">Ночное и сумеречное полярное сияние</string>
@@ -985,6 +1032,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">Подробность телеметрии</string>
     <string name="settings_graphics_vram_budget_label">Память текстур GPU (лимит VRAM)</string>
     <string name="settings_graphics_vram_budget_summary">Ограничивает объём декодированных текстур GPU с вытеснением LRU для плавной работы</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">Настройки мира отличаются от профиля %1$s.</string>
+    <string name="settings_graphics_world_differs_from_tier">Настройки мира отличаются от уровня %1$s.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">Блокирует Linkpoint в гостевом режиме без закрепления экрана Android.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">Включает закрепление экрана Android при входе и отключает после подтверждённой разблокировки.</string>
     <string name="settings_guest_handoff_screen_pinning_title">Закреплять приложение в гостевом режиме</string>
@@ -1012,6 +1061,8 @@
     <string name="settings_keyword_alerts_negative_placeholder">розыгрыш, лотерея, подпишись</string>
     <string name="settings_keyword_alerts_preview_body">Привет, Kalea! Живая музыка и событие на площади начнутся через пять минут!</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
+    <string name="settings_keyword_alerts_reset_confirm_message">Очистить списки ключевых слов и восстановить стандартные настройки оповещений для %1$s в %2$s?</string>
+    <string name="settings_keyword_alerts_reset_confirm_title">Сбросить оповещения по ключевым словам?</string>
     <string name="settings_keyword_alerts_subtitle">Подсветка упоминаний и обход отключённых каналов</string>
     <string name="settings_keyword_alerts_title">Уведомления по ключевым словам</string>
     <string name="settings_keyword_alerts_watch_channels_label">Отслеживаемые каналы</string>
@@ -1216,6 +1267,8 @@
     <string name="settings_rlva_mode_trusted_owners_desc">Разрешает @команды RLVa от ваших объектов и от доверенных резидентов из списка ниже.</string>
     <string name="settings_rlva_owner_verification_title">Проверка владельца команд</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Удалить доверенного владельца %1$s</string>
+    <string name="settings_rlva_reset_confirm_message">Сбросить правила RLVa, политики доверия и список доверенных владельцев по умолчанию для %1$s в %2$s?</string>
+    <string name="settings_rlva_reset_confirm_title">Сбросить настройки RLVa?</string>
     <string name="settings_rlva_trusted_owner_empty">Доверенные владельцы ещё не добавлены. Найдите резидента или вставьте UUID аватара выше, чтобы разрешить их объекты.</string>
     <string name="settings_rlva_trusted_owner_invalid">Выберите резидента из списка или введите корректный ненулевой UUID.</string>
     <string name="settings_rlva_trusted_owner_removed_snackbar">%1$s удалён из доверенных владельцев RLVa</string>
@@ -1236,12 +1289,11 @@
     <string name="settings_search_keywords_chat_ai">чат ии сводка быстрые ответы aicore локально</string>
     <string name="settings_search_keywords_chat_behavior">чат поведение ввод диктовка набор печать анимация индикатор облака пузыри над головой автозамена команда поза ooc цвета цвета текста время антиспам colors text colors</string>
     <string name="settings_search_keywords_chat_translation">чат перевод перевести офлайн языковой пакет</string>
-    <string name="settings_search_keywords_connection">подключение переподключение вайфай батарея фон сеть пропускная способность кэш будильники bandwidth cache alarms</string>
+    <string name="settings_search_keywords_connection">подключение переподключение вайфай батарея фон сеть пропускная способность кэш будильники bandwidth cache alarms браузер веб ссылки внешний</string>
     <string name="settings_search_keywords_controls">управление ввод геймпад контроллер клавиатура тактильный отклик вибрация</string>
     <string name="settings_search_keywords_diagnostics">разработчик диагностика ошибка отчёт журналы сбой производительность монитор</string>
     <string name="settings_search_keywords_display_accessibility">экран доступность спецвозможности плотность компактный крупный шрифт плавающие окна рабочий стол уменьшение движения размер текста</string>
     <string name="settings_search_keywords_display_name">отображаемое имя логин старое аватар формат</string>
-    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore аккаунт почта вход</string>
     <string name="settings_search_keywords_graphics">графика качество кадры дальность прорисовки тени детализация экономия батареи память сглаживание аватар сложность импостор пресет термо avatar complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">интерфейс наложение макет масштаб отступы безопасная зона</string>
     <string name="settings_search_keywords_keyword_alerts">ключевые слова оповещения чат подсветка упоминание сигнал</string>
@@ -1363,6 +1415,9 @@
     <string name="shell_bug_report_crash_announcement">Обнаружен сбой из предыдущего сеанса: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">Обнаружен сбой — отправить отчёт</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Пользовательские шейдеры .mat компилируются на устройстве в мобильные бинарники OpenGL ES .filamat и сохраняются в кэше.</string>
+    <string name="shell_bug_report_delete_confirm_action">Удалить</string>
+    <string name="shell_bug_report_delete_confirm_message">Удалить «%1$s» с этого устройства безвозвратно? Это действие нельзя отменить.</string>
+    <string name="shell_bug_report_delete_confirm_title">Удалить сохранённый отчёт об ошибке?</string>
     <string name="shell_bug_report_delete_report_cd">Удалить отчёт</string>
     <string name="shell_bug_report_detail_3d_scene_report">Отчёт о 3D-сцене</string>
     <string name="shell_bug_report_detail_stack_trace">Трассировка стека</string>
@@ -1523,6 +1578,7 @@
     <string name="shell_help_hypergrid_passport_pin_cd">Закрепить %1$s</string>
     <string name="shell_help_hypergrid_passport_pinned_badge">Закреплено</string>
     <string name="shell_help_hypergrid_passport_remove_cd">Удалить %1$s</string>
+    <string name="shell_help_hypergrid_passport_removed_undo">%1$s удалён из паспорта Hypergrid</string>
     <string name="shell_help_hypergrid_passport_reset">Сбросить паспорт</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_action">Сбросить</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_message">Удалить все сохранённые штампы паспорта Hypergrid для этой учётной записи?</string>
@@ -1599,6 +1655,7 @@
     <string name="shell_login_handoff_banner_local">Передача готова — при входе другое устройство в этой сети Wi-Fi сначала получит запрос на корректный выход.</string>
     <string name="shell_login_handoff_banner_region">Продолжение передачи в %1$s (вкладка %2$s).</string>
     <string name="shell_login_handoff_banner_tab">Продолжение передачи (вкладка %1$s).</string>
+    <string name="shell_login_hide_options">Скрыть параметры входа</string>
     <string name="shell_login_hide_password_cd">Скрыть пароль</string>
     <string name="shell_login_idle_status_last_session">Последний вход: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Введите корректный URI входа http:// или https://</string>
@@ -1618,6 +1675,7 @@
     <string name="shell_login_mfa_required_label">Код аутентификатора (обязательно)</string>
     <string name="shell_login_mfa_wait_next_code">Дождитесь следующего 6-значного кода в приложении-аутентификаторе и попробуйте снова.</string>
     <string name="shell_login_mode_grid">Вход в грид</string>
+    <string name="shell_login_more_options">Дополнительные параметры входа</string>
     <string name="shell_login_need_help_logging_in">Нужна помощь со входом?</string>
     <string name="shell_login_offline_build_studio">Офлайн-студия строительства</string>
     <string name="shell_login_password_not_saved_disclosure">Пароли отправляются только в службу входа грида и не сохраняются на этом устройстве.</string>

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.provider.Settings
 import app.linkpoint.core.audio.MediaFilterRules
 import app.linkpoint.core.chat.DefaultAutoReplaceLists
 import app.linkpoint.core.login.Grid
@@ -28,7 +29,6 @@ import app.linkpoint.viewer.data.OfflineOutboxSyncReport
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
-import app.linkpoint.viewer.data.accountNotificationChannelRevision
 import app.linkpoint.viewer.data.accountNotificationChannelRevisions
 import app.linkpoint.viewer.data.clearMfaHash
 import app.linkpoint.viewer.data.clearRecentPeople
@@ -38,7 +38,6 @@ import app.linkpoint.viewer.data.mfaHash
 import app.linkpoint.viewer.data.removeSavedAccount
 import app.linkpoint.viewer.data.savedPassword
 import app.linkpoint.viewer.data.savedPasswordCount
-import app.linkpoint.viewer.data.setAccountNotificationChannelRevision
 import app.linkpoint.viewer.data.tosAccepted
 import app.linkpoint.viewer.data.updateSavedAccountIdentity
 import app.linkpoint.viewer.data.upsertSavedAccount
@@ -113,6 +112,39 @@ internal fun ViewerHost.syncAccountNotificationGroupsImpl() {
     )
 }
 
+internal fun ViewerHost.teardownAccountAndGridSideEffects(
+    accountScopes: Collection<String> = emptyList(),
+    accountIdentities: Collection<String> = emptyList(),
+    gridCacheKey: String? = null,
+    clearRecentPeople: Boolean = true,
+    syncNotificationGroups: Boolean = false,
+) {
+    val cleanScopes = accountScopes.asSequence()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .toCollection(LinkedHashSet())
+    for (accountScope in cleanScopes) {
+        if (clearRecentPeople) {
+            prefs.clearRecentPeople(accountScope)
+        }
+        backgroundNotifications.retireAccountNotificationGroup(accountScope)
+    }
+    val cleanGridCacheKey = gridCacheKey?.trim()?.takeIf { it.isNotEmpty() }
+    val cleanIdentities = accountIdentities.asSequence()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .toCollection(LinkedHashSet())
+    if (cleanGridCacheKey != null || cleanIdentities.isNotEmpty()) {
+        companionAlertFilterPolicy.invalidateGrid(
+            gridScope = cleanGridCacheKey,
+            accountIdentities = cleanIdentities,
+        )
+    }
+    if (syncNotificationGroups) {
+        syncAccountNotificationGroupsImpl()
+    }
+}
+
 internal fun ViewerHost.updateSavedAccountIdentityImpl(
     profile: SavedAccountProfile,
     accentColorKey: String? = profile.accentColorKey,
@@ -122,7 +154,10 @@ internal fun ViewerHost.updateSavedAccountIdentityImpl(
 ) {
     val targetIdentity = profile.normalizedIdentity()
     val previous = savedAccounts.value.firstOrNull { it.normalizedIdentity() == targetIdentity } ?: profile
-    val normalizedTone = normalizeNotificationToneUri(notificationToneUri)
+    val normalizedTone = normalizeNotificationToneUri(
+        toneUri = notificationToneUri,
+        systemDefaultUri = Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
+    )
     val updatedList = prefs.updateSavedAccountIdentity(
         gridKey = profile.gridKey,
         residentName = profile.residentName,
@@ -137,36 +172,13 @@ internal fun ViewerHost.updateSavedAccountIdentityImpl(
     val badge = updatedProfile.sanitizedRoleBadge()
     val displayName = if (badge != null) "${updatedProfile.residentName} ($badge)" else updatedProfile.residentName
     val toneChanged = previous.notificationToneUri != updatedProfile.notificationToneUri
-    if (updatedProfile.useDistinctNotificationGroup && toneChanged) {
-        for (channel in BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS) {
-            val prevRevision = prefs.accountNotificationChannelRevision(accountScope, channel.channelId)
-            val _ = NotificationChannelRotationCoordinator.rotateAccountBackgroundChannel(
-                context = app,
-                prefs = prefs,
-                accountScope = accountScope,
-                channel = channel,
-                previousRevision = prevRevision,
-                toneUri = updatedProfile.notificationToneUri,
-                rotateChannel = { scopeKey, ch, prevRev, nextRev, uri ->
-                    backgroundNotifications.rotateAccountChannelTone(
-                        accountScope = scopeKey,
-                        channel = ch,
-                        previousRevision = prevRev,
-                        newRevision = nextRev,
-                        toneUri = uri,
-                        displayName = displayName,
-                    )
-                },
-                persistRevision = { nextRev ->
-                    prefs.setAccountNotificationChannelRevision(accountScope, channel.channelId, nextRev)
-                },
-                onDndOverrideLost = { lost ->
-                    val _ = NotificationChannelRotationCoordinator.mergeDndOverrideLostChannelIds(prefs, lost)
-                },
-            )
-        }
-    }
-    syncAccountNotificationGroupsImpl()
+    toneRequestCoordinator.enqueueAccountIdentityToneSync(
+        accountScope = accountScope,
+        updatedProfile = updatedProfile,
+        displayName = displayName,
+        previousToneUri = previous.notificationToneUri,
+        toneChanged = toneChanged,
+    )
 }
 
 internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, alsoClearPassword: Boolean = true) {
@@ -190,6 +202,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     cancelPendingLookbookWritesForAccount(removedScope)
     val _ = snapshotJournalStore.clearAccount(removedScope)
     val _ = explorationPassportStore.clearAccount(removedScope)
+    val _ = imInboxTriage.clearAccount(removedScope)
     val _ = spatialPinStore.clearAccount(removedScope)
     val _ = incidentEvidenceLockerStore.clearAccount(removedScope)
     val _ = scriptDialogShortcutsStore.clearAccount(removedScope)
@@ -199,6 +212,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     val _ = offlineOutboxStore.clearAccount(removedScope)
     lindenLedger.evictAccountInMemory(removedScope)
     merchantReplyTemplates.clearAccount(removedScope)
+    imInboxTriage.evictAccountInMemory(removedScope)
     performanceDeckController.clearAccount(removedScope)
     val evictedWatchdogLeases = landWatchdog.evictAccountInMemory(removedScope)
     notecardDraftStore.clearAccount(removedScope)
@@ -217,11 +231,17 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     cancelScheduledGroupNoticesForAccount(removedScope)
     val _ = groupNoticeComposerStore.clearAccount(removedScope)
     scheduleAppSearchClearAccount(removedScope)
-    prefs.clearRecentPeople(removedScope)
     savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
-    backgroundNotifications.retireAccountNotificationGroup(removedScope)
-    companionAlertFilterPolicy.invalidateVipFriends(profile.normalizedIdentity())
-    companionAlertFilterPolicy.invalidateKeywordMatcher(profile.normalizedIdentity())
+    val survivingScopes = savedAccounts.value.mapTo(LinkedHashSet()) { surviving ->
+        prefs.canonicalAccountScope(surviving.gridKey, surviving.residentName)
+    }
+    teardownAccountAndGridSideEffects(
+        accountScopes = if (removedScope in survivingScopes) emptyList() else listOf(removedScope),
+        accountIdentities = listOf(profile.normalizedIdentity()),
+        gridCacheKey = null,
+        clearRecentPeople = true,
+        syncNotificationGroups = false,
+    )
     cachedFavoritesRevision.value += 1L
     val cleanupJob = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
         gridCacheMutex.withLock {
@@ -230,6 +250,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
             val _ = outfitLookbookStore.clearAccount(removedScope)
             cancelPendingInventorySnapshotWritesForAccount(removedScope)
             offlineInventorySnapshotStore.clearAccount(removedScope)
+            val _ = imInboxTriage.clearAccount(removedScope)
         }
         lindenLedger.clearAccountAndAwait(removedScope)
         landWatchdog.clearAccountAndAwait(removedScope, preEvictedLeases = evictedWatchdogLeases)
@@ -448,6 +469,7 @@ internal fun ViewerHost.updatePendingOutboxStudioBuildImpl(
     conflictResolution: StudioBuildConflictResolution,
     targetRegionName: String? = null,
     updateTargetRegion: Boolean = false,
+    allowInPlaceUpdates: Boolean? = null,
 ): OfflineOutboxResult<OfflineOutboxItem> {
     val accountScope = activeAccountKey()
     val result = if (updateTargetRegion) {
@@ -458,6 +480,7 @@ internal fun ViewerHost.updatePendingOutboxStudioBuildImpl(
             approvedUploadFeeLinden = approvedUploadFeeLinden,
             conflictResolution = conflictResolution,
             targetRegionName = targetRegionName,
+            allowInPlaceUpdates = allowInPlaceUpdates,
         )
     } else {
         offlineOutboxStore.updateStudioBuildSync(
@@ -466,6 +489,7 @@ internal fun ViewerHost.updatePendingOutboxStudioBuildImpl(
             uploadBundledAssets = uploadBundledAssets,
             approvedUploadFeeLinden = approvedUploadFeeLinden,
             conflictResolution = conflictResolution,
+            allowInPlaceUpdates = allowInPlaceUpdates,
         )
     }
     if (result is OfflineOutboxResult.Ok) {
@@ -585,12 +609,17 @@ internal fun ViewerHost.createLiveOutboxSyncGateway(): OfflineOutboxSyncGateway 
         if (!pfsFile.isFile) {
             return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_FILE_UNAVAILABLE)
         }
-        val project = runCatching {
+        val parsedProject = runCatching {
             pfsFile.inputStream().use { stream ->
                 StudioPlanCodec.readProject(stream, prefs.deviceTierDefaults.pfsReadLimits)
             }
         }.getOrElse {
             return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_FILE_UNAVAILABLE)
+        }
+        val project = if (payload.projectId.isNotBlank() && parsedProject.manifest.projectId != payload.projectId) {
+            parsedProject.copy(manifest = parsedProject.manifest.copy(projectId = payload.projectId))
+        } else {
+            parsedProject
         }
         val currentRegion = session.region.value
         val targetMismatch = validateStudioBuildSyncTarget(
@@ -646,37 +675,72 @@ internal fun ViewerHost.createLiveOutboxSyncGateway(): OfflineOutboxSyncGateway 
 
 internal fun mapStudioPlanRezOutcomeToGatewayResult(
     outcome: StudioPlanRezOutcome,
-): StudioBuildSyncGatewayResult = when (outcome) {
-    is StudioPlanRezOutcome.Completed ->
-        if (outcome.hasLinksetWarnings) {
-            StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS)
-        } else {
-            StudioBuildSyncGatewayResult.Completed
+): StudioBuildSyncGatewayResult {
+    val persistedProjectId = outcome.persistedManifest?.projectId?.trim()?.takeIf { it.isNotEmpty() }
+    val persistedToken = outcome.persistedManifest?.provenanceToken?.trim()?.takeIf { it.isNotEmpty() }
+    return when (outcome) {
+        is StudioPlanRezOutcome.Completed ->
+            if (outcome.hasLinksetWarnings) {
+                StudioBuildSyncGatewayResult.Failed(
+                    code = OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS,
+                    persistedProjectId = persistedProjectId,
+                    persistedManifestProvenanceToken = persistedToken,
+                )
+            } else {
+                StudioBuildSyncGatewayResult.Completed
+            }
+
+        is StudioPlanRezOutcome.Blocked -> {
+            val feeBlocker = outcome.preflight.blockers
+                .filterIsInstance<app.linkpoint.core.scene.StudioPlanPreflightBlocker.UploadFeeApprovalRequired>()
+                .firstOrNull()
+            val inPlaceBlocker = outcome.preflight.blockers
+                .filterIsInstance<app.linkpoint.core.scene.StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired>()
+                .firstOrNull()
+            when {
+                feeBlocker != null -> StudioBuildSyncGatewayResult.Failed(
+                    code = OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
+                    quotedUploadFeeLinden = feeBlocker.quotedUploadFeeLinden,
+                    persistedProjectId = persistedProjectId,
+                    persistedManifestProvenanceToken = persistedToken,
+                )
+
+                inPlaceBlocker != null -> StudioBuildSyncGatewayResult.Failed(
+                    code = OfflineOutboxSyncFailureCode.BUILD_IN_PLACE_UPDATE_APPROVAL_REQUIRED,
+                    persistedProjectId = persistedProjectId,
+                    persistedManifestProvenanceToken = persistedToken,
+                )
+
+                else -> StudioBuildSyncGatewayResult.Failed(
+                    code = OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED,
+                    persistedProjectId = persistedProjectId,
+                    persistedManifestProvenanceToken = persistedToken,
+                )
+            }
         }
 
-    is StudioPlanRezOutcome.Blocked -> {
-        val feeBlocker = outcome.preflight.blockers
-            .filterIsInstance<app.linkpoint.core.scene.StudioPlanPreflightBlocker.UploadFeeApprovalRequired>()
-            .firstOrNull()
-        if (feeBlocker != null) {
+        is StudioPlanRezOutcome.ConflictDetected ->
             StudioBuildSyncGatewayResult.Failed(
-                code = OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
-                quotedUploadFeeLinden = feeBlocker.quotedUploadFeeLinden,
+                code = OfflineOutboxSyncFailureCode.BUILD_CONFLICT_DETECTED,
+                persistedProjectId = persistedProjectId,
+                persistedManifestProvenanceToken = persistedToken,
             )
-        } else {
-            StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
-        }
+
+        is StudioPlanRezOutcome.Interrupted,
+        is StudioPlanRezOutcome.Cancelled,
+        -> StudioBuildSyncGatewayResult.Failed(
+            code = OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED,
+            persistedProjectId = persistedProjectId,
+            persistedManifestProvenanceToken = persistedToken,
+        )
+
+        is StudioPlanRezOutcome.Failed ->
+            StudioBuildSyncGatewayResult.Failed(
+                code = OfflineOutboxSyncFailureCode.SYNC_FAILED,
+                persistedProjectId = persistedProjectId,
+                persistedManifestProvenanceToken = persistedToken,
+            )
     }
-
-    is StudioPlanRezOutcome.ConflictDetected ->
-        StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_CONFLICT_DETECTED)
-
-    is StudioPlanRezOutcome.Interrupted,
-    is StudioPlanRezOutcome.Cancelled,
-    -> StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED)
-
-    is StudioPlanRezOutcome.Failed ->
-        StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.SYNC_FAILED)
 }
 
 internal fun ViewerHost.openAltMonitorSheetImpl(accountScope: String? = null) {

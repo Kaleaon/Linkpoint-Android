@@ -315,6 +315,10 @@ internal fun ViewerSession.resetNavigationAndSitState(
             _autoPilot.value = AutoPilotState.Idle
         }
         controlFlags = preservedFlightAndMouselookFlags(preserveFlight = !clearFlight && _isFlying.value, preserveMouselook = !clearFlight)
+        if (!clearFlight && _isFlying.value) {
+            pendingFlyState = true
+            pendingFlyUntilMs = monotonicClock() + FLY_TRANSITION_GRACE_MS
+        }
         transientRunActive = false
         if (clearFlight) {
             primaryFireState.clear()

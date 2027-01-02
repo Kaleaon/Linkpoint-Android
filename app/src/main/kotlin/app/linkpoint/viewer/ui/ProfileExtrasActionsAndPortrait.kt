@@ -28,6 +28,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import java.util.UUID
 
 internal const val PROFILE_QUICK_ACTIONS_MAX_PRIMARY = 2
@@ -276,6 +277,7 @@ internal fun ProfileExtrasDialogState.QuickActionsBar(
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     ThemedDropdownMenuItem(
                         text = {
+                            val menuCs = MaterialTheme.colorScheme
                             Text(
                                 text = stringResource(
                                     if (isBlocked) {
@@ -284,14 +286,15 @@ internal fun ProfileExtrasDialogState.QuickActionsBar(
                                         R.string.shell_more_block
                                     },
                                 ),
-                                color = if (isBlocked) cs.onSurface else cs.error,
+                                color = if (isBlocked) menuCs.onSurface else menuCs.error,
                             )
                         },
                         leadingIcon = {
+                            val menuCs = MaterialTheme.colorScheme
                             Icon(
                                 LinkpointIcons.Action.BlockBan,
                                 contentDescription = null,
-                                tint = if (isBlocked) cs.onSurfaceVariant else cs.error,
+                                tint = if (isBlocked) menuCs.onSurfaceVariant else menuCs.error,
                                 modifier = Modifier.size(18.dp),
                             )
                         },
@@ -329,16 +332,18 @@ internal fun ProfileExtrasDialogState.QuickActionsBar(
                     )
                     ThemedDropdownMenuItem(
                         text = {
+                            val menuCs = MaterialTheme.colorScheme
                             Text(
                                 text = stringResource(R.string.report_abuse_title),
-                                color = cs.error,
+                                color = menuCs.error,
                             )
                         },
                         leadingIcon = {
+                            val menuCs = MaterialTheme.colorScheme
                             Icon(
                                 LinkpointIcons.Status.ReportAbuse,
                                 contentDescription = null,
-                                tint = cs.error,
+                                tint = menuCs.error,
                                 modifier = Modifier.size(18.dp),
                             )
                         },
@@ -422,7 +427,13 @@ internal fun ProfilePortraitEditCard(
                     ThemedButton(
                         onClick = onPick,
                         variant = ThemedButtonVariant.TONAL,
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
+                        contentPadding = PaddingValues(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                            ),
+                            vertical = LocalLinkpointDensity.current.compactSpacing,
+                        ),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag(pickTag),

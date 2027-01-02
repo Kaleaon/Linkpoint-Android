@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentShadowType
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SimObject
@@ -28,10 +29,11 @@ internal fun WorldRenderOptimization.resolveAnisotropyLevelImpl(
     conserveMode: Boolean = false,
     gpuOverloaded: Boolean = false,
 ): Float {
+    val hardThermalThrottling = thermalTier == ThermalHeadroomTier.THROTTLED ||
+        (thermalThrottling && thermalTier != ThermalHeadroomTier.PRE_THROTTLE)
     if (
         batterySaverEnabled ||
-        thermalThrottling ||
-        thermalTier == ThermalHeadroomTier.THROTTLED ||
+        hardThermalThrottling ||
         deviceTier == DeviceTier.CONSTRAINED ||
         conserveMode ||
         gpuOverloaded
@@ -45,34 +47,39 @@ internal fun WorldRenderOptimization.resolveAnisotropyLevelImpl(
     }
 }
 
+private val SHADOW_CASTER_THRESHOLDS_CONSERVE = ShadowCasterThresholds(
+    maxDistanceMeters = WorldRenderOptimization.SHADOW_CONSERVE_CASTER_DISTANCE,
+    tinyObjectRadiusMeters = WorldRenderOptimization.SHADOW_CONSERVE_TINY_OBJECT_RADIUS,
+    tinyObjectMaxDistanceMeters = WorldRenderOptimization.SHADOW_CONSERVE_TINY_OBJECT_MAX_DISTANCE,
+)
+
+private val SHADOW_CASTER_THRESHOLDS_CONSTRAINED = ShadowCasterThresholds(
+    maxDistanceMeters = WorldRenderOptimization.SHADOW_CONSTRAINED_CASTER_DISTANCE,
+    tinyObjectRadiusMeters = WorldRenderOptimization.SHADOW_CONSTRAINED_TINY_OBJECT_RADIUS,
+    tinyObjectMaxDistanceMeters = WorldRenderOptimization.SHADOW_CONSTRAINED_TINY_OBJECT_MAX_DISTANCE,
+)
+
+private val SHADOW_CASTER_THRESHOLDS_BALANCED = ShadowCasterThresholds(
+    maxDistanceMeters = WorldRenderOptimization.SHADOW_BALANCED_CASTER_DISTANCE,
+    tinyObjectRadiusMeters = WorldRenderOptimization.SHADOW_BALANCED_TINY_OBJECT_RADIUS,
+    tinyObjectMaxDistanceMeters = WorldRenderOptimization.SHADOW_BALANCED_TINY_OBJECT_MAX_DISTANCE,
+)
+
+private val SHADOW_CASTER_THRESHOLDS_FULL = ShadowCasterThresholds(
+    maxDistanceMeters = WorldRenderOptimization.SHADOW_MAX_CASTER_DISTANCE,
+    tinyObjectRadiusMeters = WorldRenderOptimization.SHADOW_TINY_OBJECT_RADIUS,
+    tinyObjectMaxDistanceMeters = WorldRenderOptimization.SHADOW_TINY_OBJECT_MAX_DISTANCE,
+)
+
 internal fun WorldRenderOptimization.resolveShadowCasterThresholdsImpl(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
     batterySaverEnabled: Boolean = false,
 ): ShadowCasterThresholds = when {
-    batterySaverEnabled || budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> ShadowCasterThresholds(
-        maxDistanceMeters = SHADOW_CONSERVE_CASTER_DISTANCE,
-        tinyObjectRadiusMeters = SHADOW_CONSERVE_TINY_OBJECT_RADIUS,
-        tinyObjectMaxDistanceMeters = SHADOW_CONSERVE_TINY_OBJECT_MAX_DISTANCE,
-    )
-
-    deviceTier == DeviceTier.CONSTRAINED -> ShadowCasterThresholds(
-        maxDistanceMeters = SHADOW_CONSTRAINED_CASTER_DISTANCE,
-        tinyObjectRadiusMeters = SHADOW_CONSTRAINED_TINY_OBJECT_RADIUS,
-        tinyObjectMaxDistanceMeters = SHADOW_CONSTRAINED_TINY_OBJECT_MAX_DISTANCE,
-    )
-
-    budgetTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> ShadowCasterThresholds(
-        maxDistanceMeters = SHADOW_BALANCED_CASTER_DISTANCE,
-        tinyObjectRadiusMeters = SHADOW_BALANCED_TINY_OBJECT_RADIUS,
-        tinyObjectMaxDistanceMeters = SHADOW_BALANCED_TINY_OBJECT_MAX_DISTANCE,
-    )
-
-    else -> ShadowCasterThresholds(
-        maxDistanceMeters = SHADOW_MAX_CASTER_DISTANCE,
-        tinyObjectRadiusMeters = SHADOW_TINY_OBJECT_RADIUS,
-        tinyObjectMaxDistanceMeters = SHADOW_TINY_OBJECT_MAX_DISTANCE,
-    )
+    batterySaverEnabled || budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> SHADOW_CASTER_THRESHOLDS_CONSERVE
+    deviceTier == DeviceTier.CONSTRAINED -> SHADOW_CASTER_THRESHOLDS_CONSTRAINED
+    budgetTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> SHADOW_CASTER_THRESHOLDS_BALANCED
+    else -> SHADOW_CASTER_THRESHOLDS_FULL
 }
 
 internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
@@ -85,6 +92,7 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
     thermalThrottling: Boolean = false,
     dynamicResolutionActive: Boolean = false,
     fsrUpscalingActive: Boolean = false,
+    spatialUpscalingActive: Boolean = false,
     bloomEnabled: Boolean = false,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     gpuOverloaded: Boolean = false,
@@ -144,12 +152,13 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
 
     val requiresPost = wantTaa || effectiveSsr
 
+    val effectiveSpatialUpscalingActive = fsrUpscalingActive || spatialUpscalingActive
     val taaMotionVectorsEnabled = wantTaa && postProcessingActive && motionVectorsSupported && !stereoActive
     val taaPlan = FilamentRenderPolicy.resolveTaaQuality(
         taaRequested = wantTaa,
         postProcessingActive = postProcessingActive,
         dynamicResolutionActive = dynamicResolutionActive,
-        fsrUpscalingActive = fsrUpscalingActive,
+        fsrUpscalingActive = effectiveSpatialUpscalingActive,
         motionVectorsEnabled = taaMotionVectorsEnabled,
         batterySaver = batterySaverEnabled,
         gpuOverloaded = gpuOverloaded,
@@ -164,8 +173,13 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
     // enabled where Filament's FXAA program cannot compile: on software OpenGL ES
     // renderers (SwiftShader/emulator) compilation aborts the whole process
     // (Publish #645), so callers pass fxaaSupported = false there and the view
-    // falls back to AntiAliasing.NONE instead of crashing.
-    val fxaaEnabled = fxaaSupported && postProcessingSupported &&
+    // falls back to AntiAliasing.NONE instead of crashing. Filament Options.h also
+    // warns against pairing FXAA with SGSR/FSR1 spatial upscaling (edge ringing),
+    // so suppress FXAA whenever spatial upscaling is active and keep single-sample
+    // rendering (msaaSampleCount = 1) to avoid silent 2x MSAA bandwidth overhead.
+    val fxaaEnabled = fxaaSupported &&
+        postProcessingSupported &&
+        !effectiveSpatialUpscalingActive &&
         antiAliasingMode == AntiAliasingMode.FXAA
     val msaaSampleCount = when {
         throttled -> 1
@@ -315,8 +329,10 @@ internal fun WorldRenderOptimization.resolveViewDitheringImpl(
     colorGradingTemporalDitheringEnabled: Boolean,
     cubemapCaptureActive: Boolean = false,
     sharedViewDithering: FilamentDithering = FilamentDithering.TEMPORAL,
+    spatialUpscalingActive: Boolean = false,
 ): FilamentDithering = if (
     !cubemapCaptureActive &&
+    !spatialUpscalingActive &&
     sharedViewDithering == FilamentDithering.TEMPORAL &&
     viewQualityDithering == FilamentDithering.TEMPORAL &&
     colorGradingTemporalDitheringEnabled
@@ -594,6 +610,7 @@ internal fun WorldRenderOptimization.resolveAvatarSkinDistancesImpl(
     drawDistanceMeters: Float = DEFAULT_DRAW_DISTANCE_METERS,
     baseCpuDistanceMeters: Float = AVATAR_SKIN_BASE_CPU_DISTANCE_METERS,
     baseGpuDistanceMeters: Float = AVATAR_SKIN_BASE_GPU_DISTANCE_METERS,
+    degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
 ): AvatarSkinDistances {
     val safeBaseCpu = if (baseCpuDistanceMeters.isFinite()) {
         baseCpuDistanceMeters.coerceAtLeast(0f)
@@ -615,7 +632,13 @@ internal fun WorldRenderOptimization.resolveAvatarSkinDistancesImpl(
         scale *= AVATAR_SKIN_CONSTRAINED_SCALE
     }
     if (budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE) {
-        scale *= AVATAR_SKIN_CONSERVE_SCALE
+        scale *= when (degradationPriority) {
+            GovernorDegradationPriority.PROTECT_AVATARS -> AVATAR_SKIN_CONSERVE_PROTECT_AVATARS_SCALE
+
+            GovernorDegradationPriority.BALANCED,
+            GovernorDegradationPriority.PROTECT_WORLD,
+            -> AVATAR_SKIN_CONSERVE_SCALE
+        }
     }
     if (batterySaverEnabled) {
         scale *= AVATAR_SKIN_BATTERY_SAVER_SCALE
@@ -666,6 +689,7 @@ internal fun WorldRenderOptimization.resolveRenderResolutionProfileImpl(
     val tierConstrained = tierPolicy.forceDynamicResolution
     val clampedGovMax = governorMaxScale.coerceIn(0.50f, 1.0f)
     val baseMin = dynamicResolutionMinScale(drawDistanceMeters, maxDrawnObjects)
+    val isHighTierPreset = drawDistanceMeters >= 220f && maxDrawnObjects >= 1600
     val tierBaseMin = if (tierConstrained) minOf(baseMin, tierPolicy.dynamicResMinScale) else baseMin
     val effectiveBatteryEco = batterySaverEnabled || gameMode == AndroidGameMode.BATTERY
     return when {
@@ -675,6 +699,7 @@ internal fun WorldRenderOptimization.resolveRenderResolutionProfileImpl(
             maxScale = minOf(PIP_MAX_RES_SCALE, tierPolicy.dynamicResMaxScale),
             highQualityUpscaling = false,
             capOptionalPostFx = true,
+            upscalingQuality = FilamentQualityLevel.LOW,
         )
 
         effectiveBatteryEco || thermalTier == ThermalHeadroomTier.THROTTLED -> {
@@ -689,6 +714,7 @@ internal fun WorldRenderOptimization.resolveRenderResolutionProfileImpl(
                 maxScale = effectiveMax,
                 highQualityUpscaling = false,
                 capOptionalPostFx = true,
+                upscalingQuality = FilamentQualityLevel.LOW,
             )
         }
 
@@ -698,13 +724,19 @@ internal fun WorldRenderOptimization.resolveRenderResolutionProfileImpl(
                 tierBaseMin,
                 governorMinScale?.coerceIn(0.50f, effectiveMax) ?: tierBaseMin,
             ).coerceAtMost(effectiveMax)
+            val highQuality = tierPolicy.allowHighQualityUpscaling &&
+                effectiveMax > THERMAL_PROTECT_MAX_RES_SCALE
             RenderResolutionProfile(
                 enabled = true,
                 minScale = effectiveMin,
                 maxScale = effectiveMax,
-                highQualityUpscaling = tierPolicy.allowHighQualityUpscaling &&
-                    effectiveMax > THERMAL_PROTECT_MAX_RES_SCALE,
+                highQualityUpscaling = highQuality,
                 capOptionalPostFx = true,
+                upscalingQuality = RenderResolutionProfile.selectSpatialUpscalingQuality(
+                    highQualityUpscaling = highQuality,
+                    deviceTier = deviceTier,
+                    highTierPreset = isHighTierPreset,
+                ),
             )
         }
 
@@ -714,12 +746,18 @@ internal fun WorldRenderOptimization.resolveRenderResolutionProfileImpl(
                 tierBaseMin,
                 governorMinScale?.coerceIn(0.50f, effectiveMax) ?: tierBaseMin,
             ).coerceAtMost(effectiveMax)
+            val highQuality = tierPolicy.allowHighQualityUpscaling
             RenderResolutionProfile(
                 enabled = true,
                 minScale = effectiveMin,
                 maxScale = effectiveMax,
-                highQualityUpscaling = tierPolicy.allowHighQualityUpscaling,
+                highQualityUpscaling = highQuality,
                 capOptionalPostFx = tierPolicy.capOptionalPostFx,
+                upscalingQuality = RenderResolutionProfile.selectSpatialUpscalingQuality(
+                    highQualityUpscaling = highQuality,
+                    deviceTier = deviceTier,
+                    highTierPreset = isHighTierPreset,
+                ),
             )
         }
 
@@ -730,12 +768,18 @@ internal fun WorldRenderOptimization.resolveRenderResolutionProfileImpl(
             } else {
                 baseMin.coerceAtMost(clampedGovMax)
             }
+            val highQuality = clampedGovMax > THERMAL_PROTECT_MAX_RES_SCALE
             RenderResolutionProfile(
                 enabled = dynamicResolutionEnabled || governorScalingActive,
                 minScale = effectiveMin,
                 maxScale = clampedGovMax,
-                highQualityUpscaling = clampedGovMax > THERMAL_PROTECT_MAX_RES_SCALE,
+                highQualityUpscaling = highQuality,
                 capOptionalPostFx = governorScalingActive,
+                upscalingQuality = RenderResolutionProfile.selectSpatialUpscalingQuality(
+                    highQualityUpscaling = highQuality,
+                    deviceTier = deviceTier,
+                    highTierPreset = isHighTierPreset,
+                ),
             )
         }
     }

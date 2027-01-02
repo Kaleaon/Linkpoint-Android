@@ -162,18 +162,63 @@ def is_primary_tier_overlay(entry: ParsedOverlayEntry) -> bool:
     )
 
 
+def _strip_extended_catalog_entries(text: str) -> str:
+    """Remove the ``EXTENDED_CATALOG_ENTRIES`` declaration body from ``OverlayRegistry.kt``.
+
+    ``CatalogOverlayVisualSnapshotSpec`` snapshots ``OverlayRegistry.SNAPSHOT_ENTRIES``
+    (``PRIMARY_CATALOG_ENTRIES + COMMERCE_CONFIRMATION_SHELL_ENTRY``), not
+    ``EXTENDED_CATALOG_ENTRIES``. Extended entries backed by ``CONCRETE_ENTRIES`` are
+    validated separately through ``_parse_concrete_entries``.
+    """
+    pattern = re.compile(
+        r"\bval\s+EXTENDED_CATALOG_ENTRIES\b[^={]*(?:by\s+lazy\s*\{|=\s*listOf\s*\()"
+    )
+    match = pattern.search(text)
+    if match is None:
+        return text
+    open_ch = text[match.end() - 1]
+    close_ch = "}" if open_ch == "{" else ")"
+    depth = 1
+    in_string = False
+    escaped = False
+    idx = match.end()
+    while idx < len(text) and depth > 0:
+        ch = text[idx]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        else:
+            if ch == '"':
+                in_string = True
+            elif ch == open_ch:
+                depth += 1
+            elif ch == close_ch:
+                depth -= 1
+        idx += 1
+    if depth != 0:
+        return text
+    removed = text[match.start() : idx]
+    newlines = "\n" * removed.count("\n")
+    return text[: match.start()] + newlines + text[idx:]
+
+
 def _parse_catalog_entries(
     registry_text: str, source_rel: str
 ) -> tuple[list[ParsedOverlayEntry], dict[str, ParsedOverlayEntry]]:
     entries: list[ParsedOverlayEntry] = []
     by_relative_file: dict[str, ParsedOverlayEntry] = {}
-    for offset, body in _iter_constructor_bodies(registry_text, "CatalogOverlayEntry"):
+    snapshot_registry_text = _strip_extended_catalog_entries(registry_text)
+    for offset, body in _iter_constructor_bodies(snapshot_registry_text, "CatalogOverlayEntry"):
         header = _extract_top_level_arg_region(body)
         sid_match = _SURFACE_ID_RE.search(header)
         arch_match = _ARCHETYPE_RE.search(header)
         if sid_match is None or arch_match is None:
             continue
-        line_no = registry_text.count("\n", 0, offset) + 1
+        line_no = snapshot_registry_text.count("\n", 0, offset) + 1
         entry = ParsedOverlayEntry(
             surface_id=sid_match.group(1),
             archetype=arch_match.group(1),

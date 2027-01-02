@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -141,6 +142,7 @@ fun FeaturedDesignCombosStrip(
                         onSelectCombo(combo)
                     },
                     role = ThemedSurfaceRole.TILE,
+                    selected = isSelected,
                     shape = shape,
                     containerColor = chipColors.containerColor,
                     contentColor = chipColors.contentColor,
@@ -624,7 +626,13 @@ fun AppearanceColourPackSection(
                                 .semantics {
                                     stateDescription = groupStateDescription
                                 }
-                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
+                                .padding(
+                                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                        look = groupLook,
+                                        defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                                    ),
+                                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                )
                                 .testTag("preset_group_toggle_${group.name.lowercase()}"),
                         ) {
                             PresetGroupHeaderStrip(
@@ -702,7 +710,7 @@ fun resolveLayoutPackPickerContainerColor(
     activeLayout: LayoutPack,
     colorScheme: ColorScheme,
 ): Color = if (
-    activeLayout.navChrome == NavChrome.BRUTALIST ||
+    LookResolver.chromeProfileFor(activeLayout).usesWireframeChromePolicy ||
     activeLayout.navChrome == NavChrome.SKEUOMORPH
 ) {
     colorScheme.surfaceContainer
@@ -723,9 +731,9 @@ fun resolveLayoutPackPickerContainerBorder(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     containerColor: Color = resolveLayoutPackPickerContainerColor(activeLayout, colorScheme),
-): BorderStroke? = if (activeLayout.navChrome == NavChrome.BRUTALIST) {
+): BorderStroke? = if (LookResolver.chromeProfileFor(activeLayout).usesWireframeChromePolicy) {
     look.borderStroke(
-        color = colorScheme.outlineVariant,
+        color = look.wireframeInactiveBorderColor(colorScheme),
         width = activeLayout.borderWidth,
         containerColor = containerColor,
     )
@@ -839,6 +847,7 @@ private fun LayoutPackTile(
                 indication = LocalIndication.current,
                 onClick = onClick,
                 role = Role.RadioButton,
+                // ui-audio-quiet: layout pack selection dispatches pack-switch audio centrally
                 sound = null,
             )
             .testTag("layout_pack_${pack.key}"),

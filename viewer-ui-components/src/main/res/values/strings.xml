@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">Control captured. Use arrows to adjust, Back to exit.</string>
     <string name="account_scope_grid_subtitle">%1$s · Changes apply only to this account</string>
     <string name="account_scope_reset_action">Reset for this account</string>
+    <string name="account_scope_reset_confirm_action">Reset</string>
+    <string name="account_scope_reset_confirm_message">Reset these settings to defaults for %1$s on %2$s? Other accounts on this device won\'t be affected.</string>
+    <string name="account_scope_reset_confirm_title">Reset account settings?</string>
     <string name="account_scope_saved_for">Saved for %1$s</string>
     <string name="alpha_body_map_action_next_zone">Next body zone</string>
     <string name="alpha_body_map_action_previous_zone">Previous body zone</string>
@@ -543,6 +546,9 @@
     <string name="buy_linden_configure_billing">Configure Billing</string>
     <string name="buy_linden_confirm_cta">Buy %1$s Now</string>
     <string name="buy_linden_current_balance_label">Current balance</string>
+    <string name="buy_linden_error_purchase_failed">Currency purchase failed.</string>
+    <string name="buy_linden_error_quote_failed">Could not fetch a live quote.</string>
+    <string name="buy_linden_error_service_unavailable">Currency service is unavailable.</string>
     <string name="buy_linden_estimated_cost_label">Estimated cost</string>
     <string name="buy_linden_exact_chip">Exact (%1$s)</string>
     <string name="buy_linden_fetching_quote">Fetching Quote…</string>
@@ -1050,6 +1056,15 @@
     <string name="core_notice_group_join_failed">Could not join group</string>
     <string name="core_notice_group_land_contribution_negative">Land contribution cannot be negative.</string>
     <string name="core_notice_group_leave_failed">Could not leave group</string>
+    <string name="core_notice_guest_handoff_blocked_build_mutation">Object editing and building are blocked while Guest Handoff Mode is active.</string>
+    <string name="core_notice_guest_handoff_blocked_conference_chat">Outgoing conference chat is blocked while Guest Handoff Mode is active.</string>
+    <string name="core_notice_guest_handoff_blocked_group_chat">Outgoing group chat is blocked while Guest Handoff Mode is active.</string>
+    <string name="core_notice_guest_handoff_blocked_instant_message">Outgoing instant messages are blocked while Guest Handoff Mode is active.</string>
+    <string name="core_notice_guest_handoff_blocked_inventory_mutation">Inventory changes are blocked while Guest Handoff Mode is active.</string>
+    <string name="core_notice_guest_handoff_blocked_local_chat">Outgoing chat is blocked while Guest Handoff Mode is active.</string>
+    <string name="core_notice_guest_handoff_blocked_payment">L$ payments are blocked while Guest Handoff Mode is active.</string>
+    <string name="core_notice_guest_handoff_blocked_social_mutation">Social and group changes are blocked while Guest Handoff Mode is active.</string>
+    <string name="core_notice_guest_handoff_blocked_teleport">Teleports are blocked while Guest Handoff Mode is active.</string>
     <plurals name="core_notice_insufficient_balance">
         <item quantity="one">Insufficient balance: L$%1$d required, L$%2$d available.</item>
         <item quantity="other">Insufficient balance: L$%1$d required, L$%2$d available.</item>
@@ -1130,6 +1145,7 @@
     <string name="core_notice_rlva_flying_restricted">RLVa restriction active: flying is disabled</string>
     <string name="core_notice_rlva_gesture_restricted">Playing gestures is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sitting on the ground is blocked by RLVa restrictions.</string>
+    <string name="core_notice_rlva_location_restricted">RLVa restriction active: location actions are blocked</string>
     <string name="core_notice_rlva_outfit_restricted">Changing outfits is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa restriction active: public chat is blocked</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Reordering %1$s layers is blocked by RLVa restrictions.</string>
@@ -2531,13 +2547,21 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA and MSAA paused while Battery Saver is active</string>
     <string name="settings_graphics_aa_summary_constrained">TAA and 4x MSAA are disabled on constrained devices; None and FXAA remain available</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES supports FXAA and 4x MSAA (ES 2.0 supports 4x MSAA); TAA requires Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">OpenGL ES 3.0 uses FXAA instead of 4x MSAA while SSAO, SSR, or depth of field is enabled</string>
+    <string name="settings_graphics_aa_summary_governor_conserve">TAA and MSAA paused while the frame governor is in Conserve mode</string>
     <string name="settings_graphics_aa_summary_thermal">TAA and MSAA paused while thermal protection is active</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Paused while Battery Saver is active to protect battery life</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">Disabled on constrained devices while optional post-FX are capped off</string>
     <string name="settings_graphics_adaptive_exposure_summary_es2">Requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_governor_conserve">Paused while the frame governor is in Conserve mode to protect frame pacing</string>
     <string name="settings_graphics_adaptive_exposure_summary_off">Off — keeps camera exposure fixed to the current environment</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Smoothly adapts camera exposure between bright exteriors and shaded interiors</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">Paused while Battery Saver is active to reduce GPU bandwidth.</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">Disabled on constrained devices to stay within GPU memory bandwidth.</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">Paused while the frame governor is in Conserve mode to protect frame pacing.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">Paused while thermal protection is active to reduce GPU heat.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">Capped at 4x during thermal step-down to keep GPU temperatures steady.</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Match World</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Caps distance for remote avatars and their attachments without reducing world draw distance. Your own avatar always stays visible.</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">World draw distance, frame governor, or RLVa is currently capping the active remote avatar distance.</string>
@@ -2548,6 +2572,7 @@
     <string name="settings_graphics_avatar_lod_tick_range">0.5x–4.0x</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Controls glTF 2.0 PBR materials on avatar attachments independently of world prims and terrain. Base Color skips normal, ORM, and emissive maps.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Device tier, thermal protection, or Battery Saver is currently disabling secondary PBR maps on avatars.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_constrained">Disabled on constrained devices — avatar attachments use legacy Blinn-Phong materials.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Dynamic resolution scaling requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamic sky image-based lighting (IBL) requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_gpu_skinning_active_filament">Rigged avatars &amp; Animesh skin on GPU via Filament\'s core prim materials</string>
@@ -2571,7 +2596,9 @@
     <string name="settings_graphics_badge_governor_conserve">Governor: Conserve</string>
     <string name="settings_graphics_badge_hardware_limit">Hardware limit</string>
     <string name="settings_graphics_badge_high_end_tier">High-End tier</string>
+    <string name="settings_graphics_badge_low_battery">Low battery</string>
     <string name="settings_graphics_badge_thermal_limit">Thermal limit</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">Thermal step-down</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Managed by Android Game Mode (Battery)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Managed by system power saver</string>
     <string name="settings_graphics_bloom_strength_summary_on">Adjusts bloom intensity across OpenGL ES &amp; Filament</string>
@@ -2580,14 +2607,34 @@
     <string name="settings_graphics_dynamic_res_summary_off">Off — always renders at native viewport resolution</string>
     <string name="settings_graphics_dynamic_res_summary_on">Automatically adjusts GPU render scale under heavy scenes to hold smooth FPS</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Managed by thermal protection — 3D render scale reduced to keep device temperatures safe</string>
-    <string name="settings_graphics_effects_budget_summary_battery_saver">Capped at %1$s (%2$d local lights) while Battery Saver is active. Saved preference is preserved.</string>
-    <string name="settings_graphics_effects_budget_summary_constrained">Capped at %1$s (%2$d local lights) on constrained devices. Saved preference is preserved.</string>
-    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES limits %1$s effects to %2$d local lights. Saved preference is preserved.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_balanced">Capped at %1$s (%2$d local lights) while the frame governor is in Balanced mode. Saved preference is preserved.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_conserve">Capped at %1$s (%2$d local lights) while the frame governor is in Conserve mode. Saved preference is preserved.</string>
-    <string name="settings_graphics_effects_budget_summary_thermal">Capped at %1$s (%2$d local lights) while thermal protection is active. Saved preference is preserved.</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">Auto-enabled during thermal step-down (capped at %1$d%% scale) to keep temperatures steady</string>
+    <plurals name="settings_graphics_effects_budget_summary_battery_saver">
+        <item quantity="one">Capped at %1$s (%2$d local light) while Battery Saver is active. Saved preference is preserved.</item>
+        <item quantity="other">Capped at %1$s (%2$d local lights) while Battery Saver is active. Saved preference is preserved.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_constrained">
+        <item quantity="one">Capped at %1$s (%2$d local light) on constrained devices. Saved preference is preserved.</item>
+        <item quantity="other">Capped at %1$s (%2$d local lights) on constrained devices. Saved preference is preserved.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_gles">
+        <item quantity="one">OpenGL ES limits %1$s effects to %2$d local light. Saved preference is preserved.</item>
+        <item quantity="other">OpenGL ES limits %1$s effects to %2$d local lights. Saved preference is preserved.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_balanced">
+        <item quantity="one">Capped at %1$s (%2$d local light) while the frame governor is in Balanced mode. Saved preference is preserved.</item>
+        <item quantity="other">Capped at %1$s (%2$d local lights) while the frame governor is in Balanced mode. Saved preference is preserved.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_conserve">
+        <item quantity="one">Capped at %1$s (%2$d local light) while the frame governor is in Conserve mode. Saved preference is preserved.</item>
+        <item quantity="other">Capped at %1$s (%2$d local lights) while the frame governor is in Conserve mode. Saved preference is preserved.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_thermal">
+        <item quantity="one">Capped at %1$s (%2$d local light) while thermal protection is active. Saved preference is preserved.</item>
+        <item quantity="other">Capped at %1$s (%2$d local lights) while thermal protection is active. Saved preference is preserved.</item>
+    </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">Paused while Battery Saver is active to protect battery life</string>
     <string name="settings_graphics_glow_summary_constrained">Disabled on constrained devices to keep GPU fill-rate within budget</string>
+    <string name="settings_graphics_glow_summary_governor_conserve">Paused while the frame governor is in Conserve mode to protect frame pacing</string>
     <string name="settings_graphics_glow_summary_off">Off — disables bloom post-processing pass</string>
     <string name="settings_graphics_glow_summary_on">Glowing faces bloom — bright emissives soften into the scene</string>
     <string name="settings_graphics_glow_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
@@ -2620,6 +2667,7 @@
     <string name="settings_graphics_max_texture_res_summary">Caps decoded world and avatar texture size (clamped to GPU hardware limits) to balance sharpness and memory</string>
     <string name="settings_graphics_max_texture_res_summary_constrained">Capped at %1$dpx on constrained devices to keep texture memory safe. Saved preference is preserved.</string>
     <string name="settings_graphics_max_texture_res_summary_hardware">Capped at %1$dpx by GPU hardware limits. Saved preference is preserved.</string>
+    <string name="settings_graphics_pbr_materials_summary_constrained">Disabled on constrained devices — using standard non-PBR materials and terrain</string>
     <string name="settings_graphics_pbr_materials_summary_off">Off — uses standard legacy diffuse materials and terrain</string>
     <string name="settings_graphics_pbr_materials_summary_on">Active — renders glTF 2.0 PBR materials and PBR terrain layers</string>
     <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">Auto-disabled on %1$s (requires Vulkan 1.2+) — using standard non-PBR materials and terrain</string>
@@ -2635,6 +2683,7 @@
     <string name="settings_graphics_ssao_summary_battery_saver">Paused while Battery Saver is active to protect frame pacing</string>
     <string name="settings_graphics_ssao_summary_constrained">Disabled on constrained devices to keep GPU frame times within budget</string>
     <string name="settings_graphics_ssao_summary_gles">Screen-space ambient occlusion requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
+    <string name="settings_graphics_ssao_summary_governor_conserve">Paused while the frame governor is in Conserve mode to protect frame pacing</string>
     <string name="settings_graphics_ssao_summary_thermal">Paused while thermal protection is active to keep device temperatures safe</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Enable Atmospheric / Dynamic Sky Lighting above to activate SSR</string>
     <string name="settings_graphics_ssr_summary_off">Off — uses sky IBL reflections only (faster on mobile GPUs)</string>
@@ -3176,6 +3225,8 @@
     <string name="social_profile_display_name_empty_error">Display name cannot be empty.</string>
     <string name="social_profile_display_name_input_label">Display Name (%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">Display name cannot contain line breaks or control characters.</string>
+    <string name="social_profile_display_name_reset">Reset</string>
+    <string name="social_profile_display_name_resetting">Resetting…</string>
     <string name="social_profile_display_name_save">Update Name</string>
     <string name="social_profile_display_name_saving">Updating…</string>
     <string name="social_profile_display_name_too_long_error">Display name must be 31 characters or fewer.</string>
@@ -3423,6 +3474,8 @@
     <string name="social_rlva_hub_title">RLVa Safety Hub</string>
     <string name="social_rlva_last_blocked_preview">Last blocked: %1$s from %2$s</string>
     <string name="social_rlva_log_clear">Clear Log</string>
+    <string name="social_rlva_log_clear_confirm_message">This permanently removes all recorded RLVa command audit entries for this session.</string>
+    <string name="social_rlva_log_clear_confirm_title">Clear RLVa command log?</string>
     <string name="social_rlva_log_empty">No RLVa commands recorded yet in this session.</string>
     <string name="social_rlva_log_entry_meta" translatable="false">%1$s · %2$s</string>
     <string name="social_rlva_log_owner_trusted">Owner trusted</string>

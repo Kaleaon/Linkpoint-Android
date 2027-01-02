@@ -77,9 +77,21 @@ data class UiSoundRowEffectiveState(
             settings: AudioSettings,
             notificationToneUris: Map<BackgroundNotificationChannel, String?>,
             channelOverride: BackgroundNotificationChannel? = null,
+        ): UiSoundRowEffectiveState = resolve(
+            effect = effect,
+            settings = settings,
+            channelOverride = channelOverride,
+            notificationToneProvider = { notificationToneUris[it] },
+        )
+
+        fun resolve(
+            effect: UiSoundEffect,
+            settings: AudioSettings,
+            channelOverride: BackgroundNotificationChannel? = null,
+            notificationToneProvider: (BackgroundNotificationChannel) -> String?,
         ): UiSoundRowEffectiveState {
             val effectiveChannel = channelOverride ?: LocalUiSoundSynthesizer.notificationChannelFor(effect)
-            val channelToneUri = effectiveChannel?.let { notificationToneUris[it] }
+            val channelToneUri = effectiveChannel?.let(notificationToneProvider)
             return resolve(
                 effect = effect,
                 settings = settings,

@@ -353,6 +353,8 @@ internal fun OfflineDressingRoomSheet(
         paneTitle = displayTitle,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         hingeSafe = false,
+        dimBehind = !isTabletOrDesktop,
+        blurBackdrop = true,
     ) { dismiss ->
         HingeSafeModalFrame(
             paneContentAlignment = Alignment.Center,
@@ -574,6 +576,7 @@ private fun DressingRoomHeader(
         }
         ThemedIconButton(
             onClick = onClose,
+            // ui-audio-quiet: closing modal sheet emits sheet close transition audio
             playInteractionSound = false,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

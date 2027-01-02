@@ -431,12 +431,23 @@ object AutoPilotAnnouncementHelper {
         waypoint: WaypointTarget?,
         autoPilotState: AutoPilotState,
         labels: AutoPilotAnnouncementLabels = AutoPilotAnnouncementLabels(),
+        hideLocation: Boolean = false,
+        hiddenLocationLabel: String = "Location Hidden",
     ): TransitionSnapshot {
         if (waypoint != null) {
             val destLabel = waypoint.label?.takeIf { it.isNotBlank() }
-                ?: "(${waypoint.x.roundToInt()}, ${waypoint.y.roundToInt()})"
+                ?: if (hideLocation) {
+                    hiddenLocationLabel
+                } else {
+                    "(${waypoint.x.roundToInt()}, ${waypoint.y.roundToInt()})"
+                }
+            val key = if (hideLocation) {
+                "waypoint:hidden:$destLabel"
+            } else {
+                "waypoint:$destLabel:${waypoint.x.roundToInt()}:${waypoint.y.roundToInt()}"
+            }
             return TransitionSnapshot(
-                key = "waypoint:$destLabel:${waypoint.x.roundToInt()}:${waypoint.y.roundToInt()}",
+                key = key,
                 active = true,
                 activeAnnouncement = labels.walkingToWaypoint.autoPilotAnnounceFormat(destLabel),
                 stoppedAnnouncement = labels.waypointEnded,

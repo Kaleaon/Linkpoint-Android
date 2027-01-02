@@ -18,7 +18,7 @@ internal fun AdaptiveFrameGovernor.BudgetTier.toOffscreenPassBudgetTier(): Offsc
 }
 
 /**
- * Pure-Kotlin per-frame candidate inputs for all eight offscreen passes coordinated within a single
+ * Pure-Kotlin per-frame candidate inputs for all nine offscreen passes coordinated within a single
  * `beginFrame`..`endFrame` command buffer.
  */
 internal data class OffscreenFramePassCandidates(
@@ -45,11 +45,12 @@ internal data class OffscreenFramePassCandidates(
     val localProbeEligible: Boolean = false,
     val localProbePrefiltering: Boolean = false,
     val localProbeMissingTarget: Boolean = false,
+    val godRaysEligible: Boolean = false,
 )
 
 /**
  * Coordinates the shared [OffscreenPassBudgetArbiter] across `runPreViewFramePasses` and
- * `renderMonoOffscreenPassesAndMainView` (including `renderExternalOnlyFrame`) so all eight
+ * `renderMonoOffscreenPassesAndMainView` (including `renderExternalOnlyFrame`) so all nine
  * offscreen passes consume from one per-frame cost budget.
  */
 internal class OffscreenPassFrameCoordinator(
@@ -129,9 +130,36 @@ internal class OffscreenPassFrameCoordinator(
                 missingOrInvalidTarget = candidates.localProbeMissingTarget,
                 isOptional = true,
             ),
+            OffscreenPassRequest(
+                pass = OffscreenPassKind.GOD_RAYS,
+                eligible = candidates.godRaysEligible,
+                costUnits = FilamentRenderPolicy.OFFSCREEN_PASS_SINGLE_VIEW_COST,
+                missingOrInvalidTarget = false,
+                isOptional = true,
+            ),
         )
         return arbiter.planFrame(budgetCapUnits = budgetCap, requests = requests)
     }
+}
+
+/**
+ * Per-frame action for Filament half-resolution god rays, separating budget deferral (which
+ * detaches the half-res composite while keeping the heavier direct full-res fallback suppressed)
+ * from feature disable or hardware-unsupported fallback.
+ */
+internal enum class FilamentGodRaysFrameAction {
+    EXECUTE_HALF_RES,
+    DEFER_SUPPRESS_DIRECT_FALLBACK,
+    DISABLE_AND_RELEASE_TARGET,
+}
+
+internal fun resolveFilamentGodRaysFrameAction(
+    runHalfResGodRays: Boolean,
+    executeGodRaysInPlan: Boolean,
+): FilamentGodRaysFrameAction = when {
+    !runHalfResGodRays -> FilamentGodRaysFrameAction.DISABLE_AND_RELEASE_TARGET
+    executeGodRaysInPlan -> FilamentGodRaysFrameAction.EXECUTE_HALF_RES
+    else -> FilamentGodRaysFrameAction.DEFER_SUPPRESS_DIRECT_FALLBACK
 }
 
 /** A deferred pass may retain the previous reflection only for the same mirror. */

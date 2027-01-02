@@ -3,6 +3,8 @@ package app.linkpoint.viewer
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.mcp.AutomationScheduleWindow
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -464,5 +466,330 @@ class CompanionGroupNoticeRulesTest {
         manager.flushPendingGroupDigests(nowMs)
         assertEquals(3, poster.postEvents.size)
         assertFalse(manager.pendingGroupDigests.containsKey(companionDigestKey))
+    }
+
+    @Test
+    fun primaryLogoutClearsOnlyPrimaryDigestsAndPreservesCompanionDigests() = runTest {
+        val poster = RecordingPoster()
+        val primarySession = ViewerSession(http = UrlConnectionHttp(), scope = backgroundScope)
+        val companionSession = ViewerSession(http = UrlConnectionHttp(), scope = backgroundScope)
+        val sessionStateFlow = MutableStateFlow(ConnectionState.CONNECTED)
+        val scopeAria = "osgrid|aria.trader"
+        val groupId = UUID.randomUUID()
+        var nowMs = 1_700_000_000_000L
+        val digestRule = GroupNotificationRule(
+            deliveryMode = GroupNotificationDeliveryMode.BATCHED_DIGEST,
+            digestIntervalMinutes = 15,
+        )
+        val policy = CompanionAlertFilterPolicy(
+            sessionProvider = { scope -> if (scope == scopeAria) companionSession else null },
+            vipFriendIdsLoader = { emptySet() },
+            gridScopeForAccount = { "osgrid" },
+            primaryGridScopeProvider = { "agni" },
+            primaryIsGroupMuted = { _, _ -> false },
+            groupMuteRulesLoader = { _, _ -> emptyMap() },
+            clock = { nowMs },
+            avatarNameFallbackProvider = { scope -> if (scope == scopeAria) "Aria.Trader" else null },
+            groupNotificationRulesLoader = { gridScope, _ ->
+                if (gridScope == "osgrid") mapOf(groupId to digestRule) else emptyMap()
+            },
+        )
+        val manager = BackgroundNotificationManager(
+            session = primarySession,
+            scope = backgroundScope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            clock = { nowMs },
+            localTimeProvider = { LocalWallClockTime(minuteOfDay = 14 * 60, dayOfWeek = 3) },
+            sessionStateFlow = sessionStateFlow,
+            companionFilterPolicy = policy,
+            groupNotificationRuleProvider = { digestRule },
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+        manager.start()
+        runCurrent()
+
+        val primaryKey = BackgroundNotificationManager.PendingGroupDigestKey.primary(groupId)
+        val companionKey = BackgroundNotificationManager.PendingGroupDigestKey.companion(scopeAria, groupId)
+
+        manager.onIncomingGroupMessage(
+            groupId = groupId,
+            groupName = "Builders Guild",
+            entry = GroupChatEntry(
+                id = 1L,
+                groupId = groupId,
+                fromId = UUID.randomUUID(),
+                fromName = "PrimarySender",
+                text = "Primary digest item",
+                outgoing = false,
+                timestampMs = nowMs,
+            ),
+        )
+        manager.onCompanionGroupNotice(scopeAria, "Aria.Trader", notice(groupId, "Companion update", "Must survive primary logout", nowMs + 1_000L))
+        runCurrent()
+
+        val primaryJob = requireNotNull(manager.pendingGroupDigestFlushJobs[primaryKey])
+        val companionJob = requireNotNull(manager.pendingGroupDigestFlushJobs[companionKey])
+        assertTrue(manager.pendingGroupDigests.containsKey(primaryKey))
+        assertTrue(manager.pendingGroupDigests.containsKey(companionKey))
+        assertTrue(primaryJob.isActive)
+        assertTrue(companionJob.isActive)
+
+        // Primary logout clears only primary digests and preserves companion digests.
+        sessionStateFlow.value = ConnectionState.LOGGING_OUT
+        runCurrent()
+
+        assertFalse(manager.pendingGroupDigests.containsKey(primaryKey))
+        assertTrue(primaryJob.isCancelled)
+        assertTrue(manager.pendingGroupDigests.containsKey(companionKey))
+        assertTrue(companionJob.isActive)
+        assertTrue(poster.postEvents.isEmpty())
+
+        // Companion digest still delivers when its digest interval elapses.
+        nowMs += 16L * 60_000L
+        advanceTimeBy(16L * 60_000L)
+        runCurrent()
+
+        assertEquals(1, poster.postEvents.size)
+        val snapshot = poster.postEvents.single().first
+        assertEquals(BackgroundNotificationManager.companionGroupNoticeKey(scopeAria, groupId), snapshot.conversationKey)
+        assertTrue(snapshot.inboxLines.any { "Companion update" in it })
+        assertFalse(manager.pendingGroupDigests.containsKey(companionKey))
+    }
+
+    @Test
+    fun onAppForegroundedPreservesCompanionDigestsAndDefersFlushUntilBackgrounded() = runTest {
+        val poster = RecordingPoster()
+        val primarySession = ViewerSession(http = UrlConnectionHttp(), scope = backgroundScope)
+        val companionSession = ViewerSession(http = UrlConnectionHttp(), scope = backgroundScope)
+        val appInForeground = MutableStateFlow(false)
+        val scopeAria = "osgrid|aria.trader"
+        val primaryGroupId = UUID.randomUUID()
+        val overdueGroupId = UUID.randomUUID()
+        val laterGroupId = UUID.randomUUID()
+        var nowMs = 1_700_000_000_000L
+
+        val fifteenMinuteRule = GroupNotificationRule(
+            deliveryMode = GroupNotificationDeliveryMode.BATCHED_DIGEST,
+            digestIntervalMinutes = 15,
+        )
+        val thirtyMinuteRule = GroupNotificationRule(
+            deliveryMode = GroupNotificationDeliveryMode.BATCHED_DIGEST,
+            digestIntervalMinutes = 30,
+        )
+        val osGridRules = mapOf(
+            overdueGroupId to fifteenMinuteRule,
+            laterGroupId to thirtyMinuteRule,
+        )
+        val policy = CompanionAlertFilterPolicy(
+            sessionProvider = { scope -> if (scope == scopeAria) companionSession else null },
+            vipFriendIdsLoader = { emptySet() },
+            gridScopeForAccount = { "osgrid" },
+            primaryGridScopeProvider = { "agni" },
+            primaryIsGroupMuted = { _, _ -> false },
+            groupMuteRulesLoader = { _, _ -> emptyMap() },
+            clock = { nowMs },
+            avatarNameFallbackProvider = { scope -> if (scope == scopeAria) "Aria.Trader" else null },
+            groupNotificationRulesLoader = { gridScope, _ ->
+                if (gridScope == "osgrid") osGridRules else emptyMap()
+            },
+        )
+        val manager = BackgroundNotificationManager(
+            session = primarySession,
+            scope = backgroundScope,
+            appInForeground = appInForeground,
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            clock = { nowMs },
+            localTimeProvider = { LocalWallClockTime(minuteOfDay = 14 * 60, dayOfWeek = 3) },
+            sessionStateFlow = MutableStateFlow(ConnectionState.CONNECTED),
+            companionFilterPolicy = policy,
+            groupNotificationRuleProvider = { fifteenMinuteRule },
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+
+        val primaryKey = BackgroundNotificationManager.PendingGroupDigestKey.primary(primaryGroupId)
+        val overdueKey = BackgroundNotificationManager.PendingGroupDigestKey.companion(scopeAria, overdueGroupId)
+        val laterKey = BackgroundNotificationManager.PendingGroupDigestKey.companion(scopeAria, laterGroupId)
+
+        manager.onIncomingGroupMessage(
+            groupId = primaryGroupId,
+            groupName = "Primary Guild",
+            entry = GroupChatEntry(
+                id = 1L,
+                groupId = primaryGroupId,
+                fromId = UUID.randomUUID(),
+                fromName = "Alice",
+                text = "Primary message cleared on foreground",
+                outgoing = false,
+                timestampMs = nowMs,
+            ),
+        )
+        manager.onCompanionGroupNotice(scopeAria, "Aria.Trader", notice(overdueGroupId, "Overdue alt notice", "Deferred in foreground", nowMs + 1_000L, groupName = "Overdue Guild"))
+        manager.onCompanionGroupNotice(scopeAria, "Aria.Trader", notice(laterGroupId, "Later alt notice", "Rescheduled on background", nowMs + 2_000L, groupName = "Later Guild"))
+        runCurrent()
+
+        val primaryJob = requireNotNull(manager.pendingGroupDigestFlushJobs[primaryKey])
+        assertTrue(manager.pendingGroupDigests.containsKey(primaryKey))
+        assertTrue(manager.pendingGroupDigests.containsKey(overdueKey))
+        assertTrue(manager.pendingGroupDigests.containsKey(laterKey))
+
+        // Foregrounding clears primary non-bubble digest while keeping companion digests intact.
+        appInForeground.value = true
+        manager.onAppForegrounded()
+        runCurrent()
+
+        assertFalse(manager.pendingGroupDigests.containsKey(primaryKey))
+        assertTrue(primaryJob.isCancelled)
+        assertTrue(manager.pendingGroupDigests.containsKey(overdueKey))
+        assertTrue(manager.pendingGroupDigests.containsKey(laterKey))
+        assertTrue(poster.postEvents.isEmpty())
+
+        // The 15-minute companion timer fires while the app is still foregrounded: it must defer, not drop.
+        nowMs += 16L * 60_000L
+        advanceTimeBy(16L * 60_000L)
+        runCurrent()
+
+        assertTrue("Companion digest must not post while app is foregrounded", poster.postEvents.isEmpty())
+        assertTrue("Overdue companion digest must remain queued after foreground timer fires", manager.pendingGroupDigests.containsKey(overdueKey))
+        assertTrue("Not-yet-due companion digest must remain queued", manager.pendingGroupDigests.containsKey(laterKey))
+
+        // Returning to background delivers the overdue companion digest immediately and reschedules the later one.
+        appInForeground.value = false
+        manager.onAppBackgrounded()
+        runCurrent()
+
+        assertEquals(1, poster.postEvents.size)
+        val overdueSnapshot = poster.postEvents[0].first
+        assertEquals(BackgroundNotificationManager.companionGroupNoticeKey(scopeAria, overdueGroupId), overdueSnapshot.conversationKey)
+        assertTrue(overdueSnapshot.inboxLines.any { "Overdue alt notice" in it })
+        assertFalse(manager.pendingGroupDigests.containsKey(overdueKey))
+        assertTrue(manager.pendingGroupDigests.containsKey(laterKey))
+        val rescheduledLaterJob = requireNotNull(manager.pendingGroupDigestFlushJobs[laterKey])
+        assertTrue(rescheduledLaterJob.isActive)
+
+        // Advancing past the remaining 14 minutes delivers the rescheduled companion digest.
+        nowMs += 15L * 60_000L
+        advanceTimeBy(15L * 60_000L)
+        runCurrent()
+
+        assertEquals(2, poster.postEvents.size)
+        val laterSnapshot = poster.postEvents[1].first
+        assertEquals(BackgroundNotificationManager.companionGroupNoticeKey(scopeAria, laterGroupId), laterSnapshot.conversationKey)
+        assertTrue(laterSnapshot.inboxLines.any { "Later alt notice" in it })
+        assertFalse(manager.pendingGroupDigests.containsKey(laterKey))
+    }
+
+    @Test
+    fun foregroundCompanionFlushStillClearsBucketOnDndDisabledGroupNotificationsOrDisconnect() = runTest {
+        val poster = RecordingPoster()
+        val primarySession = ViewerSession(http = UrlConnectionHttp(), scope = backgroundScope)
+        val ariaSession = ViewerSession(http = UrlConnectionHttp(), scope = backgroundScope)
+        val kaiSession = ViewerSession(http = UrlConnectionHttp(), scope = backgroundScope)
+        val appInForeground = MutableStateFlow(false)
+        val notifyGroupChat = MutableStateFlow(true)
+        val scopeAria = "osgrid|aria.trader"
+        val scopeKai = "osgrid|kai.builder"
+        val groupId = UUID.randomUUID()
+        var nowMs = 1_700_000_000_000L
+        val digestRule = GroupNotificationRule(
+            deliveryMode = GroupNotificationDeliveryMode.BATCHED_DIGEST,
+            digestIntervalMinutes = 15,
+        )
+        val policy = CompanionAlertFilterPolicy(
+            sessionProvider = { scope ->
+                when (scope) {
+                    scopeAria -> ariaSession
+                    scopeKai -> kaiSession
+                    else -> null
+                }
+            },
+            vipFriendIdsLoader = { emptySet() },
+            gridScopeForAccount = { "osgrid" },
+            primaryGridScopeProvider = { "agni" },
+            primaryIsGroupMuted = { _, _ -> false },
+            groupMuteRulesLoader = { _, _ -> emptyMap() },
+            clock = { nowMs },
+            avatarNameFallbackProvider = { scope ->
+                when (scope) {
+                    scopeAria -> "Aria.Trader"
+                    scopeKai -> "Kai.Builder"
+                    else -> null
+                }
+            },
+            groupNotificationRulesLoader = { gridScope, _ ->
+                if (gridScope == "osgrid") mapOf(groupId to digestRule) else emptyMap()
+            },
+        )
+        val manager = BackgroundNotificationManager(
+            session = primarySession,
+            scope = backgroundScope,
+            appInForeground = appInForeground,
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = notifyGroupChat,
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            clock = { nowMs },
+            localTimeProvider = { LocalWallClockTime(minuteOfDay = 14 * 60, dayOfWeek = 3) },
+            sessionStateFlow = MutableStateFlow(ConnectionState.CONNECTED),
+            companionFilterPolicy = policy,
+            groupNotificationRuleProvider = { digestRule },
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+        val ariaKey = BackgroundNotificationManager.PendingGroupDigestKey.companion(scopeAria, groupId)
+        val kaiKey = BackgroundNotificationManager.PendingGroupDigestKey.companion(scopeKai, groupId)
+
+        // 1. Companion DND enabled while foregrounded must clear the bucket instead of deferring it.
+        manager.onCompanionGroupNotice(scopeAria, "Aria.Trader", notice(groupId, "DND notice", "Cleared in foreground", nowMs))
+        assertTrue(manager.pendingGroupDigests.containsKey(ariaKey))
+        appInForeground.value = true
+        manager.onAppForegrounded()
+        ariaSession.setDoNotDisturb(true)
+        manager.flushPendingGroupDigests(nowMs)
+        assertFalse(manager.pendingGroupDigests.containsKey(ariaKey))
+        assertTrue(poster.postEvents.isEmpty())
+
+        // 2. Group notifications disabled while foregrounded must clear the bucket instead of deferring it.
+        ariaSession.setDoNotDisturb(false)
+        appInForeground.value = false
+        nowMs += 1_000L
+        manager.onCompanionGroupNotice(scopeAria, "Aria.Trader", notice(groupId, "Disabled notice", "Cleared in foreground", nowMs))
+        assertTrue(manager.pendingGroupDigests.containsKey(ariaKey))
+        appInForeground.value = true
+        manager.onAppForegrounded()
+        notifyGroupChat.value = false
+        manager.flushPendingGroupDigests(nowMs)
+        assertFalse(manager.pendingGroupDigests.containsKey(ariaKey))
+        assertTrue(poster.postEvents.isEmpty())
+
+        // 3. Companion disconnect clears only its own scope, and cancelAllBackgroundNotifications clears all remaining buckets.
+        notifyGroupChat.value = true
+        appInForeground.value = false
+        nowMs += 1_000L
+        manager.onCompanionGroupNotice(scopeAria, "Aria.Trader", notice(groupId, "Aria queued", "Cleared on Aria disconnect", nowMs))
+        manager.onCompanionGroupNotice(scopeKai, "Kai.Builder", notice(groupId, "Kai queued", "Cleared on cancelAll", nowMs + 1_000L))
+        assertTrue(manager.pendingGroupDigests.containsKey(ariaKey))
+        assertTrue(manager.pendingGroupDigests.containsKey(kaiKey))
+
+        appInForeground.value = true
+        manager.onAppForegrounded()
+        manager.clearCompanionNotifications(scopeAria)
+        assertFalse(manager.pendingGroupDigests.containsKey(ariaKey))
+        assertTrue(manager.pendingGroupDigests.containsKey(kaiKey))
+
+        manager.cancelAllBackgroundNotifications()
+        assertFalse(manager.pendingGroupDigests.containsKey(kaiKey))
+        assertTrue(poster.postEvents.isEmpty())
     }
 }

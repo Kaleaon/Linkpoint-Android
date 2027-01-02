@@ -134,6 +134,10 @@ internal class LocalGridImportedAssetStore(
         committed
     }
 
+    fun contains(assetId: UUID): Boolean = synchronized(lock) {
+        assetId in entries
+    }
+
     fun get(assetId: UUID): ByteArray? = synchronized(lock) {
         entries[assetId]?.bytes
     }

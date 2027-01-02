@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">تم التقاط عنصر التحكم. استخدم الأسهم للضبط وزر الرجوع للخروج.</string>
     <string name="account_scope_grid_subtitle">%1$s · تنطبق التغييرات على هذا الحساب فقط</string>
     <string name="account_scope_reset_action">إعادة تعيين لهذا الحساب</string>
+    <string name="account_scope_reset_confirm_action">إعادة تعيين</string>
+    <string name="account_scope_reset_confirm_message">هل تريد إعادة تعيين هذه الإعدادات إلى القيم الافتراضية للمستخدم %1$s على %2$s؟ لن تتأثر الحسابات الأخرى على هذا الجهاز.</string>
+    <string name="account_scope_reset_confirm_title">إعادة تعيين إعدادات الحساب؟</string>
     <string name="account_scope_saved_for">محفوظ لحساب %1$s</string>
     <string name="alpha_body_map_action_next_zone">منطقة الجسم التالية</string>
     <string name="alpha_body_map_action_previous_zone">منطقة الجسم السابقة</string>
@@ -567,6 +570,9 @@
     <string name="buy_linden_configure_billing">إعداد الفوترة</string>
     <string name="buy_linden_confirm_cta">اشترِ %1$s الآن</string>
     <string name="buy_linden_current_balance_label">الرصيد الحالي</string>
+    <string name="buy_linden_error_purchase_failed">فشلت عملية شراء العملة.</string>
+    <string name="buy_linden_error_quote_failed">تعذر جلب عرض السعر المباشر.</string>
+    <string name="buy_linden_error_service_unavailable">خدمة العملة غير متاحة حاليًا.</string>
     <string name="buy_linden_estimated_cost_label">التكلفة التقديرية</string>
     <string name="buy_linden_exact_chip">بالضبط (%1$s)</string>
     <string name="buy_linden_fetching_quote">جارٍ جلب السعر…</string>
@@ -1099,6 +1105,15 @@
     <string name="core_notice_group_join_failed">تعذر الانضمام إلى المجموعة</string>
     <string name="core_notice_group_land_contribution_negative">لا يمكن أن تكون مساهمة الأرض سالبة.</string>
     <string name="core_notice_group_leave_failed">تعذر مغادرة المجموعة</string>
+    <string name="core_notice_guest_handoff_blocked_build_mutation">تعديل الكائنات والبناء محظوران أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_conference_chat">دردشة المؤتمرات الصادرة محظورة أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_group_chat">دردشة المجموعات الصادرة محظورة أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_instant_message">الرسائل الفورية الصادرة محظورة أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_inventory_mutation">تعديلات المخزون محظورة أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_local_chat">الدردشة الصادرة محظورة أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_payment">مدفوعات &#x2066;L$&#x2069; محظورة أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_social_mutation">التغييرات الاجتماعية وتغييرات المجموعات محظورة أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_teleport">الانتقال الفوري محظور أثناء تفعيل وضع تسليم الضيف.</string>
     <plurals name="core_notice_insufficient_balance">
         <item quantity="zero">رصيد غير كافٍ: لا يوجد مبلغ مطلوب (&#x2066;L$%1$d&#x2069;)، المتاح &#x2066;L$%2$d&#x2069;.</item>
         <item quantity="one">رصيد غير كافٍ: المطلوب ليندِن واحد (&#x2066;L$%1$d&#x2069;) والمتاح &#x2066;L$%2$d&#x2069;.</item>
@@ -1195,6 +1210,7 @@
     <string name="core_notice_rlva_flying_restricted">قيود RLVa نشطة: الطيران معطّل</string>
     <string name="core_notice_rlva_gesture_restricted">تشغيل الإيماءات محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">الجلوس على الأرض محظور بقيود RLVa.</string>
+    <string name="core_notice_rlva_location_restricted">قيود RLVa نشطة: إجراءات الموقع محظورة</string>
     <string name="core_notice_rlva_outfit_restricted">تغيير الأزياء محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">قيود RLVa نشطة: الدردشة العامة محظورة</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">إعادة ترتيب طبقات %1$s محظورة بقيود RLVa.</string>
@@ -2909,13 +2925,21 @@
     <string name="settings_graphics_aa_summary_battery_saver">يتوقف TAA وMSAA مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_aa_summary_constrained">يتم تعطيل TAA وMSAA 4x على الأجهزة المحدودة؛ بينما يظل خيار بلا وFXAA متاحين</string>
     <string name="settings_graphics_aa_summary_gles">يدعم OpenGL ES وضعَي FXAA و4x MSAA (ويدعم ES 2.0 وضع 4x MSAA)؛ ويتطلب TAA محرك Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">يستخدم OpenGL ES 3.0 وضع FXAA بدلاً من 4x MSAA أثناء تفعيل SSAO أو SSR أو عمق المجال</string>
+    <string name="settings_graphics_aa_summary_governor_conserve">توقف TAA وMSAA مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير</string>
     <string name="settings_graphics_aa_summary_thermal">يتوقف TAA وMSAA مؤقتاً أثناء تفعيل الحماية الحرارية</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفر البطارية لحماية عمر البطارية</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">معطل على الأجهزة محدودة الموارد أثناء تقييد تأثيرات ما بعد المعالجة الاختيارية</string>
     <string name="settings_graphics_adaptive_exposure_summary_es2">يتطلب OpenGL ES 3.0 أو أحدث (غير متاح على OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_governor_conserve">متوقف مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير لحماية وتيرة الإطارات</string>
     <string name="settings_graphics_adaptive_exposure_summary_off">إيقاف — يُبقي تعريض الكاميرا ثابتًا على البيئة الحالية</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">يُكيّف تعريض الكاميرا بسلاسة بين الأماكن الخارجية الساطعة والداخلية المظللة</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">متوقف مؤقتًا أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">مُوقَف مؤقتًا أثناء تفعيل موفّر البطارية لتقليل استهلاك نطاق معالج الرسوميات.</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">مُعطَّل على الأجهزة محدودة الموارد للبقاء ضمن نطاق ذاكرة معالج الرسوميات.</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">مُوقَف مؤقتًا أثناء وضع التوفير في منظّم الإطارات لحماية سلاسة الأداء.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">مُوقَف مؤقتًا أثناء الحماية الحرارية لتقليل حرارة معالج الرسوميات.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">مُحدَّد عند 4x أثناء الخفض الحراري المسبق للحفاظ على استقرار حرارة معالج الرسوميات.</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">مطابقة العالم</string>
     <string name="settings_graphics_avatar_draw_distance_summary">يحدّ المسافة للأفاتارات البعيدة ومرفقاتها دون تقليل مسافة رسم العالم. يظل أفاتارك مرئياً دائماً.</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">تقوم مسافة رسم العالم أو منظّم الإطارات أو RLVa حاليًا بتقييد مسافة عرض الأفاتار البعيد النشطة.</string>
@@ -2926,6 +2950,7 @@
     <string name="settings_graphics_avatar_lod_tick_range">&#x2066;0.5–4.0&#x2069; ضعف</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">يتحكم بمواد glTF 2.0 PBR على مرفقات الأفاتار بشكل مستقل عن كائنات العالم والتضاريس. خيار اللون الأساسي يتخطى خرائط Normal وORM والانبعاث.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">فئة الجهاز أو الحماية الحرارية أو موفر البطارية تعطل حالياً خرائط PBR الثانوية على الأفاتارات.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_constrained">معطل على الأجهزة محدودة الموارد — تستخدم ملحقات الأفاتار مواد Blinn-Phong التقليدية.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">يتطلب تحجيم الدقة الديناميكي OpenGL ES 3.0+ (غير متوفر على OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">تتطلب إضاءة السماء الديناميكية القائمة على الصور (IBL) OpenGL ES 3.0+ (غير متوفر على OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_gpu_skinning_active_filament">تحريك الأفاتار وAnimesh على معالج الرسوميات عبر مواد Filament الأساسية</string>
@@ -2949,7 +2974,9 @@
     <string name="settings_graphics_badge_governor_conserve">المنظّم: توفير</string>
     <string name="settings_graphics_badge_hardware_limit">حد العتاد</string>
     <string name="settings_graphics_badge_high_end_tier">فئة عالية الأداء</string>
+    <string name="settings_graphics_badge_low_battery">بطارية منخفضة</string>
     <string name="settings_graphics_badge_thermal_limit">حدّ الحرارة</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">خفض حراري مسبق</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">يُدار بواسطة وضع ألعاب Android (البطارية)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">يُدار بواسطة موفر طاقة النظام</string>
     <string name="settings_graphics_bloom_strength_summary_on">يضبط شدة التوهج في OpenGL ES وFilament</string>
@@ -2958,14 +2985,58 @@
     <string name="settings_graphics_dynamic_res_summary_off">متوقف — يصيّر دائماً بدقة العرض الأصلية</string>
     <string name="settings_graphics_dynamic_res_summary_on">يضبط مقياس تصيير وحدة الرسوميات تلقائياً في المشاهد الثقيلة للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">تديره الحماية الحرارية — تم تقليل مقياس التصيير ثلاثي الأبعاد للحفاظ على حرارة آمنة للجهاز</string>
-    <string name="settings_graphics_effects_budget_summary_battery_saver">محدود عند %1$s (%2$d أضواء محلية) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</string>
-    <string name="settings_graphics_effects_budget_summary_constrained">محدود عند %1$s (%2$d أضواء محلية) على الأجهزة محدودة الموارد. يتم حفظ التفضيل المحفوظ.</string>
-    <string name="settings_graphics_effects_budget_summary_gles">يحد OpenGL ES تأثيرات %1$s إلى %2$d أضواء محلية. يتم حفظ التفضيل المحفوظ.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_balanced">محدود عند %1$s (%2$d أضواء محلية) أثناء عمل منظم الإطارات في الوضع المتوازن. يتم حفظ التفضيل المحفوظ.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_conserve">محدود عند %1$s (%2$d أضواء محلية) أثناء عمل منظم الإطارات في وضع التوفير. يتم حفظ التفضيل المحفوظ.</string>
-    <string name="settings_graphics_effects_budget_summary_thermal">محدود عند %1$s (%2$d أضواء محلية) أثناء تفعيل الحماية الحرارية. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">مُفعَّل تلقائيًا أثناء الخفض الحراري المسبق (بحد أقصى %1$d%%) للحفاظ على استقرار الحرارة</string>
+    <plurals name="settings_graphics_effects_budget_summary_battery_saver">
+        <item quantity="zero">محدود عند %1$s (%2$d ضوء محلي) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="one">محدود عند %1$s (ضوء محلي واحد %2$d) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="two">محدود عند %1$s (%2$d ضوءان محليان) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="few">محدود عند %1$s (%2$d أضواء محلية) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="many">محدود عند %1$s (%2$d ضوءًا محليًا) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="other">محدود عند %1$s (%2$d ضوء محلي) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_constrained">
+        <item quantity="zero">محدود عند %1$s (%2$d ضوء محلي) على الأجهزة محدودة الموارد. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="one">محدود عند %1$s (ضوء محلي واحد %2$d) على الأجهزة محدودة الموارد. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="two">محدود عند %1$s (%2$d ضوءان محليان) على الأجهزة محدودة الموارد. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="few">محدود عند %1$s (%2$d أضواء محلية) على الأجهزة محدودة الموارد. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="many">محدود عند %1$s (%2$d ضوءًا محليًا) على الأجهزة محدودة الموارد. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="other">محدود عند %1$s (%2$d ضوء محلي) على الأجهزة محدودة الموارد. يتم حفظ التفضيل المحفوظ.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_gles">
+        <item quantity="zero">يحد OpenGL ES تأثيرات %1$s إلى %2$d ضوء محلي. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="one">يحد OpenGL ES تأثيرات %1$s إلى ضوء محلي واحد (%2$d). يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="two">يحد OpenGL ES تأثيرات %1$s إلى ضوءين محليين (%2$d). يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="few">يحد OpenGL ES تأثيرات %1$s إلى %2$d أضواء محلية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="many">يحد OpenGL ES تأثيرات %1$s إلى %2$d ضوءًا محليًا. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="other">يحد OpenGL ES تأثيرات %1$s إلى %2$d ضوء محلي. يتم حفظ التفضيل المحفوظ.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_balanced">
+        <item quantity="zero">محدود عند %1$s (%2$d ضوء محلي) أثناء عمل منظم الإطارات في الوضع المتوازن. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="one">محدود عند %1$s (ضوء محلي واحد %2$d) أثناء عمل منظم الإطارات في الوضع المتوازن. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="two">محدود عند %1$s (%2$d ضوءان محليان) أثناء عمل منظم الإطارات في الوضع المتوازن. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="few">محدود عند %1$s (%2$d أضواء محلية) أثناء عمل منظم الإطارات في الوضع المتوازن. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="many">محدود عند %1$s (%2$d ضوءًا محليًا) أثناء عمل منظم الإطارات في الوضع المتوازن. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="other">محدود عند %1$s (%2$d ضوء محلي) أثناء عمل منظم الإطارات في الوضع المتوازن. يتم حفظ التفضيل المحفوظ.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_conserve">
+        <item quantity="zero">محدود عند %1$s (%2$d ضوء محلي) أثناء عمل منظم الإطارات في وضع التوفير. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="one">محدود عند %1$s (ضوء محلي واحد %2$d) أثناء عمل منظم الإطارات في وضع التوفير. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="two">محدود عند %1$s (%2$d ضوءان محليان) أثناء عمل منظم الإطارات في وضع التوفير. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="few">محدود عند %1$s (%2$d أضواء محلية) أثناء عمل منظم الإطارات في وضع التوفير. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="many">محدود عند %1$s (%2$d ضوءًا محليًا) أثناء عمل منظم الإطارات في وضع التوفير. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="other">محدود عند %1$s (%2$d ضوء محلي) أثناء عمل منظم الإطارات في وضع التوفير. يتم حفظ التفضيل المحفوظ.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_thermal">
+        <item quantity="zero">محدود عند %1$s (%2$d ضوء محلي) أثناء تفعيل الحماية الحرارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="one">محدود عند %1$s (ضوء محلي واحد %2$d) أثناء تفعيل الحماية الحرارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="two">محدود عند %1$s (%2$d ضوءان محليان) أثناء تفعيل الحماية الحرارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="few">محدود عند %1$s (%2$d أضواء محلية) أثناء تفعيل الحماية الحرارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="many">محدود عند %1$s (%2$d ضوءًا محليًا) أثناء تفعيل الحماية الحرارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="other">محدود عند %1$s (%2$d ضوء محلي) أثناء تفعيل الحماية الحرارية. يتم حفظ التفضيل المحفوظ.</item>
+    </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية للحفاظ على عمر البطارية</string>
     <string name="settings_graphics_glow_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء حمل وحدة الرسوميات ضمن الميزانية</string>
+    <string name="settings_graphics_glow_summary_governor_conserve">متوقف مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير لحماية وتيرة الإطارات</string>
     <string name="settings_graphics_glow_summary_off">متوقف — يعطّل مرحلة معالجة التوهج اللاحقة</string>
     <string name="settings_graphics_glow_summary_on">تتوهج الأسطح المضيئة — تنعّم الانبعاثات الساطعة داخل المشهد</string>
     <string name="settings_graphics_glow_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات</string>
@@ -3006,6 +3077,7 @@
     <string name="settings_graphics_max_texture_res_summary">يحدد الحد الأقصى لحجم قوام العالم والأفاتار المفككة (ضمن حدود معالج الرسوميات) لموازنة الوضوح والذاكرة</string>
     <string name="settings_graphics_max_texture_res_summary_constrained">محدود عند %1$d بكسل على الأجهزة المحدودة لحماية ذاكرة الأنسجة. يتم حفظ التفضيل المحفوظ.</string>
     <string name="settings_graphics_max_texture_res_summary_hardware">محدود عند %1$d بكسل بسبب حدود عتاد معالج الرسومات. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_pbr_materials_summary_constrained">معطل على الأجهزة محدودة الموارد — يستخدم مواد وتضاريس قياسية بدون PBR</string>
     <string name="settings_graphics_pbr_materials_summary_off">متوقف — يستخدم مواد وتضاريس منتشرة تقليدية قياسية</string>
     <string name="settings_graphics_pbr_materials_summary_on">نشط — يعرض مواد glTF 2.0 PBR وطبقات تضاريس PBR</string>
     <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">معطل تلقائيا على %1$s (يتطلب Vulkan 1.2+) — يستخدم مواد وتضاريس قياسية بدون PBR</string>
@@ -3021,6 +3093,7 @@
     <string name="settings_graphics_ssao_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفّر البطارية للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_ssao_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء زمن إطارات وحدة الرسوميات ضمن الميزانية</string>
     <string name="settings_graphics_ssao_summary_gles">يتطلب الإطباق المحيطي بمساحة الشاشة OpenGL ES 3.0+ (غير متاح على OpenGL ES 2.0)</string>
+    <string name="settings_graphics_ssao_summary_governor_conserve">متوقف مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير لحماية وتيرة الإطارات</string>
     <string name="settings_graphics_ssao_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية للحفاظ على حرارة آمنة للجهاز</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">فعّل إضاءة السماء الجوية / الديناميكية أعلاه لتنشيط SSR</string>
     <string name="settings_graphics_ssr_summary_off">متوقفة - تستخدم انعكاسات السماء IBL فقط (الضباب على وحدات التعبئة العامة المتنقلة)</string>
@@ -3654,6 +3727,8 @@
     <string name="social_profile_display_name_empty_error">لا يمكن أن يكون اسم التلاعب فارغاً</string>
     <string name="social_profile_display_name_input_label">الاسم المصور (%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">لا يمكن أن يحتوي اسم التلاعب على كسر خط أو شخصيات السيطرة.</string>
+    <string name="social_profile_display_name_reset">إعادة تعيين</string>
+    <string name="social_profile_display_name_resetting">جارٍ إعادة التعيين…</string>
     <string name="social_profile_display_name_save">آخر اسم</string>
     <string name="social_profile_display_name_saving">جارٍ التحديث…</string>
     <string name="social_profile_display_name_too_long_error">يجب أن يكون اسم التلاعب 31 شخصية أو أقل.</string>
@@ -3914,6 +3989,8 @@
     <string name="social_rlva_hub_title">مركز أمان RLVa</string>
     <string name="social_rlva_last_blocked_preview">آخر محظور: %1$s من %2$s</string>
     <string name="social_rlva_log_clear">مسح السجل</string>
+    <string name="social_rlva_log_clear_confirm_message">سيؤدي هذا إلى إزالة جميع إدخالات سجل تدقيق أوامر RLVa المسجلة لهذه الجلسة نهائيًا.</string>
+    <string name="social_rlva_log_clear_confirm_title">مسح سجل أوامر RLVa؟</string>
     <string name="social_rlva_log_empty">لم يتم تسجيل أي أوامر RLVa في هذه الجلسة بعد.</string>
     <string name="social_rlva_log_owner_trusted">المالك موثوق</string>
     <string name="social_rlva_log_status_applied">مُطبّق</string>

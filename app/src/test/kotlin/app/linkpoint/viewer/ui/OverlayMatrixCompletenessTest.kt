@@ -192,6 +192,64 @@ class OverlayMatrixCompletenessTest {
         )
     }
 
+    private fun validateCatalogConcreteArchetypeParity(
+        catalogEntries: List<CatalogOverlayEntry>,
+        concreteEntries: List<ConcreteOverlayEntry>,
+    ): List<String> {
+        val concreteBySurfaceId = concreteEntries.associateBy { it.surfaceId }
+        val issues = mutableListOf<String>()
+        for (catalogEntry in catalogEntries) {
+            val concreteEntry = concreteBySurfaceId[catalogEntry.surfaceId] ?: continue
+            if (concreteEntry.archetype != catalogEntry.archetype) {
+                issues += "Archetype mismatch for canonical overlay '${catalogEntry.catalogId}' " +
+                    "(surfaceId='${catalogEntry.surfaceId}'): CATALOG_ENTRIES has ${catalogEntry.archetype}, " +
+                    "CONCRETE_ENTRIES has ${concreteEntry.archetype}"
+            }
+        }
+        return issues
+    }
+
+    @Test
+    fun canonicalOverlayArchetypesMatchConcreteEntries() {
+        val concreteBySurfaceId = OverlayRegistry.CONCRETE_ENTRIES.associateBy { it.surfaceId }
+        val missingExtended = OverlayRegistry.EXTENDED_CATALOG_ENTRIES
+            .filter { it.surfaceId !in concreteBySurfaceId }
+            .map { "${it.catalogId} (${it.surfaceId})" }
+        assertTrue(
+            "Extended canonical overlays missing from OverlayRegistry.CONCRETE_ENTRIES: $missingExtended",
+            missingExtended.isEmpty(),
+        )
+        val issues = validateCatalogConcreteArchetypeParity(
+            catalogEntries = OverlayRegistry.CATALOG_ENTRIES,
+            concreteEntries = OverlayRegistry.CONCRETE_ENTRIES,
+        )
+        assertTrue(
+            "Canonical overlay archetype parity failures (${issues.size}):\n${issues.joinToString("\n")}",
+            issues.isEmpty(),
+        )
+    }
+
+    @Test
+    fun catalogConcreteArchetypeParityGuardRejectsMismatch() {
+        val sampleCatalog = requireNotNull(OverlayRegistry.CATALOG_BY_SURFACE_ID["shared_media_sheet"])
+        val sampleConcrete = requireNotNull(
+            OverlayRegistry.CONCRETE_ENTRIES.firstOrNull { it.surfaceId == sampleCatalog.surfaceId },
+        )
+        val mismatchedArchetype = OverlayArchetype.entries.first { it != sampleCatalog.archetype }
+        val issues = validateCatalogConcreteArchetypeParity(
+            catalogEntries = listOf(sampleCatalog),
+            concreteEntries = listOf(sampleConcrete.copy(archetype = mismatchedArchetype)),
+        )
+        assertTrue(
+            "Expected archetype mismatch between CATALOG_ENTRIES and CONCRETE_ENTRIES to fail parity check, got: $issues",
+            issues.any {
+                it.contains(sampleCatalog.catalogId) &&
+                    it.contains(sampleCatalog.archetype.name) &&
+                    it.contains(mismatchedArchetype.name)
+            },
+        )
+    }
+
     private fun evaluateConcreteOverlayCoverage(
         allMatchedPaths: Set<String>,
         registeredConcretePaths: Set<String>,
@@ -1112,8 +1170,8 @@ class OverlayMatrixCompletenessTest {
                 "Screen root composable with inline event detail sheet/dialog; covered via screen matrix.",
             "ChatScreen.kt#ChatScreen" to
                 "Screen root composable with inline chat modal helpers; covered via screen matrix.",
-            "ContactsScreen.kt#AddContactDialog" to
-                "Private inline add-contact dialog helper scoped to ContactsScreen.",
+            "ContactsScreen.kt#ContactEditorSheet" to
+                "Private inline unified add/edit contact bottom sheet helper scoped to ContactsScreen.",
             "ControlsSettingsScreen.kt#ControlsSettingsScreen" to
                 "Screen root composable with inline control-mapping ThemedDialog; covered via screen matrix.",
             "EstateCovenantTab.kt#EstateCovenantTabContent" to
@@ -1352,8 +1410,10 @@ class OverlayMatrixCompletenessTest {
             // Newly discovered AlertDialog/ThemedAlertDialog, receiver-type/inline, and singular-file secondary modals:
             "ChatIntelligenceUi.kt#PausedAiThreadsSection" to
                 "Chat intelligence settings section with inline ThemedAlertDialog confirmation; covered via ChatScreen.",
-            "DestinationScreens.kt#TransactionsScreen" to
-                "Screen root composable with inline ThemedAlertDialog confirmation; covered via screen matrix.",
+            "DestinationScreens.kt#TransactionReceiptDialog" to
+                "Private inline transaction receipt ThemedAlertDialog helper scoped to TransactionsScreen; covered via screen matrix.",
+            "DestinationScreens.kt#TransactionsClearHistoryDialog" to
+                "Private inline clear-history ThemedAlertDialog helper scoped to TransactionsScreen; covered via screen matrix.",
             "HopItineraryPanel.kt#HopItineraryPanel" to
                 "Panel root composable with inline ConfirmDestructiveDialog; covered via screen matrix.",
             "ParcelAdminStateUi.kt#ConfirmationDialogs" to
@@ -1378,6 +1438,8 @@ class OverlayMatrixCompletenessTest {
                 "Private inline thumbnail source chooser dialog helper scoped to ChangeThumbnailSheet.",
             "CombatSettingsDialog.kt#CombatSettingsDialogContent" to
                 "Internal dialog body helper rendered inside CombatSettingsDialog.",
+            "InventoryGiftBundleComposerSheet.kt#InventoryGiftBundleComposerContent" to
+                "Internal sheet body helper rendered inside InventoryGiftBundleComposerSheet.",
             "EepEditorDialog.kt#EepSaveToInventoryDialog" to
                 "Internal save-to-inventory sub-dialog helper scoped to EepEditorDialog.",
             "EventReminderDialog.kt#ReadyKitFriendsPickerDialog" to
@@ -1449,11 +1511,14 @@ class OverlayMatrixCompletenessTest {
         private val CANONICAL_OVERLAY_SOURCE_ALIASES: Map<String, String> = mapOf(
             "NotecardViewerSheet.kt" to "NotecardReaderSheet.kt",
             "TexturePreviewSheet.kt" to "InventoryMediaPreviewSheet.kt",
+            "InventoryTexturePreviewDialog.kt" to "InventoryMediaPreviewSheet.kt",
             "LandmarkDetailSheet.kt" to "InventoryLandmarkInspectorSheet.kt",
             "ScriptOutputSheet.kt" to "ScriptDebugConsoleSheet.kt",
             "ObjectInspectSheet.kt" to "ObjectInspectorCards.kt",
+            "ObjectsDetailInspector.kt" to "ObjectInspectorCards.kt",
             "GroupNoticeReaderSheet.kt" to "GroupNoticeCard.kt",
             "ParcelInfoSheet.kt" to "UriParcelInspectorDialog.kt",
+            "ParcelBudgetInspectorSheet.kt" to "UriParcelInspectorDialog.kt",
         )
     }
 }

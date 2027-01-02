@@ -543,6 +543,7 @@ class OfflineOutboxStore internal constructor(
         uploadBundledAssets: Boolean,
         approvedUploadFeeLinden: Int?,
         conflictResolution: StudioBuildConflictResolution,
+        allowInPlaceUpdates: Boolean? = null,
     ): OfflineOutboxResult<OfflineOutboxItem> = updateItemPayload(accountScope, itemId) { existing ->
         val current = existing.payload as? OfflineOutboxPayload.DeferredStudioBuildSync
             ?: return@updateItemPayload OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
@@ -551,6 +552,7 @@ class OfflineOutboxStore internal constructor(
                 uploadBundledAssets = uploadBundledAssets,
                 approvedUploadFeeLinden = approvedUploadFeeLinden?.coerceAtLeast(0),
                 conflictResolution = conflictResolution,
+                allowInPlaceUpdates = allowInPlaceUpdates ?: current.allowInPlaceUpdates,
             ),
         )
     }
@@ -562,6 +564,7 @@ class OfflineOutboxStore internal constructor(
         approvedUploadFeeLinden: Int?,
         conflictResolution: StudioBuildConflictResolution,
         targetRegionName: String?,
+        allowInPlaceUpdates: Boolean? = null,
     ): OfflineOutboxResult<OfflineOutboxItem> = updateItemPayload(accountScope, itemId) { existing ->
         val current = existing.payload as? OfflineOutboxPayload.DeferredStudioBuildSync
             ?: return@updateItemPayload OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
@@ -576,6 +579,8 @@ class OfflineOutboxStore internal constructor(
                 uploadBundledAssets = uploadBundledAssets,
                 approvedUploadFeeLinden = approvedUploadFeeLinden?.coerceAtLeast(0),
                 conflictResolution = conflictResolution,
+                manifestProvenanceToken = if (regionChanged) null else current.manifestProvenanceToken,
+                allowInPlaceUpdates = allowInPlaceUpdates ?: current.allowInPlaceUpdates,
             ),
         )
     }
@@ -727,6 +732,8 @@ class OfflineOutboxStore internal constructor(
         status: OfflineOutboxItemStatus,
         lastErrorCode: OfflineOutboxSyncFailureCode? = null,
         lastQuotedUploadFeeLinden: Int? = null,
+        persistedProjectId: String? = null,
+        persistedManifestProvenanceToken: String? = null,
     ): OfflineOutboxSyncMutationResult {
         val (result, snapshot) = markStatusInternal(
             accountScope = claim.item.accountScope,
@@ -736,6 +743,8 @@ class OfflineOutboxStore internal constructor(
             lastErrorCode = lastErrorCode,
             lastQuotedUploadFeeLinden = lastQuotedUploadFeeLinden,
             claim = claim,
+            persistedProjectId = persistedProjectId,
+            persistedManifestProvenanceToken = persistedManifestProvenanceToken,
         )
         return OfflineOutboxSyncMutationResult(
             succeeded = result is OfflineOutboxResult.Ok,
@@ -758,6 +767,8 @@ class OfflineOutboxStore internal constructor(
         lastErrorCode,
         lastQuotedUploadFeeLinden,
         claim = null,
+        persistedProjectId = null,
+        persistedManifestProvenanceToken = null,
     ).first
 
     private fun markStatusInternal(
@@ -768,6 +779,8 @@ class OfflineOutboxStore internal constructor(
         lastErrorCode: OfflineOutboxSyncFailureCode?,
         lastQuotedUploadFeeLinden: Int?,
         claim: OfflineOutboxSyncClaim?,
+        persistedProjectId: String?,
+        persistedManifestProvenanceToken: String?,
     ): Pair<OfflineOutboxResult<OfflineOutboxItem>, List<OfflineOutboxItem>?> {
         val scope = sanitizeScope(accountScope)
         if (scope.isEmpty()) return OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET) to null
@@ -782,12 +795,27 @@ class OfflineOutboxStore internal constructor(
                 return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET) to loaded
             }
             val now = clockMs()
-            val updatedItem = loaded[idx].copy(
+            val existingItem = loaded[idx]
+            val cleanPersistedProjectId = persistedProjectId?.trim()?.takeIf { it.isNotEmpty() }
+            val cleanPersistedToken = persistedManifestProvenanceToken?.trim()?.takeIf { it.isNotEmpty() }
+            val updatedPayload = if (
+                existingItem.payload is OfflineOutboxPayload.DeferredStudioBuildSync &&
+                (cleanPersistedProjectId != null || cleanPersistedToken != null)
+            ) {
+                existingItem.payload.copy(
+                    projectId = cleanPersistedProjectId ?: existingItem.payload.projectId,
+                    manifestProvenanceToken = cleanPersistedToken ?: existingItem.payload.manifestProvenanceToken,
+                )
+            } else {
+                existingItem.payload
+            }
+            val updatedItem = existingItem.copy(
                 updatedAtMs = now,
                 status = status,
                 lastError = lastError?.trim()?.takeIf { it.isNotEmpty() },
                 lastErrorCode = lastErrorCode,
                 lastQuotedUploadFeeLinden = lastQuotedUploadFeeLinden?.takeIf { it > 0 },
+                payload = updatedPayload,
             )
             val updatedList = loaded.toMutableList().apply { this[idx] = updatedItem }
             if (!writeOutboxEnvelopeLocked(scope, updatedList, verifiedKey = state.verifiedKey)) {

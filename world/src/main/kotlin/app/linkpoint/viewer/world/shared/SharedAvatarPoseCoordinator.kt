@@ -619,6 +619,7 @@ class SharedAvatarPoseCoordinator(
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
             isolatedLocalId = isolatedLocalId,
             ownAvatarId = ownAvatarId,
+            avatarOverrides = avatarOverrides,
         )
         val bodyAttachments = HashMap<Long, ArrayList<SimObject>>()
         val animeshRoots = ArrayList<SimObject>()
@@ -733,6 +734,7 @@ class SharedAvatarPoseCoordinator(
                 frustumCuller = frustumCuller,
                 batterySaverEnabled = batterySaverEnabled,
                 governorTier = governorTier,
+                degradationPriority = degradationPriority,
                 maxSkinDistanceMeters = maxSkinDistanceMeters,
                 crowdFrozen = o.localId in crowdFrozenAnimeshIds,
                 animeshCullRadiusLookup = animeshCullRadiusLookup,
@@ -800,6 +802,7 @@ class SharedAvatarPoseCoordinator(
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
             isolatedLocalId = isolatedLocalId,
             ownAvatarId = ownAvatarId,
+            avatarOverrides = avatarOverrides,
         )
         val avatarObjects = scene.avatars()
         resolveCrowdDemotedAvatars(
@@ -900,6 +903,7 @@ class SharedAvatarPoseCoordinator(
                 frustumCuller = frustumCuller,
                 batterySaverEnabled = batterySaverEnabled,
                 governorTier = governorTier,
+                degradationPriority = degradationPriority,
                 maxSkinDistanceMeters = maxSkinDistanceMeters,
                 crowdFrozen = o.localId in crowdFrozenAnimeshIds,
                 animeshCullRadiusLookup = animeshCullRadiusLookup,

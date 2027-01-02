@@ -11,10 +11,16 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
+import app.linkpoint.viewer.world.FilamentBackendApi
+import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.VulkanCapabilityInfo
+import app.linkpoint.viewer.world.shared.BudgetTier
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -107,6 +113,80 @@ class AvatarPbrVulkanGateComposeRobolectricTest {
         composeRule.onNodeWithTag("vk_clear_avatar_pbr_mode_base_color_only", useUnmergedTree = true)
             .assertIsEnabled()
         composeRule.onNodeWithTag("vk_clear_avatar_pbr_mode_off", useUnmergedTree = true)
+            .assertIsEnabled()
+    }
+
+    @Test
+    fun constrainedTierShowsBadgeUpdatedSummaryDisablesNonOffChipsPreservesSelectionAndOmitsBaseColorReadout() {
+        val status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            activeFilamentApi = FilamentBackendApi.VULKAN,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+            vulkanCapability = VulkanCapabilityInfo(
+                supported = true,
+                major = 1,
+                minor = 2,
+                patch = 0,
+                hardwareLevel = 1,
+                sdkInt = 33,
+            ),
+        )
+        val controlCap = resolveGraphicsControlCapabilities(
+            status = status,
+            deviceTier = DeviceTier.CONSTRAINED,
+            governorBudgetTier = BudgetTier.CONSERVE,
+        )
+        val avatarPbrState = controlCap.resolveAvatarPbrControlState(
+            requestedMode = AvatarPbrMaterialsMode.FULL,
+            secondaryMapsClampedBySafetyCeiling = true,
+            safetyCeilingActive = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Box(modifier = Modifier.width(360.dp)) {
+                    AvatarQualityBudgetControls(
+                        avatarLodFactor = 1.0f,
+                        onAvatarLodFactorChange = {},
+                        avatarPbrMaterialsMode = AvatarPbrMaterialsMode.FULL,
+                        onAvatarPbrMaterialsModeChange = {},
+                        avatarDrawDistanceMeters = 64f,
+                        onAvatarDrawDistanceMetersChange = {},
+                        maxAttachmentsPerAvatar = 20,
+                        onMaxAttachmentsPerAvatarChange = {},
+                        safetyCeilingActive = true,
+                        governorBadgeLabel = "Governor: Conserve",
+                        avatarPbrControlState = avatarPbrState,
+                        testTagPrefix = "constrained_gate",
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("constrained_gate_avatar_pbr_mode_vulkan_badge", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("constrained_gate_avatar_pbr_mode_governor_badge", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("constrained_gate_avatar_pbr_mode_effective_value", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeRule.onNodeWithText("Constrained tier", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "Disabled on constrained devices — avatar attachments use legacy Blinn-Phong materials.",
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("constrained_gate_avatar_pbr_mode_match_world", useUnmergedTree = true)
+            .assertIsNotEnabled()
+        composeRule.onNodeWithTag("constrained_gate_avatar_pbr_mode_full", useUnmergedTree = true)
+            .assertIsNotEnabled()
+            .assertIsSelected()
+        composeRule.onNodeWithTag("constrained_gate_avatar_pbr_mode_base_color_only", useUnmergedTree = true)
+            .assertIsNotEnabled()
+        composeRule.onNodeWithTag("constrained_gate_avatar_pbr_mode_off", useUnmergedTree = true)
             .assertIsEnabled()
     }
 }

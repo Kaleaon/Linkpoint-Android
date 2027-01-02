@@ -40,7 +40,9 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.ViewportDualToneStrokeColors
+import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
 import kotlinx.coroutines.flow.StateFlow
@@ -54,6 +56,8 @@ data class ProjectedLookAtFrameStyle(
     val chamferCutDp: Dp,
     val cornerRadiusDp: Dp = 0.dp,
     val chamferMode: ChamferMode = ChamferMode.NONE,
+    val surfaceCornerFrame: SurfaceCornerFrame = SurfaceCornerFrame.NONE,
+    val cornerFrameAccentColor: Color = Color.Unspecified,
 )
 
 fun resolveProjectedLookAtNameColor(
@@ -105,6 +109,20 @@ fun resolveProjectedLookAtFrameStyle(
                 glassEnabled = glassEnabled,
                 translucentAlpha = LOOKAT_PILL_ALPHA,
             )
+            val surfaceCornerFrame = if (look.toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.ART_DECO_STEPPED_FRAME) {
+                SurfaceCornerFrame.ART_DECO_STEPPED_FRAME
+            } else {
+                SurfaceCornerFrame.NONE
+            }
+            val cornerFrameAccentColor = if (surfaceCornerFrame == SurfaceCornerFrame.ART_DECO_STEPPED_FRAME) {
+                resolveProjectedOverlayBorderColor(
+                    rawBorder = colorScheme.primary,
+                    fillColor = fillColor,
+                    minRatio = look.chromeFloor,
+                )
+            } else {
+                Color.Unspecified
+            }
             ProjectedLookAtFrameStyle(
                 cornerStyle = HudOverlayCornerStyle.SHARP,
                 fillColor = fillColor,
@@ -116,6 +134,8 @@ fun resolveProjectedLookAtFrameStyle(
                 borderWidthDp = 1.dp,
                 chamferCutDp = 0.dp,
                 cornerRadiusDp = 0.dp,
+                surfaceCornerFrame = surfaceCornerFrame,
+                cornerFrameAccentColor = cornerFrameAccentColor,
             )
         }
 
@@ -251,6 +271,7 @@ fun ProjectedLookAtCrosshairOverlay(
             highContrast = look.highContrast,
         )
     }
+    val tacticalStrokes = remember(look.highContrast) { resolveTacticalStrokeTokens(look.highContrast) }
 
     Canvas(
         modifier = modifier
@@ -261,7 +282,7 @@ fun ProjectedLookAtCrosshairOverlay(
         if (crosshairs.isEmpty() || size.width <= 1f || size.height <= 1f) return@Canvas
 
         val ringRadius = 14.dp.toPx()
-        val ringStroke = 1.25.dp.toPx()
+        val ringStroke = tacticalStrokes.lookAtRing.toPx()
         val haloPadPx = 2.dp.toPx()
         val dotHaloPadPx = 1.25.dp.toPx()
         val ringStrokeStyle = Stroke(width = ringStroke)
@@ -269,7 +290,7 @@ fun ProjectedLookAtCrosshairOverlay(
         val tickInner = ringRadius - 4.dp.toPx()
         val tickOuter = ringRadius + 4.dp.toPx()
         val centerDotRadius = 2.dp.toPx()
-        val sightlineStroke = 1.5.dp.toPx()
+        val sightlineStroke = tacticalStrokes.lookAtSightline.toPx()
         val sightlineHaloStroke = sightlineStroke + haloPadPx
         val originDotRadius = 2.5.dp.toPx()
         val dashEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx()), 0f)
@@ -400,12 +421,25 @@ fun ProjectedLookAtCrosshairOverlay(
                             topLeft = Offset(left, top),
                             size = Size(pillW, pillH),
                         )
-                        drawRect(
-                            color = frameStyle.borderColor,
-                            topLeft = Offset(left, top),
-                            size = Size(pillW, pillH),
-                            style = pillBorderStroke,
-                        )
+                        if (!frameStyle.surfaceCornerFrame.ownsOuterBorder) {
+                            drawRect(
+                                color = frameStyle.borderColor,
+                                topLeft = Offset(left, top),
+                                size = Size(pillW, pillH),
+                                style = pillBorderStroke,
+                            )
+                        }
+                        if (frameStyle.surfaceCornerFrame == SurfaceCornerFrame.ART_DECO_STEPPED_FRAME) {
+                            drawArtDecoSteppedCornerFrame(
+                                left = left,
+                                top = top,
+                                width = pillW,
+                                height = pillH,
+                                borderColor = frameStyle.borderColor,
+                                accentColor = frameStyle.cornerFrameAccentColor,
+                                borderWidthPx = borderWidth.coerceAtLeast(1.dp.toPx()),
+                            )
+                        }
                     }
 
                     HudOverlayCornerStyle.ROUNDED -> {

@@ -231,7 +231,9 @@ object EepAtmosphereEvaluator {
             glowScale = gf
             glowX = gx
             glowZ = gz
-            if (gf < 1.0) {
+            // Continuous twilight factor in (0, 1) while the sun is up scales the
+            // glow (see Env.atmosphereColor); night/moon glow stays off.
+            if (!state.sunUp || gf <= 0.0) {
                 glowActive = false
                 constantHazeGlow = 0f
             } else if (gx > 0.0) {

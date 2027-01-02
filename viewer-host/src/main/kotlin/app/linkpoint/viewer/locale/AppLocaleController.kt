@@ -7,7 +7,7 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Build
 import android.os.LocaleList
-import android.text.TextUtils
+import androidx.core.text.layoutDirection
 import app.linkpoint.viewer.LocaleRefreshCoordinator
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.host.ViewerHostBridge
@@ -639,7 +639,7 @@ object AppLocaleController {
         val currentLocale = baseConfig.locales.takeIf { !it.isEmpty }?.get(0)
         if (currentLocale != null &&
             currentLocale.toLanguageTag().equals(locale.toLanguageTag(), ignoreCase = true) &&
-            baseConfig.layoutDirection == TextUtils.getLayoutDirectionFromLocale(locale)
+            baseConfig.layoutDirection == locale.layoutDirection
         ) {
             return base
         }

@@ -110,6 +110,7 @@ def validate_candidate_provenance(
     workflow: str,
     repo_root: Path | None = None,
     check_instrumentation_digest: bool = False,
+    check_workload_contract: bool = True,
 ) -> None:
     """Validate embedded candidate JSON provenance against the verified workflow run."""
     if not isinstance(document, dict):
@@ -207,6 +208,88 @@ def validate_candidate_provenance(
                 legacy_pre_provenance=_is_missing(actual_digest),
             )
 
+    if check_workload_contract and suite == "opensim-workload":
+        ci_dir = str(Path(__file__).resolve().parent)
+        if ci_dir not in sys.path:
+            sys.path.insert(0, ci_dir)
+        import report_benchmarks
+
+        effective_root = repo_root if repo_root is not None else Path.cwd()
+        manifest_path = effective_root / "tools" / "ci" / "canonical_workloads.json"
+        if repo_root is None and not manifest_path.is_file():
+            manifest_path = Path(__file__).resolve().parents[2] / "tools" / "ci" / "canonical_workloads.json"
+        try:
+            manifest = report_benchmarks.load_canonical_workloads(manifest_path)
+        except (OSError, ValueError) as exc:
+            raise CandidateInspectionError(
+                f"Unable to load canonical workload manifest for {filename}: {exc}",
+                filename=filename,
+            ) from exc
+
+        expected_manifest_sha = report_benchmarks.compute_canonical_manifest_sha256(manifest)
+        expected_tier_fps = report_benchmarks.compute_canonical_tier_fingerprints(manifest)
+        expected_suites = tuple(tier["id"] for tier in manifest["tiers"])
+        contract = document.get("workloadContract")
+
+        try:
+            report_benchmarks.validate_workload_contract(
+                contract,
+                manifest_path=manifest_path,
+                allow_pending_calibration=False,
+                source=filename,
+            )
+        except (OSError, ValueError) as exc:
+            wc_missing: list[str] = []
+            wc_mismatched: list[str] = []
+            wc_legacy = False
+            if not isinstance(contract, dict):
+                wc_missing.append("workloadContract")
+                wc_legacy = True
+            else:
+                if "pendingCalibration" in contract:
+                    wc_mismatched.append("workloadContract.pendingCalibration")
+                manifest_sha = contract.get("manifestSha256")
+                if _is_missing(manifest_sha):
+                    wc_missing.append("workloadContract.manifestSha256")
+                elif manifest_sha != expected_manifest_sha:
+                    wc_mismatched.append("workloadContract.manifestSha256")
+                tier_fps = contract.get("tierFingerprints")
+                if not isinstance(tier_fps, dict):
+                    wc_missing.append("workloadContract.tierFingerprints")
+                else:
+                    for tier_id, expected_fp in expected_tier_fps.items():
+                        actual_fp = tier_fps.get(tier_id)
+                        if _is_missing(actual_fp):
+                            wc_missing.append(f"workloadContract.tierFingerprints.{tier_id}")
+                        elif actual_fp != expected_fp:
+                            wc_mismatched.append(f"workloadContract.tierFingerprints.{tier_id}")
+                    for extra_tier in sorted(set(tier_fps.keys()) - set(expected_tier_fps.keys())):
+                        wc_mismatched.append(f"workloadContract.tierFingerprints.{extra_tier}")
+                if not wc_missing and not wc_mismatched:
+                    wc_mismatched.append("workloadContract")
+            raise CandidateInspectionError(
+                f"Candidate workloadContract does not match canonical_workloads.json: {filename} ({exc})",
+                filename=filename,
+                missing_fields=wc_missing,
+                mismatched_fields=wc_mismatched,
+                legacy_pre_provenance=wc_legacy,
+            ) from exc
+
+        benchmarks = document.get("benchmarks")
+        present_suites = {
+            str(entry.get("suite") or "").strip()
+            for entry in (benchmarks.values() if isinstance(benchmarks, dict) else ())
+            if isinstance(entry, dict)
+        }
+        missing_suites = [s for s in expected_suites if s not in present_suites]
+        if missing_suites:
+            raise CandidateInspectionError(
+                f"Candidate opensim-workload benchmarks missing canonical suite(s) "
+                f"{', '.join(missing_suites)}: {filename}",
+                filename=filename,
+                missing_fields=tuple(f"benchmarks.{s}" for s in missing_suites),
+            )
+
 
 def inspect_candidate_archive(
     archive_path: Path,
@@ -218,6 +301,7 @@ def inspect_candidate_archive(
     dest_dir: Path | None = None,
     repo_root: Path | None = None,
     check_instrumentation_digest: bool = False,
+    check_workload_contract: bool = True,
 ) -> CandidateInspectionResult:
     """Validate candidate archive entries and embedded JSON provenance.
 
@@ -274,6 +358,7 @@ def inspect_candidate_archive(
                         workflow=workflow,
                         repo_root=repo_root,
                         check_instrumentation_digest=check_instrumentation_digest,
+                        check_workload_contract=check_workload_contract,
                     )
                 extracted.append((name, content))
     except zipfile.BadZipFile as exc:
@@ -322,6 +407,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Verify opensim-live-latency instrumentationSha256 against current repo files.",
     )
     parser.add_argument(
+        "--check-workload-contract",
+        action="store_true",
+        default=True,
+        help="Verify opensim-workload workloadContract.tierFingerprints and canonical suites against tools/ci/canonical_workloads.json (enabled by default).",
+    )
+    parser.add_argument(
         "--json-result",
         action="store_true",
         help="Emit machine-readable JSON result to stdout.",
@@ -338,6 +429,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             dest_dir=Path(args.dest) if args.dest else None,
             repo_root=Path(args.repo_root),
             check_instrumentation_digest=args.check_instrumentation_digest,
+            check_workload_contract=args.check_workload_contract,
         )
     except CandidateInspectionError as exc:
         failure = CandidateInspectionResult(

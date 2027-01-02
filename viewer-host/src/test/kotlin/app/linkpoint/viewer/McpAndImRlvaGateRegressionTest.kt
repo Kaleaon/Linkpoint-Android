@@ -1545,4 +1545,113 @@ class McpAndImRlvaGateRegressionTest {
         )
         assertEquals(listOf(peerUuid), sent)
     }
+
+    @Test
+    fun wearOfferTeleportCycleCameraPresetAndMarkThreadReadEnforcePrivacyAndOpaqueTokens() = runTest {
+        val appContext = ApplicationProvider.getApplicationContext<Application>()
+        val host = newHost("wear_new_commands_privacy")
+        markSessionConnected(host)
+        app.linkpoint.viewer.wear.WearCompanionPublisher.resetForTesting()
+        app.linkpoint.viewer.wear.WearPresencePublisher.markWatchConnected()
+
+        val rlvObjectId = UUID.randomUUID()
+        val peerUuid = UUID.fromString("33333333-4444-5555-6666-777777777777")
+        val sessionId = UUID.fromString("bbbbbbbb-cccc-dddd-eeee-ffffffffffff")
+
+        // 1. handleWearOfferTeleport succeeds when unrestricted, rejects under Privacy Shield, @shownames=n, or @shownearby=n.
+        val offered = mutableListOf<UUID>()
+        assertTrue(
+            app.linkpoint.viewer.wear.handleWearOfferTeleport(host, peerUuid.toString(), "Alice Resident") { id, _, _ ->
+                offered += id
+                true
+            },
+        )
+        assertEquals(listOf(peerUuid), offered)
+
+        host.setRlvaEnabled(true)
+        val _ = host.session.rlva.processCommand(rlvObjectId, "Test Relay", "@shownames=n")
+        assertFalse(
+            app.linkpoint.viewer.wear.handleWearOfferTeleport(host, peerUuid.toString(), "Alice Resident") { id, _, _ ->
+                offered += id
+                true
+            },
+        )
+        val _ = host.session.rlva.processCommand(rlvObjectId, "Test Relay", "@shownames=y,shownearby=n")
+        assertFalse(
+            app.linkpoint.viewer.wear.handleWearOfferTeleport(host, peerUuid.toString(), "Alice Resident") { id, _, _ ->
+                offered += id
+                true
+            },
+        )
+        val _ = host.session.rlva.processCommand(rlvObjectId, "Test Relay", "@clear")
+
+        // 2. handleWearCycleCameraPreset advances preset sequence and blocks under forced mouselook.
+        val requestedPresets = mutableListOf<String>()
+        assertTrue(
+            app.linkpoint.viewer.wear.handleWearCycleCameraPreset(appContext, host) { preset ->
+                requestedPresets += preset
+            },
+        )
+        assertEquals(listOf("behind"), requestedPresets)
+        assertEquals("behind", app.linkpoint.viewer.wear.WearCompanionPublisher.currentCameraStatus().activePreset)
+
+        assertTrue(
+            app.linkpoint.viewer.wear.handleWearCycleCameraPreset(appContext, host) { preset ->
+                requestedPresets += preset
+            },
+        )
+        assertEquals(listOf("behind", "shoulder"), requestedPresets)
+        assertEquals("shoulder", app.linkpoint.viewer.wear.WearCompanionPublisher.currentCameraStatus().activePreset)
+
+        val _ = host.session.rlva.processCommand(rlvObjectId, "Test Relay", "@camdistmax:0=n")
+        assertFalse(
+            app.linkpoint.viewer.wear.handleWearCycleCameraPreset(appContext, host) { preset ->
+                requestedPresets += preset
+            },
+        )
+        assertEquals(listOf("behind", "shoulder"), requestedPresets)
+        val _ = host.session.rlva.processCommand(rlvObjectId, "Test Relay", "@clear")
+
+        // 3. handleWearMarkThreadRead resolves WearOpaquePeerToken under @shownames=n and fails closed when Privacy Shield is active.
+        val chatEntry = ChatEntry(
+            id = 99L,
+            kind = ChatKind.IM,
+            fromId = peerUuid,
+            fromName = "Alice",
+            text = "Hello",
+            sessionId = sessionId,
+            outgoing = false,
+            timestampMs = 7_000L,
+            peerName = "Alice",
+        )
+        val _ = host.session.rlva.processCommand(rlvObjectId, "Test Relay", "@shownames=n")
+        val snap = app.linkpoint.viewer.wear.WearCompanionSnapshotMapper.mapUnreadIms(
+            connectionState = ConnectionState.CONNECTED,
+            chatEntries = listOf(chatEntry),
+            unreadImCounts = mapOf(sessionId to 2),
+            privacyPolicy = host.currentWearCompanionPrivacyPolicy(),
+        )
+        val opaqueToken = snap.threads.single().peerId
+        assertTrue(app.linkpoint.core.wear.WearOpaquePeerToken.isValidToken(opaqueToken))
+
+        val markedSessionIds = mutableListOf<UUID>()
+        assertTrue(
+            app.linkpoint.viewer.wear.handleWearMarkThreadRead(appContext, host, opaqueToken) { sid ->
+                markedSessionIds += sid
+            },
+        )
+        assertTrue(markedSessionIds.isNotEmpty())
+
+        // Privacy Shield blocks mark-read.
+        host.setPrivacyShieldManualEnabled(true)
+        val countBeforeShield = markedSessionIds.size
+        assertFalse(
+            app.linkpoint.viewer.wear.handleWearMarkThreadRead(appContext, host, opaqueToken) { sid ->
+                markedSessionIds += sid
+            },
+        )
+        assertEquals(countBeforeShield, markedSessionIds.size)
+        host.setPrivacyShieldManualEnabled(false)
+        app.linkpoint.viewer.wear.WearCompanionPublisher.resetForTesting()
+    }
 }

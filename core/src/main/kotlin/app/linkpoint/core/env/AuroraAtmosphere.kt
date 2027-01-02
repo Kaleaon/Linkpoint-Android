@@ -159,40 +159,43 @@ object AuroraAtmosphere {
         val goldenHourBoost = 1.0f + 0.35f * (1.0f - smoothstep(0.08f, 0.65f, abs(lz)))
         val cloudCoverage = sky.cloudPosDensity1.getOrElse(2) { 0.35 }.toFloat().coerceIn(0f, 1f)
         val cloudAccent = (0.78f + 0.32f * smoothstep(0.05f, 0.55f, cloudCoverage) * (1f - 0.55f * smoothstep(0.75f, 1f, cloudCoverage)))
-        val bodyScale = if (st.sunUp) 1.0f else 0.58f
+        val twilight = st.twilightFactor.toFloat()
+        val horizonHandoff = st.horizonLightIntensityFactor.toFloat()
+        val bodyScale = 0.58f + (1.0f - 0.58f) * twilight
         val offScreenDist = max(abs(ndcX) - 1.0f, abs(ndcY) - 1.0f).coerceAtLeast(0f)
         val offScreenFade = 1.0f - smoothstep(0.0f, 0.6f, offScreenDist)
 
         val godRaysStrength = if (!cfg.godRaysEnabled || underwater || cfg.godRaysIntensity <= 0.001f) {
             0f
         } else {
-            (cfg.godRaysIntensity * alignment * horizonFade * goldenHourBoost * cloudAccent * bodyScale * offScreenFade)
+            (cfg.godRaysIntensity * alignment * horizonFade * goldenHourBoost * cloudAccent * bodyScale * offScreenFade * horizonHandoff)
                 .coerceIn(0f, 1.0f)
         }
 
         val sunColor = sample.lightColor
-        val godRaysColor = if (st.sunUp) {
-            // Warm atmospheric gold blended with the region's actual EEP sunlight color.
-            val r = (sunColor[0].toFloat() * 0.78f + 0.28f).coerceIn(0.35f, 1.25f)
-            val g = (sunColor[1].toFloat() * 0.72f + 0.20f).coerceIn(0.28f, 1.15f)
-            val b = (sunColor[2].toFloat() * 0.58f + 0.10f).coerceIn(0.18f, 1.05f)
-            floatArrayOf(r, g, b)
-        } else {
-            floatArrayOf(
-                (MOON_RAY_TINT[0] * 0.75f + sunColor[0].toFloat() * 0.35f).coerceIn(0.35f, 1.0f),
-                (MOON_RAY_TINT[1] * 0.75f + sunColor[1].toFloat() * 0.35f).coerceIn(0.45f, 1.0f),
-                (MOON_RAY_TINT[2] * 0.80f + sunColor[2].toFloat() * 0.30f).coerceIn(0.60f, 1.1f),
-            )
-        }
+        // Warm atmospheric gold blended with the region's actual EEP sunlight color by day,
+        // transitioning smoothly to cool moon ray tint across the horizon twilight band.
+        val dayRayR = (sunColor[0].toFloat() * 0.78f + 0.28f).coerceIn(0.35f, 1.25f)
+        val dayRayG = (sunColor[1].toFloat() * 0.72f + 0.20f).coerceIn(0.28f, 1.15f)
+        val dayRayB = (sunColor[2].toFloat() * 0.58f + 0.10f).coerceIn(0.18f, 1.05f)
+        val nightRayR = (MOON_RAY_TINT[0] * 0.75f + sunColor[0].toFloat() * 0.35f).coerceIn(0.35f, 1.0f)
+        val nightRayG = (MOON_RAY_TINT[1] * 0.75f + sunColor[1].toFloat() * 0.35f).coerceIn(0.45f, 1.0f)
+        val nightRayB = (MOON_RAY_TINT[2] * 0.80f + sunColor[2].toFloat() * 0.30f).coerceIn(0.60f, 1.1f)
+        val godRaysColor = floatArrayOf(
+            nightRayR + (dayRayR - nightRayR) * twilight,
+            nightRayG + (dayRayG - nightRayG) * twilight,
+            nightRayB + (dayRayB - nightRayB) * twilight,
+        )
 
         // Sky aurora (northern lights) visibility: emerges naturally during twilight & night,
         // or whenever PhotoTools force-preview is toggled on.
-        val sunZ = if (st.sunUp) lz else -abs(lz)
+        val sunZ = st.sunDirection.getOrElse(2) { 0.0 }.toFloat()
         val nightVisibility = if (cfg.skyAuroraForcePreview) {
             1.0f
         } else {
             val twilightCurve = 1.0f - smoothstep(-0.10f, 0.16f, sunZ)
-            if (!st.sunUp) max(twilightCurve, 0.85f) else twilightCurve
+            val nightFloor = 0.85f * (1.0f - twilight)
+            max(twilightCurve, nightFloor)
         }
         val auroraStrength = if (!cfg.skyAuroraEnabled || underwater || cfg.skyAuroraIntensity <= 0.001f) {
             0f
@@ -210,7 +213,7 @@ object AuroraAtmosphere {
         val skyFogHeightFalloff = (0.012f + 0.006f * cfg.fogDensityMultiplier).coerceIn(0.004f, 0.03f)
         val bh = sky.blueHorizon
         val amb = sample.ambientColor
-        val dayMix = if (st.sunUp) 0.76f else 0.42f
+        val dayMix = 0.42f + (0.76f - 0.42f) * twilight
         val skyFogHorizonColor = floatArrayOf(
             (bh[0].toFloat() * dayMix + amb[0].toFloat() * (1f - dayMix)).coerceIn(0.02f, 1f),
             (bh[1].toFloat() * dayMix + amb[1].toFloat() * (1f - dayMix)).coerceIn(0.03f, 1f),
@@ -239,12 +242,12 @@ object AuroraAtmosphere {
             godRaysColor[1].coerceIn(0.15f, 1.15f),
             godRaysColor[2].coerceIn(0.15f, 1.15f),
         )
-        val fogInscatterPower = if (st.sunUp) 6.5f else 5.0f
+        val fogInscatterPower = 5.0f + (6.5f - 5.0f) * twilight
 
         val effectiveBloomEnabled = glowEnabled && cfg.bloomStrength > 0.01f
         val effectiveBloomStrength = if (effectiveBloomEnabled) cfg.bloomStrength else 0f
         val bloomThreshold = (1.05f - 0.18f * min(effectiveBloomStrength, 1.0f)).coerceIn(0.75f, 1.15f)
-        val exposure = if (st.sunUp) 1.0f else 1.08f
+        val exposure = 1.08f + (1.0f - 1.08f) * twilight
 
         return AuroraAtmosphereFrame(
             godRaysStrength = godRaysStrength,

@@ -2352,8 +2352,8 @@ class RegionSwitchTest {
                         }
 
                         withTimeout(5_000) { childSendBlocked.await() }
-                        regionB.awaitCondition(timeoutMs = 5_000, what = "RegionA circuit closed before child flush") {
-                            originCircuit.isClosed
+                        regionB.awaitCondition(timeoutMs = 5_000, what = "RegionB finalization entered before child flush") {
+                            s.regionTransitionReconcileJob.get() != null && s.region.value?.name == "RegionB"
                         }
 
                         // Cancel while suspended in child flush, then unblock the child socket send.
@@ -2362,8 +2362,11 @@ class RegionSwitchTest {
                         entryJob.join()
 
                         assertTrue("enterSimulator must propagate cancellation after finalization", entryJob.isCancelled)
-                        assertEquals("departed child circuits must be closed", 0, s.childCircuitCount)
+                        assertFalse("departed neighbor child circuit must be removed", s.hasChildCircuit("127.0.0.1", neighbor.socket.localPort))
                         assertTrue("neighbor child circuit must be closed", childCircuit.isClosed)
+                        assertFalse("demoted origin circuit must stay open as child", originCircuit.isClosed)
+                        assertTrue("origin region must be demoted into children", s.hasChildCircuit("127.0.0.1", regionA.socket.localPort))
+                        assertEquals("only demoted origin circuit should remain in children", 1, s.childCircuitCount)
                         val eq = s.capabilities.awaitStateValue(timeoutMs = 5_000, what = "RegionB EventQueueGet") {
                             it["EventQueueGet"]?.takeIf { url -> url == caps.eq("b") }
                         }
@@ -2423,8 +2426,8 @@ class RegionSwitchTest {
                             caps.queue("a").add(simEvent("CrossedRegion", "RegionData", regionB, caps.seed("b")))
 
                             withTimeout(5_000) { childSendBlocked.await() }
-                            regionB.awaitCondition(timeoutMs = 5_000, what = "RegionA closed and RegionB active") {
-                                originCircuit.isClosed && s.region.value?.name == "RegionB"
+                            regionB.awaitCondition(timeoutMs = 5_000, what = "RegionB finalization entered before child flush") {
+                                s.regionTransitionReconcileJob.get() != null && s.region.value?.name == "RegionB"
                             }
 
                             // Supersede the A->B handoff while it is suspended in child flush; C will time out.
@@ -2439,8 +2442,10 @@ class RegionSwitchTest {
                                 list.filterIsInstance<ViewerNotice.Error>().firstOrNull()
                             }
                             assertTrue(err.text, err.text.contains("Crossing into the next region failed"))
-                            assertEquals("departed child circuits must be closed", 0, s.childCircuitCount)
+                            assertFalse("departed neighbor child circuit must be removed", s.hasChildCircuit("127.0.0.1", neighbor.socket.localPort))
                             assertTrue("neighbor child circuit must be closed", childCircuit.isClosed)
+                            assertFalse("demoted origin circuit must stay open", originCircuit.isClosed)
+                            assertTrue("origin region must remain demoted as child", s.hasChildCircuit("127.0.0.1", regionA.socket.localPort))
                             assertEquals("RegionB", s.region.value?.name)
                             assertEquals(ConnectionState.CONNECTED, s.state.value)
                             val eq = s.capabilities.awaitStateValue(timeoutMs = 5_000, what = "RegionB EventQueueGet") {
@@ -2504,8 +2509,10 @@ class RegionSwitchTest {
                             it["EventQueueGet"]?.takeIf { url -> url == caps.eq("b") }
                         }
                         assertEquals(caps.eq("b"), eq)
-                        assertEquals("departed child circuits must be closed after flush timeout", 0, s.childCircuitCount)
+                        assertFalse("stalled neighbor child circuit must be removed after flush timeout", s.hasChildCircuit("127.0.0.1", neighbor.socket.localPort))
                         assertTrue("neighbor child circuit must be closed", childCircuit.isClosed)
+                        assertTrue("origin region must be demoted into children", s.hasChildCircuit("127.0.0.1", regionA.socket.localPort))
+                        assertEquals("only demoted origin circuit should remain in children", 1, s.childCircuitCount)
                     } finally {
                         allowChildSend.countDown()
                         s.logout()
@@ -2700,6 +2707,126 @@ class RegionSwitchTest {
                     val _ = s.rlvaRestrictions.awaitState(what = "RLVa lock released after cancel rollback", timeoutMs = 3_000L) {
                         s.rlva.canTeleportLandmark()
                     }
+                } finally {
+                    s.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun regionCrossingDemotesDepartedRootCircuitAndReusesItOnWestboundReturnWithoutCloseOrUseCircuitCode() = runBlocking {
+        FakeSim("Test Isle", 1000, 1000).use { regionA ->
+            FakeSim("Neighbour Isle", 1001, 1000, agent = regionA.agent).use { regionB ->
+                val caps = Caps()
+                val scope = CoroutineScope(coroutineContext + SupervisorJob())
+                val s = createTestViewerSession(
+                    caps.http(),
+                    scope,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    s.connect(login(regionA, caps.seed("a")))
+                    val _ = s.region.awaitStateValue(what = "Test Isle") { it?.takeIf { r -> r.name == "Test Isle" } }
+                    val circuitA = checkNotNull(s.currentCircuit)
+                    assertEquals("Initial login sends UseCircuitCode once to Test Isle", 1, regionA.circuitCodeCount)
+
+                    caps.queue("a").add(enableSimulator(regionB))
+                    regionB.awaitCondition(timeoutMs = 3_000, what = "Neighbour Isle child circuit") {
+                        it.circuitCodeCount == 1 && s.hasChildCircuit("127.0.0.1", regionB.socket.localPort)
+                    }
+
+                    // Cross eastbound Test Isle -> Neighbour Isle.
+                    caps.queue("a").add(simEvent("CrossedRegion", "RegionData", regionB, caps.seed("b")))
+                    val _ = s.region.awaitStateValue(timeoutMs = 5_000, what = "Neighbour Isle after eastbound crossing") {
+                        it?.takeIf { r -> r.name == "Neighbour Isle" }
+                    }
+                    val _ = s.capabilities.awaitStateValue(timeoutMs = 5_000, what = "Neighbour Isle EventQueueGet") {
+                        it["EventQueueGet"]?.takeIf { url -> url == caps.eq("b") }
+                    }
+                    val circuitB = checkNotNull(s.currentCircuit)
+                    assertNotSame("Crossing promotes Neighbour Isle circuit", circuitA, circuitB)
+                    assertEquals("Promoted Neighbour Isle must not receive a second UseCircuitCode", 1, regionB.circuitCodeCount)
+                    assertFalse("Departed Test Isle circuit must remain open as a demoted child", circuitA.isClosed)
+                    assertTrue("Test Isle must be retained in child circuit map", s.hasChildCircuit("127.0.0.1", regionA.socket.localPort))
+                    assertFalse("Region crossing must not send CloseCircuit to departed root", Msg.CloseCircuit in regionA.received)
+
+                    // Neighbour Isle re-announces Test Isle via EnableSimulator; demoted child must be reused.
+                    caps.queue("b").add(enableSimulator(regionA))
+                    delay(150)
+                    assertEquals("EnableSimulator for demoted Test Isle must not send UseCircuitCode again", 1, regionA.circuitCodeCount)
+
+                    // Cross westbound Neighbour Isle -> Test Isle.
+                    caps.queue("b").add(simEvent("CrossedRegion", "RegionData", regionA, caps.seed("a")))
+                    val _ = s.region.awaitStateValue(timeoutMs = 5_000, what = "Test Isle after westbound crossing") {
+                        it?.takeIf { r -> r.name == "Test Isle" }
+                    }
+                    val _ = s.capabilities.awaitStateValue(timeoutMs = 5_000, what = "Test Isle EventQueueGet after westbound crossing") {
+                        it["EventQueueGet"]?.takeIf { url -> url == caps.eq("a") }
+                    }
+                    assertEquals("Westbound crossing must reuse demoted Test Isle circuit", circuitA, s.currentCircuit)
+                    assertEquals("Westbound crossing must not trigger UseCircuitCode collision", 1, regionA.circuitCodeCount)
+                    assertFalse("Departed Neighbour Isle circuit must remain open as a demoted child", circuitB.isClosed)
+                    assertTrue("Neighbour Isle must be retained in child circuit map", s.hasChildCircuit("127.0.0.1", regionB.socket.localPort))
+                    assertFalse("Westbound crossing must not send CloseCircuit to Neighbour Isle", Msg.CloseCircuit in regionB.received)
+                } finally {
+                    s.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun returnTeleportToAdjacentDemotedOriginAvoidsCloseCircuitAndDuplicateUseCircuitCode() = runBlocking {
+        FakeSim("Test Isle", 1000, 1000).use { regionA ->
+            FakeSim("Neighbour Isle", 1001, 1000, agent = regionA.agent).use { regionB ->
+                val caps = Caps()
+                val scope = CoroutineScope(coroutineContext + SupervisorJob())
+                val s = createTestViewerSession(
+                    caps.http(),
+                    scope,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    s.connect(login(regionA, caps.seed("a")))
+                    val _ = s.region.awaitStateValue(what = "Test Isle") { it?.takeIf { r -> r.name == "Test Isle" } }
+                    val circuitA = checkNotNull(s.currentCircuit)
+
+                    // Announce Neighbour Isle as an adjacent child circuit before teleporting there.
+                    regionB.greetsOnUseCircuitCode = true
+                    caps.queue("a").add(enableSimulator(regionB))
+                    regionB.awaitCondition(timeoutMs = 3_000, what = "Neighbour Isle child circuit ready") {
+                        it.circuitCodeCount == 1 && s.hasChildCircuit("127.0.0.1", regionB.socket.localPort)
+                    }
+
+                    // Teleport to Neighbour Isle (promotes existing child circuit).
+                    caps.queue("a").add(simEvent("TeleportFinish", "Info", regionB, caps.seed("b")))
+                    val _ = s.region.awaitStateValue(timeoutMs = 5_000, what = "Neighbour Isle after teleport") {
+                        it?.takeIf { r -> r.name == "Neighbour Isle" }
+                    }
+                    val _ = s.capabilities.awaitStateValue(timeoutMs = 5_000, what = "Neighbour Isle EventQueueGet") {
+                        it["EventQueueGet"]?.takeIf { url -> url == caps.eq("b") }
+                    }
+                    val circuitB = checkNotNull(s.currentCircuit)
+                    assertNotSame("Teleport to neighbour switches root circuit", circuitA, circuitB)
+                    assertEquals("Promoted neighbour must not receive duplicate UseCircuitCode", 1, regionB.circuitCodeCount)
+                    assertFalse("Adjacent origin Test Isle must stay open as demoted child", circuitA.isClosed)
+                    assertTrue("Adjacent origin Test Isle must be in child map", s.hasChildCircuit("127.0.0.1", regionA.socket.localPort))
+                    assertFalse("Adjacent teleport must not send CloseCircuit to Test Isle", Msg.CloseCircuit in regionA.received)
+
+                    // Settle children and return-teleport back to Test Isle.
+                    s.settleChildren(maxWaitMs = 500L)
+                    caps.queue("b").add(simEvent("TeleportFinish", "Info", regionA, caps.seed("a")))
+                    val _ = s.region.awaitStateValue(timeoutMs = 5_000, what = "Test Isle after return teleport") {
+                        it?.takeIf { r -> r.name == "Test Isle" }
+                    }
+                    val _ = s.capabilities.awaitStateValue(timeoutMs = 5_000, what = "Test Isle EventQueueGet after return teleport") {
+                        it["EventQueueGet"]?.takeIf { url -> url == caps.eq("a") }
+                    }
+                    assertEquals("Return teleport must reuse demoted Test Isle circuit", circuitA, s.currentCircuit)
+                    assertEquals("Return teleport must not send duplicate UseCircuitCode to Test Isle", 1, regionA.circuitCodeCount)
+                    assertTrue("Neighbour Isle must be demoted into children after return teleport", s.hasChildCircuit("127.0.0.1", regionB.socket.localPort))
+                    assertFalse("Return teleport must not send CloseCircuit to Neighbour Isle", Msg.CloseCircuit in regionB.received)
                 } finally {
                     s.logout()
                     scope.cancel()

@@ -25,6 +25,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -145,13 +146,13 @@ fun ErrorRecoveryModal(
         maxWidth = 480.dp,
     ) {
         val contentCs = MaterialTheme.colorScheme
-        ThemedSurface(
+        ThemedCard(
             containerColor = contentCs.surfaceContainerLowest,
             contentColor = contentCs.onSurface,
             shape = look.cardShape,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding)) {
+            Column(modifier = Modifier) {
                 Text(
                     text = err.errorCode.formatLocalized(),
                     style = MaterialTheme.typography.bodyMedium.copy(color = contentCs.onSurface),

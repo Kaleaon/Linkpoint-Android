@@ -302,17 +302,37 @@ class TextureDimensionCapAndDecodeGateTest {
             assertEquals(128, c3Linear.data[k].toInt() and 0xFF)
         }
 
-        // 4-channel (sRGB RGB + linear alpha).
-        val blackA0 = byteArrayOf(0, 0, 0, 0)
+        // 4-channel opaque (sRGB RGB + linear alpha = 255).
+        val blackA255 = byteArrayOf(0, 0, 0, 0xFF.toByte())
         val whiteA255 = byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte())
-        val c4 = J2kImage(width = 2, height = 2, components = 4, data = blackA0 + whiteA255 + whiteA255 + blackA0)
+        val c4 = J2kImage(width = 2, height = 2, components = 4, data = blackA255 + whiteA255 + whiteA255 + blackA255)
         val c4Srgb = TextureOps.downsampleToMaxDimension(c4, targetMaxDimension = 1, usage = TextureUsage.SRGB_COLOR)
         assertEquals(4, c4Srgb.components)
         for (k in 0..2) {
             val v = c4Srgb.data[k].toInt() and 0xFF
             assertTrue("Expected 4ch sRGB channel $k near 188, got $v", v in 186..190)
         }
-        assertEquals(128, c4Srgb.data[3].toInt() and 0xFF)
+        assertEquals(255, c4Srgb.data[3].toInt() and 0xFF)
+
+        // 4-channel alpha-bleed prevention: opaque green + transparent black -> pure green (0, 255, 0), alpha 64.
+        val greenA255 = byteArrayOf(0, 0xFF.toByte(), 0, 0xFF.toByte())
+        val blackA0 = byteArrayOf(0, 0, 0, 0)
+        val c4Bleed = J2kImage(width = 2, height = 2, components = 4, data = greenA255 + blackA0 + blackA0 + blackA0)
+        val c4BleedDown = TextureOps.downsampleToMaxDimension(c4Bleed, targetMaxDimension = 1, usage = TextureUsage.SRGB_COLOR)
+        assertEquals(0, c4BleedDown.data[0].toInt() and 0xFF)
+        assertEquals(255, c4BleedDown.data[1].toInt() and 0xFF)
+        assertEquals(0, c4BleedDown.data[2].toInt() and 0xFF)
+        assertEquals(64, c4BleedDown.data[3].toInt() and 0xFF)
+
+        // 4-channel all-zero alpha fallback -> unweighted linear-light sRGB (~188), alpha 0.
+        val whiteA0 = byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0)
+        val c4ZeroAlpha = J2kImage(width = 2, height = 2, components = 4, data = blackA0 + whiteA0 + whiteA0 + blackA0)
+        val c4ZeroDown = TextureOps.downsampleToMaxDimension(c4ZeroAlpha, targetMaxDimension = 1, usage = TextureUsage.SRGB_COLOR)
+        for (k in 0..2) {
+            val v = c4ZeroDown.data[k].toInt() and 0xFF
+            assertTrue("Expected 4ch all-zero alpha fallback channel $k near 188, got $v", v in 186..190)
+        }
+        assertEquals(0, c4ZeroDown.data[3].toInt() and 0xFF)
     }
 
     @Test

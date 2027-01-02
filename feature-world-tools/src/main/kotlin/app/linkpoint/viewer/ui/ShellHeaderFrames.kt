@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +44,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -60,6 +63,7 @@ import app.linkpoint.viewer.exitGuestHandoffModeVerified
 import app.linkpoint.viewer.guestHandoffState
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricCapability
 import app.linkpoint.viewer.security.BiometricGate
@@ -70,11 +74,19 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.HeaderSoundState
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveHeaderSoundIndicator
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
 
@@ -97,7 +109,7 @@ data class GuestHandoffBiometricDispatcher(
 val LocalGuestHandoffBiometricDispatcher = compositionLocalOf { GuestHandoffBiometricDispatcher() }
 
 @Composable
-private fun rememberGuestHandoffUnlockAction(
+fun rememberGuestHandoffUnlockAction(
     host: ViewerHost,
     snackbarHostState: SnackbarHostState?,
 ): () -> Unit {
@@ -221,14 +233,39 @@ fun ShellCompactHeaderOverflowMenu(
     val pocketModeEnabled by state.host.pocketModeEnabled.collectAsStateWithLifecycle()
     val privacyShield by state.host.privacyShieldState.collectAsStateWithLifecycle()
     val audioSettings by state.host.audioSettings.collectAsStateWithLifecycle()
+    val parcelAudioState by state.host.parcelAudio.state.collectAsStateWithLifecycle()
+    val voice = state.host.session.voice
+    val voiceState by voice.state.collectAsStateWithLifecycle()
+    val activeSpeakers by voice.activeSpeakerCount.collectAsStateWithLifecycle()
+    val voiceMicMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
+    val voiceListenOnly by voice.listenOnly.collectAsStateWithLifecycle()
+    val voiceModeratorMuted by voice.moderatorMuted.collectAsStateWithLifecycle()
+    val voicePttEnabled by voice.pttEnabled.collectAsStateWithLifecycle()
+    val voicePttActive by voice.pttActive.collectAsStateWithLifecycle()
+    val activeCallLabel by state.host.session.activeVoiceChannelLabel.collectAsStateWithLifecycle()
+    val presenceStatus = state.host.session.presenceConfig.collectAsStateWithLifecycle().value.status
     val unreadCount by state.host.session.unreadNotificationCount.collectAsStateWithLifecycle()
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
+    var showFallbackSoundSheet by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(guestHandoffActive) {
         if (guestHandoffActive && showLogoutConfirm) {
             showLogoutConfirm = false
         }
     }
+
+    val soundIndicator = resolveHeaderSoundIndicator(
+        audioSettings = audioSettings,
+        parcelAudioState = parcelAudioState,
+        voiceState = voiceState,
+        voiceMicMuted = voiceMicMuted,
+        voiceListenOnly = voiceListenOnly,
+        voiceModeratorMuted = voiceModeratorMuted,
+        voicePttEnabled = voicePttEnabled,
+        voicePttActive = voicePttActive,
+        activeCallLabel = activeCallLabel,
+    )
+    val visibleUnreadCount = if (guestHandoffActive) 0 else unreadCount.coerceAtLeast(0)
 
     val resolvedSnack = LocalSnackbarHostState.current ?: state.snack
     val onUnlockGuestHandoff = rememberGuestHandoffUnlockAction(
@@ -246,6 +283,7 @@ fun ShellCompactHeaderOverflowMenu(
     } else {
         viewerStringResource("shell_notification_center_notifications", "Notifications")
     }
+    val soundMixerLabel = viewerStringResource("shell_login_sound", "Sound")
     val soundLabel = if (audioSettings.masterMuted) {
         viewerStringResource("service_action_unmute_audio", "Unmute world audio")
     } else {
@@ -256,6 +294,8 @@ fun ShellCompactHeaderOverflowMenu(
     } else {
         LinkpointIcons.Media.VolumeOn
     }
+    val presenceStatusLabel = presenceStatus.localizedLabel()
+    val accountHubLabel = viewerStringResource("shell_root_account_menu", "Account menu (%1\$s)", presenceStatusLabel)
     val pocketModeLabel = if (pocketModeEnabled) {
         viewerStringResource("pocket_mode_resume_3d_world", "Resume 3D World")
     } else {
@@ -278,10 +318,48 @@ fun ShellCompactHeaderOverflowMenu(
         )
     }
     val unlockGuestModeLabel = viewerStringResource("guest_handoff_topbar_unlock_action", "Unlock Guest Mode")
+    val hiddenLocationLabel = viewerStringResource("shell_root_location_hidden", "Location Hidden")
     val themeAndLayoutLabel = viewerStringResource("shell_root_theme_and_layout", "Theme and layout")
     val myProfileLabel = viewerStringResource("shell_root_my_profile", "My Profile")
     val logOutLabel = viewerStringResource("shell_root_log_out", "Log Out")
+    val parcelStatus = state.parcelStatus
+    val onOpenParcelStatus = state.onOpenParcelStatus
 
+    val unreadStateLabel = if (visibleUnreadCount > 0) {
+        viewerPluralStringResource(
+            "shell_tab_unread_count",
+            "%1\$d unread",
+            "%1\$d unread",
+            visibleUnreadCount,
+            visibleUnreadCount,
+        )
+    } else {
+        null
+    }
+    val audioStateLabel = when (soundIndicator.state) {
+        HeaderSoundState.ERROR -> viewerStringResource("social_voice_pill_error", "Audio error")
+
+        HeaderSoundState.MASTER_MUTED -> viewerStringResource("world_sound_world_audio_muted", "WORLD AUDIO MUTED")
+
+        HeaderSoundState.VOICE_LIVE -> when {
+            !activeCallLabel.isNullOrBlank() -> activeCallLabel.orEmpty()
+            voiceModeratorMuted -> viewerStringResource("social_voice_pill_mod_muted", "Muted by moderator")
+            voiceListenOnly -> viewerStringResource("social_voice_pill_listen_only", "Listen only")
+            voicePttEnabled && !voicePttActive -> viewerStringResource("social_voice_pill_ptt", "Push to talk")
+            activeSpeakers > 0 -> viewerStringResource("social_voice_pill_live_count", "Live (%1\$d)", activeSpeakers)
+            voiceMicMuted -> viewerStringResource("social_voice_pill_muted", "Mic muted")
+            else -> viewerStringResource("social_voice_pill_live", "Live")
+        }
+
+        HeaderSoundState.MUSIC_ACTIVE -> viewerStringResource("parcel_audio_bar_badge_live", "LIVE")
+
+        HeaderSoundState.IDLE -> null
+    }
+    val triggerStateDescription = listOfNotNull(unreadStateLabel, audioStateLabel)
+        .takeIf { it.isNotEmpty() }
+        ?.joinToString(", ")
+
+    val performUiAudio = rememberUiAudioPerformer()
     val headerActions = buildList {
         if (guestHandoffActive) {
             add(
@@ -290,15 +368,55 @@ fun ShellCompactHeaderOverflowMenu(
                     icon = LinkpointIcons.System.Locked,
                     onClick = onUnlockGuestHandoff,
                     testTag = "topbar_guest_handoff_unlock_menu_item",
+                ),
+            )
+        }
+        if (parcelStatus != null && onOpenParcelStatus != null) {
+            val parcelStatusLabel = if (parcelStatus.hideLocation || guestHandoffActive) {
+                hiddenLocationLabel
+            } else {
+                parcelStatus.parcelName?.takeIf { it.isNotBlank() }
+                    ?: parcelStatus.regionName?.takeIf { it.isNotBlank() }
+                    ?: "—"
+            }
+            add(
+                OverflowMenuAction(
+                    label = parcelStatusLabel,
+                    icon = LinkpointIcons.Status.Info,
+                    onClick = onOpenParcelStatus,
+                    testTag = "topbar_parcel_status_menu_item",
+                    // ui-audio-quiet: parcel status sheet emits modal transition audio
                     playInteractionSound = false,
                 ),
             )
         }
         add(
             OverflowMenuAction(
+                label = soundMixerLabel,
+                icon = soundIndicator.icon,
+                onClick = {
+                    val onOpenSound = state.onOpenSoundSheet
+                    if (onOpenSound != null) {
+                        onOpenSound()
+                    } else {
+                        showFallbackSoundSheet = true
+                    }
+                },
+                testTag = "topbar_sound_sheet_menu_item",
+                // ui-audio-quiet: sound sheet emits modal transition audio
+                playInteractionSound = false,
+            ),
+        )
+        add(
+            OverflowMenuAction(
                 label = soundLabel,
                 icon = soundIcon,
-                onClick = { state.host.toggleMasterMute() },
+                onClick = {
+                    state.host.toggleMasterMute()
+                    if (!state.host.audioSettings.value.masterMuted) {
+                        performUiAudio(UiInteractionSound.TOGGLE_ON)
+                    }
+                },
                 testTag = "topbar_sound_mute_menu_item",
                 playInteractionSound = false,
             ),
@@ -310,7 +428,6 @@ fun ShellCompactHeaderOverflowMenu(
                     icon = LinkpointIcons.Inventory.Object,
                     onClick = { state.host.setPocketModeEnabled(!pocketModeEnabled) },
                     testTag = "topbar_pocket_mode_menu_item",
-                    playInteractionSound = false,
                 ),
             )
         }
@@ -321,17 +438,29 @@ fun ShellCompactHeaderOverflowMenu(
                     icon = LinkpointIcons.System.PermissionsShield,
                     onClick = onTapPrivacyShield,
                     testTag = "topbar_privacy_shield_menu_item",
-                    playInteractionSound = false,
                 ),
             )
         }
         if (!guestHandoffActive) {
+            state.onOpenAccountHub?.let { openAccountHub ->
+                add(
+                    OverflowMenuAction(
+                        label = accountHubLabel,
+                        icon = LinkpointIcons.Avatar.AccountCircle,
+                        onClick = openAccountHub,
+                        testTag = "topbar_account_hub_menu_item",
+                        // ui-audio-quiet: account hub sheet emits modal transition audio
+                        playInteractionSound = false,
+                    ),
+                )
+            }
             add(
                 OverflowMenuAction(
                     label = state.balance,
                     icon = LinkpointIcons.System.Wallet,
                     onClick = state.onOpenBalance,
                     testTag = "topbar_balance_pill",
+                    // ui-audio-quiet: balance dialog emits modal transition audio
                     playInteractionSound = false,
                 ),
             )
@@ -341,6 +470,7 @@ fun ShellCompactHeaderOverflowMenu(
                     icon = LinkpointIcons.Comms.Notifications,
                     onClick = state.host::openNotificationDrawer,
                     testTag = "topbar_notifications_menu_item",
+                    // ui-audio-quiet: notification drawer emits modal transition audio
                     playInteractionSound = false,
                 ),
             )
@@ -350,6 +480,7 @@ fun ShellCompactHeaderOverflowMenu(
                     icon = LinkpointIcons.System.ThemeStudio,
                     onClick = state.onOpenAppearance,
                     testTag = "topbar_appearance_button",
+                    // ui-audio-quiet: appearance sheet emits modal transition audio
                     playInteractionSound = false,
                 ),
             )
@@ -359,6 +490,7 @@ fun ShellCompactHeaderOverflowMenu(
                     icon = LinkpointIcons.Avatar.AccountCircle,
                     onClick = state.onOpenMyProfile,
                     testTag = "topbar_my_profile_button",
+                    // ui-audio-quiet: profile sheet emits modal transition audio
                     playInteractionSound = false,
                 ),
             )
@@ -369,10 +501,61 @@ fun ShellCompactHeaderOverflowMenu(
                     onClick = { showLogoutConfirm = true },
                     destructive = true,
                     testTag = "topbar_logout_button",
+                    // ui-audio-quiet: logout confirmation dialog emits modal transition audio
                     playInteractionSound = false,
                 ),
             )
         }
+    }
+
+    val cs = MaterialTheme.colorScheme
+    val triggerBadge: (@Composable () -> Unit)? = when {
+        visibleUnreadCount > 0 -> {
+            {
+                ShellTabBadge(
+                    count = visibleUnreadCount,
+                    destination = NavDestination.MORE,
+                    modifier = Modifier.clearAndSetSemantics {
+                        testTag = "${triggerTestTag}_badge"
+                    },
+                )
+            }
+        }
+
+        soundIndicator.state != HeaderSoundState.IDLE -> {
+            val statusColor = when (soundIndicator.state) {
+                HeaderSoundState.ERROR, HeaderSoundState.MASTER_MUTED -> cs.error
+                HeaderSoundState.VOICE_LIVE, HeaderSoundState.MUSIC_ACTIVE -> cs.primary
+                HeaderSoundState.IDLE -> cs.primary
+            }
+            val statusContentColor = when (soundIndicator.state) {
+                HeaderSoundState.ERROR, HeaderSoundState.MASTER_MUTED -> cs.onError
+                HeaderSoundState.VOICE_LIVE, HeaderSoundState.MUSIC_ACTIVE -> cs.onPrimary
+                HeaderSoundState.IDLE -> cs.onPrimary
+            }
+            {
+                val badgeInset = LocalLinkpointDensity.current.compactSpacing
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = LocalLinkpointLook.current.badgeShape,
+                    containerColor = statusColor,
+                    contentColor = statusContentColor,
+                    applySurfaceTreatment = false,
+                    useDefaultBorder = false,
+                    allowBorderlessInBrutalist = false,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier
+                        .padding(top = badgeInset, end = badgeInset)
+                        .size(10.dp)
+                        .clearAndSetSemantics {
+                            testTag = "${triggerTestTag}_audio_badge"
+                        },
+                ) {}
+            }
+        }
+
+        else -> null
     }
 
     ThemedOverflowActionMenu(
@@ -383,7 +566,17 @@ fun ShellCompactHeaderOverflowMenu(
         triggerTestTag = triggerTestTag,
         menuTestTag = menuTestTag,
         triggerMinSize = triggerMinSize,
+        stateDescription = triggerStateDescription,
+        triggerBadge = triggerBadge,
     )
+
+    if (showFallbackSoundSheet) {
+        UnifiedSoundSheetDialog(
+            host = state.host,
+            onDismiss = { showFallbackSoundSheet = false },
+            voiceContent = {},
+        )
+    }
 
     if (!guestHandoffActive && showLogoutConfirm) {
         ConfirmDestructiveDialog(

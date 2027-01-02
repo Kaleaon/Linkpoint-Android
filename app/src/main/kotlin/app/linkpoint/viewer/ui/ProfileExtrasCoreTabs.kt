@@ -1,7 +1,7 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Intent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -16,6 +16,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,6 +43,7 @@ import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -48,6 +51,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
@@ -172,7 +176,7 @@ internal fun ProfileExtrasDialogState.AboutTabContent(
                     val safeWebUri = parseSafeHttpUri(rawUrl)
                     if (safeWebUri != null) {
                         ThemedButton(
-                            onClick = { val _ = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, safeWebUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
+                            onClick = { val _ = ExternalWebLinkDispatcher.openUri(context, safeWebUri, host) },
                             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.TEXT,
@@ -189,8 +193,7 @@ internal fun ProfileExtrasDialogState.AboutTabContent(
                     ResidentIdentityLinksAndNotesSection(host = host, residentId = id, residentDisplayName = resolvedTitle, onOpenAltProfile = host::openProfile)
                 }
                 if (isOwnProfile) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.CARD,
+                    ThemedCard(
                         containerColor = cs.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -199,8 +202,7 @@ internal fun ProfileExtrasDialogState.AboutTabContent(
                         val contentCs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(LocalLinkpointDensity.current.cardPadding),
+                                .fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             AdaptiveCompactEntityHeader(
@@ -392,6 +394,11 @@ internal fun ProfileExtrasDialogState.AboutTabContent(
                         isError = slImageUuidError != null,
                         supportingText = slImageUuidError?.let { err -> { Text(err) } },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Ascii,
+                            autoCorrectEnabled = false,
+                            capitalization = KeyboardCapitalization.None,
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .worldTextInputFocus(host.worldInput)
@@ -408,6 +415,11 @@ internal fun ProfileExtrasDialogState.AboutTabContent(
                         isError = flImageUuidError != null,
                         supportingText = flImageUuidError?.let { err -> { Text(err) } },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Ascii,
+                            autoCorrectEnabled = false,
+                            capitalization = KeyboardCapitalization.None,
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .worldTextInputFocus(host.worldInput)
@@ -578,7 +590,13 @@ internal fun ProfileExtrasDialogState.GroupsTabContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                                .padding(
+                                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                        look = LocalLinkpointLook.current,
+                                        defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                                    ),
+                                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                ),
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

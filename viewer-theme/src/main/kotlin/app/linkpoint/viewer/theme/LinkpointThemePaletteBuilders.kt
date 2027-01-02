@@ -68,15 +68,16 @@ internal fun clampHighContrastSurface(
  */
 object OledVoidTokens {
     val BG = Color(0xFF000000)
-    val SURF = Color(0xFF0E0E14)
-    val SURF2 = Color(0xFF1A1A24)
+    val SURF_LOW = Color(0xFF101016)
+    val SURF = Color(0xFF16161F)
+    val SURF2 = Color(0xFF1E1E2A)
     val LIGHT_INK = Color(0xFFF4F6FA)
     val LIGHT_INK2 = Color(0xFFC2C9D6)
-    val SURF_LOW = ColorContrast.blend(BG, SURF, 0.55f)
 
     const val BG_HEX = "#000000"
-    const val SURF_HEX = "#0E0E14"
-    const val SURF2_HEX = "#1A1A24"
+    const val SURF_LOW_HEX = "#101016"
+    const val SURF_HEX = "#16161F"
+    const val SURF2_HEX = "#1E1E2A"
     const val LIGHT_INK_HEX = "#F4F6FA"
     const val LIGHT_INK2_HEX = "#C2C9D6"
 
@@ -145,10 +146,10 @@ private fun resolveThemeSurfaces(
         highContrast,
     )
     val surfLow = clampHighContrastSurface(
-        if (!forceVoid && palette.surfaceContainerLow != null) {
-            Color(palette.surfaceContainerLow)
-        } else {
-            ColorContrast.blend(bg, surf, 0.55f)
+        when {
+            forceVoid -> OledVoidTokens.SURF_LOW
+            palette.surfaceContainerLow != null -> Color(palette.surfaceContainerLow)
+            else -> ColorContrast.blend(bg, surf, 0.55f)
         },
         effectiveLight,
         highContrast,

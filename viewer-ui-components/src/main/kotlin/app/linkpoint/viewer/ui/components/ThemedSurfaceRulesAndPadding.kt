@@ -84,6 +84,7 @@ fun resolveThemedSurfaceRuleStyle(
     colorScheme: ColorScheme? = null,
     allowRuleBorderRouting: Boolean = true,
     hostBackdropColor: Color? = null,
+    suppressTopRule: Boolean = false,
 ): ThemedCardRuleStyle {
     val routeExplicitBorder = shouldRouteExplicitCardBorderToRule(
         look = look,
@@ -103,7 +104,7 @@ fun resolveThemedSurfaceRuleStyle(
             ruleColor = Color.Transparent,
         )
     }
-    val topWidth = look.cardTopRuleWidth
+    val topWidth = if (suppressTopRule) 0.dp else look.cardTopRuleWidth
     val bottomWidth = look.cardBottomRuleWidth
     if (topWidth <= 0.dp && bottomWidth <= 0.dp) {
         return ThemedCardRuleStyle(

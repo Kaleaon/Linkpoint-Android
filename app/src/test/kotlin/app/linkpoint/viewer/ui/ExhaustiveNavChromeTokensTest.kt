@@ -97,6 +97,7 @@ class ExhaustiveNavChromeTokensTest {
             NavChrome.CYBERPUNK to RadialHudPerimeterStyle.CYBERPUNK_OCTAGON,
             NavChrome.PIP_BOY to RadialHudPerimeterStyle.PIP_BOY_SCOPE,
             NavChrome.STARGATE_COMMAND to RadialHudPerimeterStyle.STARGATE_CHEVRONS,
+            NavChrome.LEFT_RAIL to RadialHudPerimeterStyle.ART_DECO_STEPPED,
             NavChrome.FRUTIGER_AERO to RadialHudPerimeterStyle.FRUTIGER_AERO_RIM,
             NavChrome.MAC_AQUA to RadialHudPerimeterStyle.MAC_AQUA_PORCELAIN,
         )
@@ -160,6 +161,8 @@ class ExhaustiveNavChromeTokensTest {
                 NavChrome.PIP_BOY -> RadialHudCenterReticleStyle.PIP_BOY_CROSSHAIR
 
                 NavChrome.STARGATE_COMMAND -> RadialHudCenterReticleStyle.STARGATE_TACTICAL
+
+                NavChrome.LEFT_RAIL -> RadialHudCenterReticleStyle.ART_DECO_DIAMOND
 
                 NavChrome.BOTTOM_TERMINAL -> RadialHudCenterReticleStyle.TERMINAL_CROSSHAIR
 
@@ -233,10 +236,20 @@ class ExhaustiveNavChromeTokensTest {
             resolveMoreQuickTileIconBadgeShape(NavChrome.BOTTOM_TERMINAL, terminalShapes),
         )
         assertEquals(CornerRadius(2f, 2f), wireframeOuterCornerRadius(NavChrome.BOTTOM_TERMINAL))
+        assertEquals(CornerRadius(2f, 2f), wireframeOuterCornerRadius(NavChrome.BOTTOM_TERMINAL, density = 1f))
+        assertEquals(CornerRadius(6f, 6f), wireframeOuterCornerRadius(NavChrome.BOTTOM_TERMINAL, density = 3f))
+        assertEquals(CornerRadius(8f, 8f), wireframeOuterCornerRadius(NavChrome.BOTTOM_TERMINAL, density = 4f))
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.BOTTOM_TERMINAL, density = 0f))
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.BOTTOM_TERMINAL, density = -2f))
         assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.PIP_BOY))
         assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.LEFT_RAIL))
         assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.STARGATE_COMMAND))
         assertEquals(CornerRadius(2f, 2f), wireframeOuterCornerRadius(NavChrome.BOTTOM_EDITORIAL))
+        assertEquals(CornerRadius(2f, 2f), wireframeOuterCornerRadius(NavChrome.BOTTOM_EDITORIAL, density = 1f))
+        assertEquals(CornerRadius(6f, 6f), wireframeOuterCornerRadius(NavChrome.BOTTOM_EDITORIAL, density = 3f))
+        assertEquals(CornerRadius(8f, 8f), wireframeOuterCornerRadius(NavChrome.BOTTOM_EDITORIAL, density = 4f))
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.BOTTOM_EDITORIAL, density = 0f))
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.BOTTOM_EDITORIAL, density = -2f))
     }
 
     @Test

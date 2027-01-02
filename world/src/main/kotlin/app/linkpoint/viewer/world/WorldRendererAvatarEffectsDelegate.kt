@@ -277,6 +277,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 drawDistanceMeters = avatarSkinDrawCeiling,
                 baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
                 baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
+                degradationPriority = currentBudget.degradationPriority,
             ).clampedToMaxDistance(avatarQuality.effectiveAvatarDrawDistanceMeters)
             if (!posesAlreadyUpdated) {
                 val effectiveMaxArc = effectiveMaxAvatarComplexity()
@@ -329,6 +330,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                         isolatedLocalId = isolatedLocalId,
                         selfLocalId = ownLocalId,
                         ownAvatarId = session.selfId,
+                        avatarOverrides = avatarRenderer.avatarOverrides,
                     ),
                     worldDrawDistanceMeters = worldDrawDist,
                 )
@@ -909,7 +911,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                         } else {
                             runCatching {
                                 mi.setParameter("uUvXform", repeatU, repeatV, offsetU, offsetV)
-                                mi.setParameter("uRotation", rotation)
+                                mi.setUvRotationParameter("uRotation", rotation)
                             }.isSuccess
                         }
                     },

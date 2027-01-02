@@ -6,6 +6,7 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.data.addPendingGridStoragePurge
 import app.linkpoint.viewer.data.loadCustomGrids
 import app.linkpoint.viewer.data.loadPendingGridStoragePurges
+import app.linkpoint.viewer.data.loadSavedAccounts
 import app.linkpoint.viewer.data.removePendingGridStoragePurge
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
@@ -132,6 +133,38 @@ internal fun ViewerHost.finishCustomGridUpdateImpl(
     val isSelectedOrActive = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
         activeGrid.value.key.trim().lowercase(Locale.US) == cleanKey
 
+    var migratedExclusiveOldScopes: Set<String> = emptySet()
+    var migratedIdentities: Set<String> = emptySet()
+    if (oldCacheKey != newCacheKey) {
+        val previousCustomGrids = updatedList.map { grid ->
+            if (grid.key.trim().lowercase(Locale.US) == cleanKey) existingGrid else grid
+        }
+        val currentSavedAccounts = prefs.loadSavedAccounts()
+        savedAccounts.value = currentSavedAccounts
+        val oldScopes = LinkedHashSet<String>()
+        val identities = LinkedHashSet<String>()
+        for (profile in currentSavedAccounts) {
+            if (profile.gridKey.trim().lowercase(Locale.US) == cleanKey) {
+                val _ = oldScopes.add(
+                    prefs.canonicalAccountScope(profile.gridKey, profile.residentName, previousCustomGrids),
+                )
+                val _ = identities.add(profile.normalizedIdentity())
+            }
+        }
+        val survivingScopes = currentSavedAccounts.mapTo(LinkedHashSet()) { profile ->
+            prefs.canonicalAccountScope(profile.gridKey, profile.residentName, updatedList)
+        }
+        migratedExclusiveOldScopes = oldScopes - survivingScopes
+        migratedIdentities = identities
+        teardownAccountAndGridSideEffects(
+            accountScopes = migratedExclusiveOldScopes,
+            accountIdentities = migratedIdentities,
+            gridCacheKey = if (oldCacheKeyInUse) null else oldCacheKey,
+            clearRecentPeople = true,
+            syncNotificationGroups = true,
+        )
+    }
+
     if (shouldPurgeOldCacheKey) {
         if (prefs.stripUnifiedPresetSkyAssetsForGridScopes(setOf(oldCacheKey))) {
             unifiedVisualPresets.value = prefs.loadUnifiedVisualPresets()
@@ -177,6 +210,8 @@ internal fun ViewerHost.finishCustomGridUpdateImpl(
                             if (oldCacheKey != caches.activeGridKey() && !companionUsingOldCache) {
                                 purgeUnusedGridStorageLocked(
                                     gridCacheKey = oldCacheKey,
+                                    exclusiveScopesToPurge = migratedExclusiveOldScopes,
+                                    accountIdentitiesToEvict = migratedIdentities,
                                     legacyGridKey = null,
                                 )
                                 prefs.removePendingGridStoragePurge(oldCacheKey)

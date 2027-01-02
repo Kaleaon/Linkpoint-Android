@@ -24,7 +24,19 @@ fun applyNotificationDeepLink(
     residentFallback: String = "Resident",
     conferenceFallback: String = "Conference",
     groupFallback: String = "Group",
+    activeAccountScope: String? = null,
+    openAccountSwitcher: (targetAccountScope: String) -> Unit = { openAltMonitor() },
 ) {
+    val targetAccountScope = deepLink.accountScope?.trim()?.takeIf { it.isNotEmpty() }
+    val currentAccountScope = activeAccountScope?.trim()?.takeIf { it.isNotEmpty() }
+    if (
+        targetAccountScope != null &&
+        currentAccountScope != null &&
+        !targetAccountScope.equals(currentAccountScope, ignoreCase = true)
+    ) {
+        openAccountSwitcher(targetAccountScope)
+        return
+    }
     when (deepLink.destination) {
         NotificationDestination.PRIVATE_IM -> {
             val targetId = deepLink.targetId

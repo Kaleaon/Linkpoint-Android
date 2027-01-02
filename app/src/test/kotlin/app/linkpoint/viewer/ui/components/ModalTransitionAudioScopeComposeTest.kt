@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import android.graphics.Bitmap
+import android.view.KeyEvent
 import androidx.activity.ComponentDialog
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
@@ -57,9 +58,11 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.AdaptiveSplitCockpitPane
+import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.LoginScreen
 import app.linkpoint.viewer.ui.NavDestination
 import app.linkpoint.viewer.ui.RootDestinationBody
+import app.linkpoint.viewer.ui.SoftKeyHost
 import app.linkpoint.viewer.ui.SplitCockpitMode
 import app.linkpoint.viewer.ui.SplitCockpitPane
 import app.linkpoint.viewer.ui.SystemDialogSheetHost
@@ -555,12 +558,14 @@ class ModalTransitionAudioScopeComposeTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val owner = TestBackOwner()
+        val softKeyHost = SoftKeyHost()
         val captured = mutableListOf<UiInteractionSound>()
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
                 CompositionLocalProvider(
                     LocalOnBackPressedDispatcherOwner provides owner,
+                    LocalSoftKeyRegistry provides softKeyHost,
                     LocalUiAudioFeedback provides { captured += it },
                 ) {
                     LoginScreen(host = host)
@@ -595,6 +600,21 @@ class ModalTransitionAudioScopeComposeTest {
         captured.clear()
         composeRule.runOnUiThread {
             owner.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
+        assertEquals(0, captured.count { it == UiInteractionSound.BUTTON_TAP })
+
+        // Re-opening Settings and dismissing via hardware Right Soft Key emits DRAWER_CLOSE once and zero BUTTON_TAP.
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("login_settings_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("startup_settings_back").assertIsDisplayed()
+        assertEquals(1, captured.count { it == UiInteractionSound.DRAWER_OPEN })
+
+        captured.clear()
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
         }
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)

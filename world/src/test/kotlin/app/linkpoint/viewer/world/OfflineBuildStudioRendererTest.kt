@@ -25,6 +25,7 @@ import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.PrimParams
@@ -7434,5 +7435,362 @@ class OfflineBuildStudioRendererTest {
         advanceUntilIdle()
         assertEquals("packed-${packCallForOldGrid + 1}", uploaded[keyA])
         assertEquals(1, uploadNotifyCount)
+    }
+
+    @Test
+    fun uploadStudioPrimFacesConsolidatesStaticPrimsAndKeepsPerFaceForFlexiPrims() {
+        val boxFaces = PrimVolume.build(PrimParams()).faces
+        assertTrue("Expected multi-face prim box", boxFaces.size >= 6)
+
+        var consolidatedCalls = 0
+        var perFaceCalls = 0
+        val staticUploaded = uploadStudioPrimFaces(
+            meshFaces = boxFaces,
+            isFlexible = false,
+            uploadConsolidated = { faces ->
+                consolidatedCalls++
+                val plan = Geometry.computeConsolidatedLayout(
+                    vertexCounts = IntArray(faces.size) { faces[it].vertexCount },
+                    indexCounts = IntArray(faces.size) { faces[it].indices.size },
+                )
+                List(faces.size) { idx ->
+                    faces[idx].faceIndex to plan.faceIndexOffsets[idx]
+                }
+            },
+            uploadPerFace = { face ->
+                perFaceCalls++
+                face.faceIndex to 0
+            },
+        )
+        assertEquals(1, consolidatedCalls)
+        assertEquals(0, perFaceCalls)
+        assertEquals(boxFaces.size, staticUploaded.size)
+        assertEquals(0, staticUploaded[0].second)
+        assertTrue("Subsequent consolidated faces must have non-zero index offsets", staticUploaded[1].second > 0)
+
+        var flexConsolidatedCalls = 0
+        var flexPerFaceCalls = 0
+        val flexUploaded = uploadStudioPrimFaces(
+            meshFaces = boxFaces,
+            isFlexible = true,
+            uploadConsolidated = { faces ->
+                flexConsolidatedCalls++
+                faces.map { it.faceIndex to 0 }
+            },
+            uploadPerFace = { face ->
+                flexPerFaceCalls++
+                face.faceIndex to 0
+            },
+        )
+        assertEquals(0, flexConsolidatedCalls)
+        assertEquals(boxFaces.size, flexPerFaceCalls)
+        assertEquals(boxFaces.size, flexUploaded.size)
+
+        // Consolidated multi-face buffers must refuse in-place offset-0 vertex mutation so sync falls back to rebuild.
+        assertFalse(canUpdateStudioFaceVerticesInPlace(hasSharedBuffer = true))
+        assertTrue(canUpdateStudioFaceVerticesInPlace(hasSharedBuffer = false))
+
+        // Ref-counted shared buffer handle destroys shared buffers exactly once when the last face retires.
+        var destroyCalls = 0
+        val handle = SharedGpuBufferHandle(initialRefCount = boxFaces.size) { destroyCalls++ }
+        repeat(boxFaces.size - 1) {
+            assertFalse(handle.release())
+            assertEquals(0, destroyCalls)
+        }
+        assertTrue(handle.release())
+        assertEquals(1, destroyCalls)
+        assertFalse(handle.release())
+        assertEquals(1, destroyCalls)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun asyncAssetResolverPrunesUnreferencedAssetsOnSceneEditAndReloadsOnUndo() = runTest {
+        val keptMatId = UUID.randomUUID()
+        val droppedMatId = UUID.randomUUID()
+        val keptMeshId = UUID.randomUUID()
+        val droppedMeshId = UUID.randomUUID()
+        val keptSculptId = UUID.randomUUID()
+        val droppedSculptId = UUID.randomUUID()
+
+        val keptMesh = LlMesh.Decoded(lod = "high_lod", faces = PrimVolume.build(PrimParams()).faces, hasSkin = false)
+        val droppedMesh = LlMesh.Decoded(lod = "high_lod", faces = PrimVolume.build(PrimParams()).faces, hasSkin = false)
+        val keptSculpt = J2kImage(width = 4, height = 4, components = 3, data = ByteArray(4 * 4 * 3) { 64 })
+        val droppedSculpt = J2kImage(width = 4, height = 4, components = 3, data = ByteArray(4 * 4 * 3) { 128.toByte() })
+
+        val cacheDir = Files.createTempDirectory("build-studio-prune-unreferenced-test").toFile()
+        try {
+            val cacheManager = AssetCacheManager(cacheDir)
+            val grid = GridCacheKey.DEFAULT
+            val _ = cacheManager.switchGrid(grid)
+            fun gltfEnvelope(metallic: Float): ByteArray = app.linkpoint.core.llsd.LlsdBinary.encode(
+                mapOf(
+                    "version" to "1.0",
+                    "type" to GltfMaterial.ASSET_TYPE,
+                    "data" to GltfMaterial(metallicFactor = metallic).toGltfJson(),
+                ),
+            )
+            cacheManager.gltfAssets.put("mat_$keptMatId", gltfEnvelope(0.2f))
+            cacheManager.gltfAssets.put("mat_$droppedMatId", gltfEnvelope(0.8f))
+
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val resolver = BuildStudioAsyncAssetResolver(
+                projectMeshBytesProvider = { id ->
+                    when (id) {
+                        keptMeshId -> byteArrayOf(1)
+                        droppedMeshId -> byteArrayOf(2)
+                        else -> null
+                    }
+                },
+                projectSculptBytesProvider = { id ->
+                    when (id) {
+                        keptSculptId -> byteArrayOf(10)
+                        droppedSculptId -> byteArrayOf(20)
+                        else -> null
+                    }
+                },
+                assetCacheManager = cacheManager,
+                effectiveGridKeyProvider = { grid },
+                ioDispatcher = dispatcher,
+                mainDispatcher = dispatcher,
+                meshDecoder = { bytes, _, _ -> if (bytes.first() == 1.toByte()) keptMesh else droppedMesh },
+                sculptDecoder = { bytes, _ -> if (bytes.first() == 10.toByte()) keptSculpt else droppedSculpt },
+            )
+
+            val keptMeshPrim = SimObject(
+                localId = 1L,
+                pcode = PCode.PRIM,
+                materialIds = listOf(keptMatId),
+                sculpt = SculptInfo(assetId = keptMeshId, type = 5),
+            )
+            val droppedMeshPrim = SimObject(
+                localId = 2L,
+                pcode = PCode.PRIM,
+                materialIds = listOf(droppedMatId),
+                sculpt = SculptInfo(assetId = droppedMeshId, type = 5),
+            )
+            val keptSculptPrim = SimObject(
+                localId = 3L,
+                pcode = PCode.PRIM,
+                sculpt = SculptInfo(assetId = keptSculptId, type = 1),
+            )
+            val droppedSculptPrim = SimObject(
+                localId = 4L,
+                pcode = PCode.PRIM,
+                sculpt = SculptInfo(assetId = droppedSculptId, type = 1),
+            )
+
+            val allPrims = listOf(keptMeshPrim, droppedMeshPrim, keptSculptPrim, droppedSculptPrim)
+            assertNotNull(resolver.scheduleResolution(scope = this, objects = allPrims, onResolved = {}))
+            advanceUntilIdle()
+            assertEquals(2, resolver.residentMaterialCount)
+            assertEquals(2, resolver.residentMeshCount)
+            assertEquals(2, resolver.residentSculptCount)
+
+            // Scene edit deletes droppedMeshPrim and droppedSculptPrim.
+            resolver.pruneUnreferenced(listOf(keptMeshPrim, keptSculptPrim))
+
+            assertEquals(1, resolver.residentMaterialCount)
+            assertEquals(1, resolver.residentMeshCount)
+            assertEquals(1, resolver.residentSculptCount)
+            assertEquals(MeshFetcher.estimateDecodedMeshBytes(keptMesh), resolver.residentMeshBytes)
+            assertEquals(keptSculpt.data.size.toLong(), resolver.residentSculptBytes)
+            assertNotNull(resolver.peekBaseMaterial(keptMatId))
+            assertSame(keptMesh, resolver.peekMesh(keptMeshId))
+            assertSame(keptSculpt, resolver.peekSculpt(keptSculptId))
+            assertNull(resolver.peekBaseMaterial(droppedMatId))
+            assertNull(resolver.peekMesh(droppedMeshId))
+            assertNull(resolver.peekSculpt(droppedSculptId))
+
+            // Undo re-adds dropped prims: cleared attempt sets allow clean re-resolution.
+            var undoSummary: BuildStudioResolvedAssetsSummary? = null
+            assertNotNull(
+                resolver.scheduleResolution(
+                    scope = this,
+                    objects = allPrims,
+                    onResolved = { undoSummary = it },
+                ),
+            )
+            advanceUntilIdle()
+            assertEquals(
+                BuildStudioResolvedAssetsSummary(materialsResolved = 1, meshesResolved = 1, sculptsResolved = 1),
+                undoSummary,
+            )
+            assertEquals(0.8f, resolver.peekBaseMaterial(droppedMatId)?.metallicFactor)
+            assertSame(droppedMesh, resolver.peekMesh(droppedMeshId))
+            assertSame(droppedSculpt, resolver.peekSculpt(droppedSculptId))
+        } finally {
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun asyncAssetResolverEnforceBudgetTrimsOnTierDowngradePrioritizingActivePrims() = runTest {
+        val highPrioMeshId = UUID.randomUUID()
+        val lowPrioMeshId = UUID.randomUUID()
+        val unreferencedMeshId = UUID.randomUUID()
+        val highPrioMatId = UUID.randomUUID()
+        val lowPrioMatId = UUID.randomUUID()
+        val highPrioSculptId = UUID.randomUUID()
+        val lowPrioSculptId = UUID.randomUUID()
+
+        val highPrioMesh = LlMesh.Decoded(lod = "high_lod", faces = PrimVolume.build(PrimParams()).faces, hasSkin = false)
+        val lowPrioMesh = LlMesh.Decoded(lod = "high_lod", faces = PrimVolume.build(PrimParams()).faces, hasSkin = false)
+        val unreferencedMesh = LlMesh.Decoded(lod = "high_lod", faces = PrimVolume.build(PrimParams()).faces, hasSkin = false)
+        val singleMeshBytes = MeshFetcher.estimateDecodedMeshBytes(highPrioMesh)
+
+        val highPrioSculpt = J2kImage(width = 8, height = 8, components = 3, data = ByteArray(8 * 8 * 3) { 11 })
+        val lowPrioSculpt = J2kImage(width = 8, height = 8, components = 3, data = ByteArray(8 * 8 * 3) { 22 })
+
+        val cacheDir = Files.createTempDirectory("build-studio-tier-downgrade-test").toFile()
+        try {
+            val cacheManager = AssetCacheManager(cacheDir)
+            val grid = GridCacheKey.DEFAULT
+            val _ = cacheManager.switchGrid(grid)
+            fun gltfEnvelope(metallic: Float): ByteArray = app.linkpoint.core.llsd.LlsdBinary.encode(
+                mapOf(
+                    "version" to "1.0",
+                    "type" to GltfMaterial.ASSET_TYPE,
+                    "data" to GltfMaterial(metallicFactor = metallic).toGltfJson(),
+                ),
+            )
+            cacheManager.gltfAssets.put("mat_$highPrioMatId", gltfEnvelope(0.1f))
+            cacheManager.gltfAssets.put("mat_$lowPrioMatId", gltfEnvelope(0.9f))
+
+            var activeTier = DeviceTier.STANDARD
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val resolver = BuildStudioAsyncAssetResolver(
+                projectMeshBytesProvider = { id ->
+                    when (id) {
+                        highPrioMeshId -> byteArrayOf(1)
+                        lowPrioMeshId -> byteArrayOf(2)
+                        unreferencedMeshId -> byteArrayOf(3)
+                        else -> null
+                    }
+                },
+                projectSculptBytesProvider = { id ->
+                    when (id) {
+                        highPrioSculptId -> byteArrayOf(10)
+                        lowPrioSculptId -> byteArrayOf(20)
+                        else -> null
+                    }
+                },
+                assetCacheManager = cacheManager,
+                effectiveGridKeyProvider = { grid },
+                deviceTierProvider = { activeTier },
+                ioDispatcher = dispatcher,
+                mainDispatcher = dispatcher,
+                meshDecoder = { bytes, _, _ ->
+                    when (bytes.first().toInt()) {
+                        1 -> highPrioMesh
+                        2 -> lowPrioMesh
+                        else -> unreferencedMesh
+                    }
+                },
+                sculptDecoder = { bytes, _ ->
+                    if (bytes.first() == 10.toByte()) highPrioSculpt else lowPrioSculpt
+                },
+                cacheBudgetProvider = { tier ->
+                    if (tier == DeviceTier.CONSTRAINED) {
+                        BuildStudioAssetCacheBudget(
+                            maxMaterialEntries = 1,
+                            maxMaterialBytes = 1024L,
+                            maxMeshEntries = 2,
+                            maxMeshBytes = singleMeshBytes,
+                            maxSculptEntries = 1,
+                            maxSculptBytes = highPrioSculpt.data.size.toLong(),
+                        )
+                    } else {
+                        BuildStudioAssetCacheBudget(
+                            maxMaterialEntries = 8,
+                            maxMaterialBytes = 64L * 1024L,
+                            maxMeshEntries = 8,
+                            maxMeshBytes = singleMeshBytes * 8L,
+                            maxSculptEntries = 8,
+                            maxSculptBytes = highPrioSculpt.data.size.toLong() * 8L,
+                        )
+                    }
+                },
+            )
+
+            val highPrioPrim = SimObject(
+                localId = 1L,
+                pcode = PCode.PRIM,
+                materialIds = listOf(highPrioMatId),
+                sculpt = SculptInfo(assetId = highPrioMeshId, type = 5),
+            )
+            val lowPrioPrim = SimObject(
+                localId = 2L,
+                pcode = PCode.PRIM,
+                materialIds = listOf(lowPrioMatId),
+                sculpt = SculptInfo(assetId = lowPrioMeshId, type = 5),
+            )
+            val unreferencedPrim = SimObject(
+                localId = 3L,
+                pcode = PCode.PRIM,
+                sculpt = SculptInfo(assetId = unreferencedMeshId, type = 5),
+            )
+            val highPrioSculptPrim = SimObject(
+                localId = 4L,
+                pcode = PCode.PRIM,
+                sculpt = SculptInfo(assetId = highPrioSculptId, type = 1),
+            )
+            val lowPrioSculptPrim = SimObject(
+                localId = 5L,
+                pcode = PCode.PRIM,
+                sculpt = SculptInfo(assetId = lowPrioSculptId, type = 1),
+            )
+
+            val initialObjects = listOf(highPrioPrim, lowPrioPrim, unreferencedPrim, highPrioSculptPrim, lowPrioSculptPrim)
+            assertNotNull(resolver.scheduleResolution(scope = this, objects = initialObjects, onResolved = {}))
+            advanceUntilIdle()
+            assertEquals(2, resolver.residentMaterialCount)
+            assertEquals(3, resolver.residentMeshCount)
+            assertEquals(2, resolver.residentSculptCount)
+
+            // Runtime downgrade to CONSTRAINED: keep high-priority prims, evict unreferenced and low-priority first.
+            activeTier = DeviceTier.CONSTRAINED
+            resolver.enforceBudget(
+                deviceTier = DeviceTier.CONSTRAINED,
+                prioritizedObjects = listOf(highPrioPrim, highPrioSculptPrim, lowPrioPrim, lowPrioSculptPrim),
+            )
+
+            assertEquals(1, resolver.residentMaterialCount)
+            assertEquals(0.1f, resolver.peekBaseMaterial(highPrioMatId)?.metallicFactor)
+            assertNull(resolver.peekBaseMaterial(lowPrioMatId))
+
+            assertEquals(1, resolver.residentMeshCount)
+            assertEquals(singleMeshBytes, resolver.residentMeshBytes)
+            assertSame(highPrioMesh, resolver.peekMesh(highPrioMeshId))
+            assertNull(resolver.peekMesh(unreferencedMeshId))
+            assertNull(resolver.peekMesh(lowPrioMeshId))
+
+            assertEquals(1, resolver.residentSculptCount)
+            assertEquals(highPrioSculpt.data.size.toLong(), resolver.residentSculptBytes)
+            assertSame(highPrioSculpt, resolver.peekSculpt(highPrioSculptId))
+            assertNull(resolver.peekSculpt(lowPrioSculptId))
+
+            // Upgrading back to STANDARD allows previously evicted assets to re-resolve cleanly.
+            activeTier = DeviceTier.STANDARD
+            var reloadSummary: BuildStudioResolvedAssetsSummary? = null
+            assertNotNull(
+                resolver.scheduleResolution(
+                    scope = this,
+                    objects = listOf(lowPrioPrim, lowPrioSculptPrim),
+                    onResolved = { reloadSummary = it },
+                ),
+            )
+            advanceUntilIdle()
+            assertEquals(
+                BuildStudioResolvedAssetsSummary(materialsResolved = 1, meshesResolved = 1, sculptsResolved = 1),
+                reloadSummary,
+            )
+            assertEquals(0.9f, resolver.peekBaseMaterial(lowPrioMatId)?.metallicFactor)
+            assertSame(lowPrioMesh, resolver.peekMesh(lowPrioMeshId))
+            assertSame(lowPrioSculpt, resolver.peekSculpt(lowPrioSculptId))
+        } finally {
+            val _ = cacheDir.deleteRecursively()
+        }
     }
 }

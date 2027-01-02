@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -39,6 +40,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -50,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedSingleSelectChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
@@ -189,7 +192,13 @@ fun BuildStudioLegacyMapCard(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth().padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = density.cardPadding,
+                ),
+                vertical = density.cardPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             AdaptiveCompactEntityHeader(
@@ -307,23 +316,20 @@ fun BuildStudioRepeatsPerMeterRow(
     modifier: Modifier = Modifier,
     worldInput: WorldInputController? = null,
     focusKey: String? = null,
+    embeddedInAccordion: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        containerColor = cs.surfaceContainerLow,
-        borderColor = if (errorMessage != null) cs.error else cs.themedBorderTint(cs.primaryContainer, alpha = 0.35f),
-        enabled = enabled,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("${tagPrefix}_repeats_per_meter_card"),
-    ) {
+    val resolvedBorderColor = if (errorMessage != null) cs.error else cs.themedBorderTint(cs.primaryContainer, alpha = 0.35f)
+    val rowModifier = modifier
+        .fillMaxWidth()
+        .testTag("${tagPrefix}_repeats_per_meter_card")
+    val rowBody: @Composable (PaddingValues) -> Unit = { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(density.listSpacing),
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(density.microSpacing),
         ) {
             AdaptiveContentActionRow(
@@ -376,6 +382,27 @@ fun BuildStudioRepeatsPerMeterRow(
             )
         }
     }
+    if (embeddedInAccordion) {
+        ThemedAccordionBodyContainer(
+            containerColor = cs.surfaceContainerLow,
+            borderColor = resolvedBorderColor,
+            boxedContentPadding = PaddingValues(density.listSpacing),
+            enabled = enabled,
+            modifier = rowModifier,
+        ) { contentPadding ->
+            rowBody(contentPadding)
+        }
+    } else {
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = cs.surfaceContainerLow,
+            borderColor = resolvedBorderColor,
+            enabled = enabled,
+            modifier = rowModifier,
+        ) {
+            rowBody(PaddingValues(density.listSpacing))
+        }
+    }
 }
 
 /**
@@ -401,6 +428,7 @@ fun BuildStudioLegacyUvCard(
     onOffVChange: (Float) -> Unit,
     onRotDegChange: (Float) -> Unit,
     onSyncWithDiffuse: () -> Unit,
+    syncMaterials: Boolean = false,
     textureId: UUID? = null,
     materialEnv: BuildMaterialEnvironment = BuildMaterialEnvironment.Offline(),
     initialRepeatsPerMeter: Float = BuildStudioTextureLogic.DEFAULT_UV_REPEAT,
@@ -450,7 +478,13 @@ fun BuildStudioLegacyUvCard(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth().padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = density.cardPadding,
+                ),
+                vertical = density.cardPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             AdaptiveCompactEntityHeader(
@@ -467,7 +501,7 @@ fun BuildStudioLegacyUvCard(
                 trailing = {
                     ThemedButton(
                         onClick = onSyncWithDiffuse,
-                        enabled = enabled,
+                        enabled = enabled && !syncMaterials,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -636,7 +670,13 @@ fun BuildStudioLegacyReflectanceCard(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth().padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = density.cardPadding,
+                ),
+                vertical = density.cardPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(

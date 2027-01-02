@@ -138,7 +138,6 @@
     <string name="evidence_locker_captured_label">Capturado</string>
     <string name="evidence_locker_captured_targets_header">Alvos capturados (%1$d)</string>
     <string name="evidence_locker_clip_action">Salvar prova</string>
-    <string name="evidence_locker_clip_to_locker_action">Salvar no cofre de provas</string>
     <string name="evidence_locker_clipped_chat_header">Chat salvo (%1$d)</string>
     <string name="evidence_locker_delete_cd">Excluir prova</string>
     <string name="evidence_locker_delete_dossier">Excluir dossiê</string>
@@ -492,6 +491,7 @@
         <item quantity="many">%1$d itens na fila prontos para revisar</item>
         <item quantity="other">%1$d itens na fila prontos para revisar</item>
     </plurals>
+    <string name="offline_outbox_build_allow_in_place_updates_label">Permitir atualizar prims ativos existentes no local</string>
     <string name="offline_outbox_build_quoted_fee_hint">Última taxa de envio cotada: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Enviar texturas e materiais PBR incluídos</string>
     <string name="offline_outbox_empty">Nenhuma ação na fila para esta conta. Escreva uma nota, enfileire uma resposta IM nos registros de chat ou escolha uma roupa para vestir no próximo login.</string>
@@ -1237,6 +1237,8 @@
     <string name="shell_subview_cache">Memória cache</string>
     <string name="shell_subview_destinations_categories">Categorias</string>
     <string name="shell_subview_destinations_featured">Destaques</string>
+    <string name="shell_subview_gestures_editor">Editor de etapas</string>
+    <string name="shell_subview_gestures_list">Lista de gestos</string>
     <string name="shell_subview_world_camera_short">CÂM</string>
     <string name="shell_subview_world_graphics_short">GRÁF</string>
     <plurals name="shell_tab_unread_count">

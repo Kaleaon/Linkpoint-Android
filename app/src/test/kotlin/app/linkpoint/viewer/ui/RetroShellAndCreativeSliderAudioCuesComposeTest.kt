@@ -100,13 +100,11 @@ class RetroShellAndCreativeSliderAudioCuesComposeTest {
         assertEquals(NavDestination.CHAT, selectedDestination)
         assertEquals(emptyList<UiInteractionSound>(), captured)
 
-        // Switching across all seven destination items emits exactly one TAB_SWITCH each (no BUTTON_TAP).
+        // Switching across all active default 5-slot destination items emits exactly one TAB_SWITCH each (no BUTTON_TAP).
         val destinationClicks = listOf(
-            "win95_menu_view" to ("win95_menu_item_inventory" to NavDestination.INVENTORY),
             "win95_menu_world" to ("win95_menu_item_world" to NavDestination.WORLD),
             "win95_menu_world" to ("win95_menu_item_map" to NavDestination.MAP),
-            "win95_menu_world" to ("win95_menu_item_radar" to NavDestination.RADAR),
-            "win95_menu_world" to ("win95_menu_item_friends" to NavDestination.FRIENDS),
+            "win95_menu_world" to ("win95_menu_item_people" to NavDestination.FRIENDS),
             "win95_menu_help" to ("win95_menu_item_more" to NavDestination.MORE),
             "win95_menu_view" to ("win95_menu_item_chat" to NavDestination.CHAT),
         )

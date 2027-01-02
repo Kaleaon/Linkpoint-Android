@@ -341,6 +341,7 @@ internal fun classifyOfflineSceneChange(
                 beforeObj.parentId != afterObj.parentId ||
                 beforeObj.light != afterObj.light ||
                 beforeObj.lightImage != afterObj.lightImage ||
+                beforeObj.particles != afterObj.particles ||
                 beforeObj.hasFlexible != afterObj.hasFlexible ||
                 beforeObj.flexible != afterObj.flexible ||
                 beforeObj.reflectionProbe != afterObj.reflectionProbe ||

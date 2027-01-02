@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
@@ -11,7 +12,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.util.UUID
 import kotlin.math.cos
-import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -35,6 +35,10 @@ fun OrmRepackKey.hasDisallowedTextureId(): Boolean = (mrTextureId != null && isD
 
 /** True when this repacked ORM entry depends on [sourceId] as either its MR or occlusion source. */
 fun OrmRepackKey.referencesSourceTexture(sourceId: UUID): Boolean = mrTextureId == sourceId || occlusionTextureId == sourceId
+
+/** True when either source texture in this key is a synthetic Local Texture UUID. */
+fun OrmRepackKey.referencesLocalTexture(): Boolean = (mrTextureId != null && LocalTextureRegistry.isLocalTextureId(mrTextureId)) ||
+    LocalTextureRegistry.isLocalTextureId(occlusionTextureId)
 
 /**
  * True when a separate `occlusionTexture` and `metallicRoughnessTexture` share the exact same UV
@@ -264,7 +268,7 @@ fun packOrmRgba(
                 val occR = if (occExact) {
                     occSrc[(y * outW + x) * occStride]
                 } else {
-                    sampleBilinearChannel(
+                    sampleSplitPackBilinearChannel(
                         src = occSrc,
                         width = ow,
                         height = oh,
@@ -285,7 +289,7 @@ fun packOrmRgba(
                     mrG = mrSrc[mIdx + 1]
                     mrB = mrSrc[mIdx + 2]
                 } else {
-                    mrG = sampleBilinearChannel(
+                    mrG = sampleSplitPackBilinearChannel(
                         src = mrSrc,
                         width = mw,
                         height = mh,
@@ -295,7 +299,7 @@ fun packOrmRgba(
                         u = mu,
                         v = mv,
                     )
-                    mrB = sampleBilinearChannel(
+                    mrB = sampleSplitPackBilinearChannel(
                         src = mrSrc,
                         width = mw,
                         height = mh,
@@ -374,44 +378,6 @@ private fun occlusionByteStride(format: TexturePixelFormat): Int? = when (format
     else -> null
 }
 
-private fun sampleBilinearChannel(
-    src: ByteArray,
-    width: Int,
-    height: Int,
-    stride: Int,
-    channelOffset: Int,
-    isTopDown: Boolean,
-    u: Float,
-    v: Float,
-): Byte {
-    val wu = wrapUnitCoord(u)
-    val wv = wrapUnitCoord(v)
-    val vOriented = if (isTopDown) 1f - wv else wv
-    val fx = wu * width - 0.5f
-    val fy = vOriented * height - 0.5f
-    val x0i = floor(fx.toDouble()).toInt()
-    val y0i = floor(fy.toDouble()).toInt()
-    val tx = fx - x0i
-    val ty = fy - y0i
-    val x0 = Math.floorMod(x0i, width)
-    val x1 = Math.floorMod(x0i + 1, width)
-    val y0 = Math.floorMod(y0i, height)
-    val y1 = Math.floorMod(y0i + 1, height)
-
-    val c00 = src[(y0 * width + x0) * stride + channelOffset].toInt() and 0xFF
-    val c10 = src[(y0 * width + x1) * stride + channelOffset].toInt() and 0xFF
-    val c01 = src[(y1 * width + x0) * stride + channelOffset].toInt() and 0xFF
-    val c11 = src[(y1 * width + x1) * stride + channelOffset].toInt() and 0xFF
-
-    val w00 = (1f - tx) * (1f - ty)
-    val w10 = tx * (1f - ty)
-    val w01 = (1f - tx) * ty
-    val w11 = tx * ty
-
-    val blended = c00 * w00 + c10 * w10 + c01 * w01 + c11 * w11
-    return blended.roundToInt().coerceIn(0, 255).toByte()
-}
-
 private fun buildLinearOrmRgba8MipChain(base: ByteArray, width: Int, height: Int): List<ByteArray> {
     val levels = ArrayList<ByteArray>()
     levels.add(base)
@@ -466,54 +432,34 @@ class OrmRepackCache(
     workerPermitLimiter: SplitPackWorkerPermitLimiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers),
     targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
     blockCompressor: TextureBlockCompressor? = null,
+) : PbrPackCacheBase<OrmRepackKey, OrmRepackResult>(
+    maxEntries = maxEntries,
+    maxBytes = maxBytes,
+    workerScope = workerScope,
+    ownsScope = ownsScope,
+    workerPermitLimiter = workerPermitLimiter,
+    targetPixelFormat = targetPixelFormat,
+    blockCompressor = blockCompressor,
+    fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
+    isDisallowedKey = { it.hasDisallowedTextureId() },
+    referencesSourceTexture = { key, sourceId -> key.referencesSourceTexture(sourceId) },
+    referencesLocalTexture = { it.referencesLocalTexture() },
+    estimatedBytesOf = { it.estimatedBytes },
 ) {
-    private val compressionLock = Any()
-    private var activeTargetPixelFormat: TexturePixelFormat = targetPixelFormat
-    private var activeBlockCompressor: TextureBlockCompressor? = blockCompressor
-
-    private val delegate = AsyncSplitPackCache<OrmRepackKey, OrmRepackResult>(
-        maxEntries = maxEntries,
-        maxBytes = maxBytes,
-        workerScope = workerScope,
-        ownsScope = ownsScope,
-        workerPermitLimiter = workerPermitLimiter,
-        isDisallowedKey = { it.hasDisallowedTextureId() },
-        estimatedBytesOf = { it.estimatedBytes },
-    )
-
-    val maxEntries: Int get() = delegate.maxEntries
-    val maxBytes: Long get() = delegate.maxBytes
-    val maxConcurrentWorkers: Int get() = delegate.maxConcurrentWorkers
-
-    /** Monotonically increasing counter incremented whenever a background repack completes. */
-    val readyGeneration: Long get() = delegate.readyGeneration
-
-    val size: Int get() = delegate.size
-    val totalBytes: Long get() = delegate.totalBytes
-
-    /** Admitted current-generation work, including active jobs and permit waiters. */
-    internal val pendingJobCount: Int get() = delegate.pendingJobCount
-
-    /** Peek a packed ORM result without triggering background work. */
-    fun get(key: OrmRepackKey): OrmRepackResult? = delegate.get(key)
-
-    /** Directly insert a pre-packed result (used by tests and synchronous helpers). */
-    fun put(key: OrmRepackKey, result: OrmRepackResult): List<OrmRepackKey> = delegate.put(key, result)
-
     /**
      * Returns the cached [OrmRepackResult] for [key] if resident, or enqueues a single
      * deduplicated background worker job that fetches the required uncompressed source texture(s)
      * via [fetchUncompressed], repacks them with [packOrmRgba], and stores the result.
      */
-    fun getOrEnqueue(
+    override fun getOrEnqueue(
         key: OrmRepackKey,
         fetchUncompressed: suspend (id: UUID, targetMaxDimension: Int) -> TextureData?,
-        onReady: ((OrmRepackKey) -> Unit)? = null,
-    ): OrmRepackResult? = delegate.getOrEnqueue(key = key, onReady = onReady) { k ->
+        onReady: ((OrmRepackKey) -> Unit)?,
+    ): OrmRepackResult? = enqueueOrGet(key = key, onReady = onReady) { k ->
         val occData: TextureData
         val mrData: TextureData?
         if (k.mrTextureId == null) {
-            occData = fetchUncompressed(k.occlusionTextureId, k.targetMaxDimension) ?: return@getOrEnqueue null
+            occData = fetchUncompressed(k.occlusionTextureId, k.targetMaxDimension) ?: return@enqueueOrGet null
             mrData = null
         } else {
             val (fetchedOcc, fetchedMr) = fetchTexturePairConcurrently(
@@ -521,13 +467,11 @@ class OrmRepackCache(
                 secondId = k.mrTextureId,
                 targetMaxDimension = k.targetMaxDimension,
                 fetchUncompressed = fetchUncompressed,
-            ) ?: return@getOrEnqueue null
+            ) ?: return@enqueueOrGet null
             occData = fetchedOcc
             mrData = fetchedMr
         }
-        val (targetFormat, compressor) = synchronized(compressionLock) {
-            activeTargetPixelFormat to activeBlockCompressor
-        }
+        val (targetFormat, compressor) = activeCompression()
         packOrmRgba(
             mrData = mrData,
             occlusionData = occData,
@@ -537,72 +481,6 @@ class OrmRepackCache(
             targetPixelFormat = targetFormat,
             blockCompressor = compressor,
         )
-    }
-
-    /**
-     * Configures background block compression for newly repacked ORM textures. Clears cached
-     * entries and cancels stale in-flight jobs whenever the effective output pixel format changes
-     * (e.g. across Filament <-> OpenGL ES backend swaps).
-     */
-    fun configureCompression(
-        targetPixelFormat: TexturePixelFormat,
-        blockCompressor: TextureBlockCompressor?,
-    ) {
-        val shouldClear = synchronized(compressionLock) {
-            val previousEffective = resolveEffectiveSyntheticPbrTargetFormat(
-                targetFormat = activeTargetPixelFormat,
-                blockCompressor = activeBlockCompressor,
-                fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
-            )
-            val nextEffective = resolveEffectiveSyntheticPbrTargetFormat(
-                targetFormat = targetPixelFormat,
-                blockCompressor = blockCompressor,
-                fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
-            )
-            activeTargetPixelFormat = targetPixelFormat
-            activeBlockCompressor = blockCompressor
-            previousEffective != nextEffective
-        }
-        if (shouldClear) {
-            clear()
-        }
-    }
-
-    /**
-     * Evicts all cached repacked ORM results (and cancels any matching in-flight repack jobs)
-     * that reference [sourceId] as either their MR or occlusion texture.
-     */
-    fun evictBySourceTextureId(sourceId: UUID): Int = delegate.evictWhere { it.referencesSourceTexture(sourceId) }
-
-    /** Updates entry and byte limits and immediately evicts eldest entries exceeding the new budget. */
-    fun resize(newMaxEntries: Int, newMaxBytes: Long) {
-        delegate.resize(newMaxEntries, newMaxBytes)
-    }
-
-    /** Evicts cached CPU-repacked results under OS memory pressure (all if [aggressive], half otherwise). */
-    fun trimMemory(aggressive: Boolean) {
-        delegate.trimMemory(aggressive)
-    }
-
-    /** Adjusts the maximum concurrent packing jobs for [deviceTier]. */
-    fun updateWorkerConcurrency(
-        deviceTier: DeviceTier,
-        availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
-    ) {
-        delegate.updateWorkerConcurrency(
-            deviceTier = deviceTier,
-            availableProcessors = availableProcessors,
-        )
-    }
-
-    /** Clears cached results and cancels this cache's stale generation of active/queued jobs. */
-    fun clear() {
-        delegate.clear()
-    }
-
-    /** Cancels background worker scope if owned by this cache and clears entries. */
-    fun close() {
-        delegate.close()
     }
 
     companion object {

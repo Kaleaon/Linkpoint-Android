@@ -8,6 +8,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "settings_graphics_preset_mid" -> R.string.settings_graphics_preset_mid
     "settings_graphics_sky_aurora_summary_battery_saver" -> R.string.settings_graphics_sky_aurora_summary_battery_saver
     "settings_graphics_sky_aurora_summary_constrained" -> R.string.settings_graphics_sky_aurora_summary_constrained
+    "settings_graphics_sky_aurora_summary_governor_conserve" -> R.string.settings_graphics_sky_aurora_summary_governor_conserve
     "settings_graphics_sky_aurora_summary_thermal" -> R.string.settings_graphics_sky_aurora_summary_thermal
     "settings_graphics_slider_effective_value" -> R.string.settings_graphics_slider_effective_value
     "settings_graphics_soft_shadow_pcss_summary" -> R.string.settings_graphics_soft_shadow_pcss_summary
@@ -16,6 +17,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "settings_graphics_ssr_summary_battery_saver" -> R.string.settings_graphics_ssr_summary_battery_saver
     "settings_graphics_ssr_summary_constrained" -> R.string.settings_graphics_ssr_summary_constrained
     "settings_graphics_ssr_summary_gles" -> R.string.settings_graphics_ssr_summary_gles
+    "settings_graphics_ssr_summary_governor_conserve" -> R.string.settings_graphics_ssr_summary_governor_conserve
     "settings_graphics_ssr_summary_thermal" -> R.string.settings_graphics_ssr_summary_thermal
     "settings_graphics_status_custom" -> R.string.settings_graphics_status_custom
     "settings_graphics_terrain_triplanar_summary" -> R.string.settings_graphics_terrain_triplanar_summary
@@ -265,6 +267,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "shell_more_remove" -> R.string.shell_more_remove
     "shell_notification_center_dismiss" -> R.string.shell_notification_center_dismiss
     "shell_notification_center_ok" -> R.string.shell_notification_center_ok
+    "shell_pipboy_telemetry_crt" -> R.string.shell_pipboy_telemetry_crt
     "shell_reader_typography_large" -> R.string.shell_reader_typography_large
     "shell_reader_typography_normal" -> R.string.shell_reader_typography_normal
     "shell_reader_typography_state_large" -> R.string.shell_reader_typography_state_large
@@ -290,6 +293,10 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "shell_stargate_sector_cartography" -> R.string.shell_stargate_sector_cartography
     "shell_stargate_sector_command" -> R.string.shell_stargate_sector_command
     "shell_stargate_sector_operations" -> R.string.shell_stargate_sector_operations
+    "shell_state_3d_off" -> R.string.shell_state_3d_off
+    "shell_state_off" -> R.string.shell_state_off
+    "shell_state_on" -> R.string.shell_state_on
+    "shell_state_paused" -> R.string.shell_state_paused
     "shell_teleport_history_dropd_search_region_or_coords" -> R.string.shell_teleport_history_dropd_search_region_or_coords
     "shell_undo_action" -> R.string.shell_undo_action
     "shortcut_mute_voice_long" -> R.string.shortcut_mute_voice_long

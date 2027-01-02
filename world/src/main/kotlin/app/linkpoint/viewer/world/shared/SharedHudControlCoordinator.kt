@@ -207,8 +207,6 @@ class SharedHudControlCoordinator(
         return canTouchHudProvider(childUuid, rootUuid)
     }
 
-    fun canTouchHudRoot(hudRootLocalId: Long): Boolean = canTouchHudPrim(hudRootLocalId, hudRootLocalId)
-
     /**
      * Reconcile active HUD grab, layout edit mode, and accessibility virtual nodes against
      * current RLVa `@showhud` / `@touchhud` restrictions and mouselook visibility without

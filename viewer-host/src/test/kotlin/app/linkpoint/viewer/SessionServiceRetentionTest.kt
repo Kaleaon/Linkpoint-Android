@@ -118,4 +118,37 @@ class SessionServiceRetentionTest {
             ),
         )
     }
+
+    @Test
+    fun `disconnected media retains service only when media foreground promotion is allowed`() {
+        assertFalse(
+            shouldRetainSessionForegroundService(
+                primaryConnectionState = ConnectionState.DISCONNECTED,
+                mediaActive = true,
+                mediaForegroundPromotionAllowed = false,
+            ),
+        )
+        assertTrue(
+            shouldRetainSessionForegroundService(
+                primaryConnectionState = ConnectionState.DISCONNECTED,
+                mediaActive = true,
+                mediaForegroundPromotionAllowed = true,
+            ),
+        )
+        assertTrue(
+            shouldRetainSessionForegroundService(
+                primaryConnectionState = ConnectionState.RECONNECTING,
+                mediaActive = true,
+                mediaForegroundPromotionAllowed = false,
+            ),
+        )
+        assertTrue(
+            shouldRetainSessionForegroundService(
+                primaryConnectionState = ConnectionState.DISCONNECTED,
+                hasActiveCompanionSessions = true,
+                mediaActive = true,
+                mediaForegroundPromotionAllowed = false,
+            ),
+        )
+    }
 }

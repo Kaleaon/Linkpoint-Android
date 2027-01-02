@@ -453,7 +453,7 @@ class LitMaterialTest {
             )
             assertTrue(
                 "$name: teUv helper must use Second Life TextureEntry center pivot and (-sin, +sin) rotation",
-                src.contains("return vec2(centered.x * cs - centered.y * sn, centered.x * sn + centered.y * cs) * repeat + vec2(0.5) + offset;"),
+                src.contains("return vec2(centered.x * rot.x - centered.y * rot.y, centered.x * rot.y + centered.y * rot.x) * repeat + vec2(0.5) + offset;"),
             )
             assertTrue(
                 "$name: raw getUV0() must be preserved in rawUv before diffuse TE transform",
@@ -473,7 +473,7 @@ class LitMaterialTest {
             )
             assertTrue(
                 "$name: khrUv must use glTF KHR_texture_transform rotation matrix sign",
-                src.contains("return vec2(kuv.x * kcs + kuv.y * ksn, -kuv.x * ksn + kuv.y * kcs) + xform.xy;"),
+                src.contains("return vec2(kuv.x * rot.x + kuv.y * rot.y, -kuv.x * rot.y + kuv.y * rot.x) + xform.xy;"),
             )
         }
     }
@@ -2145,9 +2145,9 @@ class LitMaterialTest {
             assertEquals("float", byName["uUseTransmissionThicknessMap"]?.type)
             assertEquals("float", byName["uTransmissionThicknessChannelMask"]?.type)
             assertEquals("float4", byName["uKhrTransmissionXform"]?.type)
-            assertEquals("float", byName["uKhrTransmissionRotation"]?.type)
+            assertEquals("float2", byName["uKhrTransmissionRotation"]?.type)
             assertEquals("float4", byName["uKhrThicknessXform"]?.type)
-            assertEquals("float", byName["uKhrThicknessRotation"]?.type)
+            assertEquals("float2", byName["uKhrThicknessRotation"]?.type)
 
             assertTrue(
                 "$refractName must modulate material.transmission from R channel",
@@ -2443,5 +2443,32 @@ class LitMaterialTest {
                     expanded.contains("vec3 probeDiffuseSh = (probeDiffuseColor / 3.14159265) * evalShDiffuse(worldNormal) * pbrGtaoMultiBounce(surfaceAo, probeDiffuseColor) * probeBlend;"),
             )
         }
+    }
+
+    @Test
+    fun bindUvRotationPrecomputesCosSinWithIdentityFastPathForZero() {
+        val captured = mutableMapOf<String, Pair<Float, Float>>()
+        val sink: (String, Float, Float) -> Unit = { name, x, y -> captured[name] = x to y }
+
+        bindUvRotation("zero", 0f, sink)
+        bindUvRotation("negZero", -0.0f, sink)
+        bindUvRotation("quarterTurn", (Math.PI / 2.0).toFloat(), sink)
+        bindUvRotation("halfTurn", Math.PI.toFloat(), sink)
+        bindUvRotation("arbitrary", 0.73f, sink)
+
+        // Exact identity (1f, 0f) without negative zero on fast path.
+        assertEquals(1f.toBits(), captured["zero"]!!.first.toBits())
+        assertEquals(0f.toBits(), captured["zero"]!!.second.toBits())
+        assertEquals(1f.toBits(), captured["negZero"]!!.first.toBits())
+        assertEquals(0f.toBits(), captured["negZero"]!!.second.toBits())
+
+        assertEquals(0f, captured["quarterTurn"]!!.first, 1e-6f)
+        assertEquals(1f, captured["quarterTurn"]!!.second, 1e-6f)
+
+        assertEquals(-1f, captured["halfTurn"]!!.first, 1e-6f)
+        assertEquals(0f, captured["halfTurn"]!!.second, 1e-6f)
+
+        assertEquals(kotlin.math.cos(0.73).toFloat(), captured["arbitrary"]!!.first, 1e-6f)
+        assertEquals(kotlin.math.sin(0.73).toFloat(), captured["arbitrary"]!!.second, 1e-6f)
     }
 }

@@ -122,6 +122,11 @@ class OfflineStudioOutboxQueueComposeRobolectricTest {
         val _ = skipChip.assertHeightIsAtLeast(48.dp)
         val _ = skipChip.performClick()
 
+        val inPlaceSwitch = composeRule.onNodeWithTag("offline_studio_outbox_allow_in_place_updates_switch")
+        val _ = inPlaceSwitch.performScrollTo()
+        val _ = inPlaceSwitch.assertIsDisplayed()
+        val _ = inPlaceSwitch.performClick()
+
         val confirmBtn = composeRule.onNodeWithTag("offline_studio_outbox_confirm_button")
         val _ = confirmBtn.assertHeightIsAtLeast(48.dp)
         val _ = confirmBtn.performClick()
@@ -139,6 +144,7 @@ class OfflineStudioOutboxQueueComposeRobolectricTest {
         assertEquals("Sky Platform", payload.projectName)
         assertEquals("Ahern", payload.targetRegionName)
         assertTrue(payload.uploadBundledAssets)
+        assertTrue(payload.allowInPlaceUpdates)
         assertNull(
             "Offline queueing must never pre-approve upload fees",
             payload.approvedUploadFeeLinden,

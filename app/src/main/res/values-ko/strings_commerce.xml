@@ -294,7 +294,6 @@
     <string name="transactions_buy_portal_launched">%1$s 통화 포털을 여는 중입니다.</string>
     <string name="transactions_category_events_tips">이벤트 및 팁</string>
     <string name="transactions_category_filter_active">카테고리: %1$s</string>
-    <string name="transactions_category_filter_clear">지우기</string>
     <string name="transactions_category_gifts_transfers">선물 및 송금</string>
     <string name="transactions_category_other">기타</string>
     <string name="transactions_category_rent_land">임대 및 토지</string>
@@ -452,7 +451,9 @@
     <plurals name="upload_sound_studio_chunks_queued_notice">
         <item quantity="other">항목별 수수료 견적을 위해 사운드 청크 %1$d개를 대기열에 추가했습니다.</item>
     </plurals>
-    <string name="upload_sound_studio_lsl_banner_summary">%2$d개 중 %1$d개 청크 UUID가 연결되었습니다. 청크를 먼저 업로드하거나 청크 이름으로 스크립트를 저장하세요.</string>
+    <plurals name="upload_sound_studio_lsl_banner_summary">
+        <item quantity="other">%2$d개 중 %1$d개 청크 UUID가 연결되었습니다. 청크를 먼저 업로드하거나 청크 이름으로 스크립트를 저장하세요.</item>
+    </plurals>
     <string name="upload_sound_studio_lsl_banner_title">동반 LSL 플레이어 · %1$s</string>
     <string name="upload_sound_studio_lsl_copied_notice">LSL 스크립트 %1$s을(를) 클립보드에 복사했습니다.</string>
     <string name="upload_sound_studio_lsl_save_failed">LSL 스크립트를 인벤토리에 저장하지 못했습니다.</string>

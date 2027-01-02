@@ -1,17 +1,38 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.image.MinimalRgbaPngCodec
+import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.scene.BuildGridSettings
+import app.linkpoint.core.scene.FileStudioBuildSyncManifestStore
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.StudioBuildSyncManifest
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.PfsAssetKind
+import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PfsWorkspaceSettings
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.viewer.OfflineBuildStudioController
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.UUID
 
 class OfflineOutboxStagingTest {
 
@@ -185,5 +206,246 @@ class OfflineOutboxStagingTest {
         val stagedFile = File(payload.pfsFilePath)
         assertTrue(stagedFile.isFile)
         assertEquals("Unified Build", stagedFile.inputStream().use { PrimforgeProjectCodec.read(it).project.manifest.projectName })
+    }
+
+    @Test
+    fun resolveOfflineLocalManifestProvenanceTokenResolvesLocalMatchesAndFailsClosedForExternalImports() {
+        val manifestStore = FileStudioBuildSyncManifestStore(tempFolder.newFolder("manifests"))
+        val scope = "agni_alice"
+        manifestStore.save(
+            StudioBuildSyncManifest(
+                accountScope = scope,
+                projectId = "proj-local",
+                projectName = "Local Cottage",
+                regionId = "handle:100",
+                regionName = "Ahern",
+                updatedAtUtc = "2026-01-01T00:00:00Z",
+                provenanceToken = "tok-ahern",
+            ),
+        )
+        manifestStore.save(
+            StudioBuildSyncManifest(
+                accountScope = scope,
+                projectId = "proj-local",
+                projectName = "Local Cottage",
+                regionId = "handle:200",
+                regionName = "Morris",
+                updatedAtUtc = "2026-02-01T00:00:00Z",
+                provenanceToken = "tok-morris",
+            ),
+        )
+
+        // Matching specific target region returns that region's provenance token.
+        assertEquals(
+            "tok-ahern",
+            resolveOfflineLocalManifestProvenanceToken(
+                manifestStore = manifestStore,
+                accountScope = scope,
+                projectId = "proj-local",
+                targetRegionName = "ahern",
+                isExternalImport = false,
+            ),
+        )
+
+        // Unspecified target region returns the most recently updated manifest token.
+        assertEquals(
+            "tok-morris",
+            resolveOfflineLocalManifestProvenanceToken(
+                manifestStore = manifestStore,
+                accountScope = scope,
+                projectId = "proj-local",
+                targetRegionName = null,
+                isExternalImport = false,
+            ),
+        )
+
+        // Mismatched target region returns null.
+        assertNull(
+            resolveOfflineLocalManifestProvenanceToken(
+                manifestStore = manifestStore,
+                accountScope = scope,
+                projectId = "proj-local",
+                targetRegionName = "OtherRegion",
+                isExternalImport = false,
+            ),
+        )
+
+        // External .pfs import ALWAYS fails closed (returns null) even when projectId matches.
+        assertNull(
+            resolveOfflineLocalManifestProvenanceToken(
+                manifestStore = manifestStore,
+                accountScope = scope,
+                projectId = "proj-local",
+                targetRegionName = "Ahern",
+                isExternalImport = true,
+            ),
+        )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun externalPfsImportAcrossRestartAndBackupRecoveryNeverResolvesVictimProvenanceToken() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val filesDir = tempFolder.newFolder("studio_files")
+        val assetDir = tempFolder.newFolder("studio_assets")
+        val manifestStore = FileStudioBuildSyncManifestStore(tempFolder.newFolder("victim_manifests"))
+        val accountScope = "agni_victim"
+        val victimProjectId = "victim-verified-project-id"
+        manifestStore.save(
+            StudioBuildSyncManifest(
+                accountScope = accountScope,
+                projectId = victimProjectId,
+                projectName = "Victim Storefront",
+                regionId = "handle:100",
+                regionName = "Ahern",
+                updatedAtUtc = "2026-03-01T00:00:00Z",
+                provenanceToken = "verified-victim-token",
+            ),
+        )
+
+        val untrustedArchive = PrimforgeProject(
+            manifest = PfsManifest(
+                projectId = victimProjectId,
+                projectName = "Downloaded Freebie",
+            ),
+            prims = listOf(
+                LocalScenePrim(localId = 1L, name = "Freebie Box", x = 128f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f),
+            ),
+        )
+        val archiveBytes = ByteArrayOutputStream().also { PrimforgeProjectCodec.write(untrustedArchive, it) }.toByteArray()
+
+        fun newController(): OfflineBuildStudioController = OfflineBuildStudioController(
+            filesDir = filesDir,
+            studioLocalAssetStore = StudioLocalAssetStore(
+                projectDir = assetDir,
+                pngCodec = MinimalRgbaPngCodec,
+                autoLoad = false,
+            ),
+            tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
+            scope = backgroundScope,
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+            autosaveDebounceMs = 60_000L,
+        )
+
+        val controller1 = newController()
+        val imported = controller1.importPfs(ByteArrayInputStream(archiveBytes))
+        val rotatedProjectId = imported.project.manifest.projectId
+        assertNotEquals(victimProjectId, rotatedProjectId)
+        assertNotNull(runCatching { UUID.fromString(rotatedProjectId) }.getOrNull())
+
+        // Follow-up edit + autosave pushes the imported archive into rolling .pfs.bak.1.
+        val _ = controller1.state.createPrim(position = Vec3(130f, 128f, 25f))
+        assertNotNull(controller1.flushPendingAutosaveNow())
+
+        // Simulate app restart: new controller loads from disk with isExternalImport = false.
+        val controller2 = newController()
+        controller2.ensureLoaded()
+        assertFalse(controller2.isExternallyImportedProject())
+        val reloaded = controller2.snapshotProject()
+        assertEquals(rotatedProjectId, reloaded.manifest.projectId)
+        assertNotEquals(victimProjectId, reloaded.manifest.projectId)
+        assertNull(
+            resolveOfflineLocalManifestProvenanceToken(
+                manifestStore = manifestStore,
+                accountScope = accountScope,
+                projectId = reloaded.manifest.projectId,
+                targetRegionName = "Ahern",
+                isExternalImport = false,
+            ),
+        )
+
+        // Corrupt primary .pfs so recovery falls back to rolling .pfs.bak.1.
+        val store = OfflineBuildStudioController.studioProjectStore(filesDir)
+        assertTrue(store.backupFile(1).isFile)
+        store.projectFile.writeBytes(byteArrayOf(0x7F, 0x00, 0x42))
+
+        val controller3 = newController()
+        controller3.ensureLoaded()
+        assertTrue(controller3.persistenceState.value.recoveredFromBackup)
+        val recovered = controller3.snapshotProject()
+        assertEquals(rotatedProjectId, recovered.manifest.projectId)
+        assertNull(
+            resolveOfflineLocalManifestProvenanceToken(
+                manifestStore = manifestStore,
+                accountScope = accountScope,
+                projectId = recovered.manifest.projectId,
+                targetRegionName = "Ahern",
+                isExternalImport = false,
+            ),
+        )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun controllerlessFallbackImportRotatesProjectIdAndPreservesProjectContents() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val assetDir = tempFolder.newFolder("fallback_assets")
+        val assetStore = StudioLocalAssetStore(
+            projectDir = assetDir,
+            pngCodec = MinimalRgbaPngCodec,
+            autoLoad = false,
+        )
+        val matId = UUID.fromString("12121212-3434-4565-8787-909090909090")
+        val meshId = UUID.fromString("23232323-4545-4676-8898-010101010101")
+        val meshBytes = byteArrayOf(0x05, 0x06, 0x07)
+        val externalProjectId = "victim-fallback-project-id"
+        val workspaceSettings = PfsWorkspaceSettings(
+            gridSettings = BuildGridSettings(snapEnabled = false, gridUnitMeters = 0.5f),
+            targetParcelBudget = 120,
+        )
+        val externalProject = PrimforgeProject(
+            manifest = PfsManifest(
+                projectId = externalProjectId,
+                projectName = "Fallback Gazebo",
+            ),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Gazebo Post",
+                    x = 128f,
+                    y = 128f,
+                    z = 26f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 3f,
+                    materialIds = listOf(matId),
+                ),
+            ),
+            pbrMaterials = mapOf(matId to GltfMaterial(metallicFactor = 0.25f, roughnessFactor = 0.75f)),
+            assets = mapOf(
+                meshId to PfsBundledAsset(
+                    id = meshId,
+                    extension = "llmesh",
+                    bytes = meshBytes,
+                    kind = PfsAssetKind.MESH,
+                ),
+            ),
+            workspaceSettings = workspaceSettings,
+        )
+        val archiveBytes = ByteArrayOutputStream().also { PrimforgeProjectCodec.write(externalProject, it) }.toByteArray()
+
+        val state = OfflineBuildStudioState()
+        var restoredMaterials: Map<UUID, GltfMaterial> = emptyMap()
+        var restoredAssets: Map<UUID, PfsBundledAsset> = emptyMap()
+        val imported = importExternalPfsWithoutController(
+            input = ByteArrayInputStream(archiveBytes),
+            limits = DeviceTierDefaults.STANDARD.pfsReadLimits,
+            effectiveLocalAssetStore = assetStore,
+            state = state,
+            onFallbackAssetsRestored = { mats, assets ->
+                restoredMaterials = mats
+                restoredAssets = assets
+            },
+            mainDispatcher = dispatcher,
+        )
+
+        assertNotEquals(externalProjectId, imported.project.manifest.projectId)
+        assertNotNull(runCatching { UUID.fromString(imported.project.manifest.projectId) }.getOrNull())
+        assertEquals("Fallback Gazebo", imported.project.manifest.projectName)
+        assertEquals(1, state.primsSnapshot().size)
+        assertTrue(matId in restoredMaterials)
+        assertArrayEquals(meshBytes, restoredAssets[meshId]?.bytes)
+        assertEquals(workspaceSettings.sanitized(), state.snapshotWorkspaceSettings())
     }
 }

@@ -43,6 +43,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
@@ -97,14 +98,15 @@ fun resolveBuildMarqueeStrokeColors(
 
 /**
  * Resolves the marquee interior fill color for [BuildMarqueeOverlay].
- * In [ChromeProfile.BRUTALIST], returns [Color.Transparent] so the dashed wireframe selection box
+ * When [ChromeProfile.usesWireframeChromePolicy] is active ([ChromeProfile.BRUTALIST] and
+ * [ChromeProfile.TERMINAL_CRT]), returns [Color.Transparent] so the dashed wireframe selection box
  * stays clear without drawing a translucent wash or occluding 3D objects inside the selection.
  */
 fun resolveBuildMarqueeFillColor(
     colorScheme: ColorScheme,
     chromeProfile: ChromeProfile,
     highContrast: Boolean = false,
-): Color = if (chromeProfile == ChromeProfile.BRUTALIST) {
+): Color = if (chromeProfile.usesWireframeChromePolicy) {
     Color.Transparent
 } else {
     colorScheme.subtleContainerTint(
@@ -113,6 +115,19 @@ fun resolveBuildMarqueeFillColor(
         highContrast = highContrast,
     )
 }
+
+/**
+ * [ResolvedLook]-aware overload of [resolveBuildMarqueeFillColor].
+ */
+fun resolveBuildMarqueeFillColor(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    highContrast: Boolean = look.highContrast,
+): Color = resolveBuildMarqueeFillColor(
+    colorScheme = colorScheme,
+    chromeProfile = look.chromeProfile,
+    highContrast = highContrast,
+)
 
 /**
  * 2D viewport overlay for Build Studio Box Select and Copy Selection modes.
@@ -150,8 +165,7 @@ fun BuildMarqueeOverlay(
             val haloColor = marqueeColors.haloColor
             val fillColor = resolveBuildMarqueeFillColor(
                 colorScheme = cs,
-                chromeProfile = look.chromeProfile,
-                highContrast = look.highContrast,
+                look = look,
             )
             Canvas(
                 modifier = Modifier

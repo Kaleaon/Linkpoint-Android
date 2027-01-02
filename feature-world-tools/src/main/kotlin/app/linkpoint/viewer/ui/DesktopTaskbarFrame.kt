@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -15,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.LcarsSweepBar
+import app.linkpoint.viewer.ui.components.PipBoyHeaderTelemetryRule
 import app.linkpoint.viewer.ui.components.StargateTacticalRuleDivider
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -35,6 +38,7 @@ fun DesktopBarViewportDividers(
     stargateDividerColor: Color?,
     isArtDeco: Boolean,
     isCyberpunk: Boolean,
+    isPipBoy: Boolean = false,
     showFullBleedFrostedDivider: Boolean,
     showFullBleedSwissDivider: Boolean = false,
     isPressEditorial: Boolean = false,
@@ -74,6 +78,17 @@ fun DesktopBarViewportDividers(
     if (isCyberpunk) {
         DesktopCyberpunkBarRule(state, barContainerColor, "${tagPrefix}_cyberpunk_divider")
     }
+    if (isPipBoy) {
+        PipBoyHeaderTelemetryRule(
+            activeIndex = state.selectedDestination.ordinal,
+            accentColor = MaterialTheme.colorScheme.primary,
+            surfaceBackground = barContainerColor,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .testTag("${tagPrefix}_pipboy_divider"),
+        )
+    }
     if (showFullBleedFrostedDivider) {
         ThemedHorizontalDivider(
             thickness = chromeRuleWidth,
@@ -111,6 +126,7 @@ fun DesktopTaskbarFrame(
     shadowElevation: Dp,
     modifier: Modifier = Modifier,
     applySurfaceTreatment: Boolean = !isFloatingDock,
+    allowBorderlessInWireframe: Boolean = false,
     surfaceModifier: Modifier = Modifier,
     backdropColor: Color? = null,
     content: @Composable () -> Unit,
@@ -140,6 +156,7 @@ fun DesktopTaskbarFrame(
             contentColor = contentColor,
             border = border,
             useDefaultBorder = false,
+            allowBorderlessInBrutalist = allowBorderlessInWireframe,
             tonalElevation = 0.dp,
             shadowElevation = shadowElevation,
             applySurfaceTreatment = applySurfaceTreatment,

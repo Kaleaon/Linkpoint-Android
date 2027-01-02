@@ -167,16 +167,10 @@ class AdaptiveVSyncController(
     ): VSyncDecision {
         val refreshHz = sanitizeRefreshHz(displayRefreshHz)
 
-        // Picture-in-Picture, thermal protection, OS Battery Saver, in-app Battery Saver, and
-        // Android Game Mode Battery all cap cleanly to 30 FPS regardless of V-Sync mode to keep
-        // battery and thermal draw safe.
-        val baseDecision = if (
-            power.inPictureInPicture ||
-            power.isThermalProtectionActive ||
-            power.osPowerSaveMode ||
-            power.appBatterySaver ||
-            power.isGameModeBattery
-        ) {
+        // Picture-in-Picture, thermal protection, OS Battery Saver, in-app Battery Saver,
+        // Android Game Mode Battery, and low unplugged battery (1-20%) all cap cleanly to 30 FPS
+        // regardless of V-Sync mode to keep battery and thermal draw safe.
+        val baseDecision = if (power.isPowerConstrained) {
             val targetCapFps = if (power.inPictureInPicture) {
                 WorldRenderOptimization.PIP_TARGET_FPS.toFloat()
             } else {
@@ -184,12 +178,28 @@ class AdaptiveVSyncController(
             }
             val ecoDivisor = divisorForTarget(refreshHz, targetCapFps)
             val ecoFps = (refreshHz / ecoDivisor).coerceAtMost(targetCapFps)
-            val badgeKind = when {
-                power.inPictureInPicture -> VSyncStatusBadgeKind.PIP
-                power.isThermalProtectionActive -> VSyncStatusBadgeKind.THERMAL
-                power.osPowerSaveMode -> VSyncStatusBadgeKind.SAVER
-                power.appBatterySaver -> VSyncStatusBadgeKind.ECO
-                else -> VSyncStatusBadgeKind.GAME_ECO
+            val (badgeKind, badgeSuffix) = when {
+                power.inPictureInPicture -> VSyncStatusBadgeKind.PIP to VSyncStatusBadgeSuffix.NONE
+
+                power.isThermalProtectionActive -> VSyncStatusBadgeKind.THERMAL to VSyncStatusBadgeSuffix.NONE
+
+                power.osPowerSaveMode -> VSyncStatusBadgeKind.SAVER to VSyncStatusBadgeSuffix.NONE
+
+                power.appBatterySaver -> VSyncStatusBadgeKind.ECO to VSyncStatusBadgeSuffix.NONE
+
+                power.isGameModeBattery -> VSyncStatusBadgeKind.GAME_ECO to VSyncStatusBadgeSuffix.NONE
+
+                else -> when (mode) {
+                    VSyncMode.STRICT -> VSyncStatusBadgeKind.STRICT
+                    VSyncMode.LOW_LATENCY -> VSyncStatusBadgeKind.LOW_LATENCY
+                    VSyncMode.ADAPTIVE -> VSyncStatusBadgeKind.ADAPTIVE
+                } to VSyncStatusBadgeSuffix.LOW_BATTERY
+            }
+            val ecoHz = ecoFps.roundToInt()
+            val statusBadge = if (badgeSuffix == VSyncStatusBadgeSuffix.NONE) {
+                "${badgeKind.englishPrefix} ${ecoHz}Hz"
+            } else {
+                "${badgeKind.englishPrefix} ${ecoHz}Hz (${badgeSuffix.englishSuffix})"
             }
             VSyncDecision(
                 mode = mode,
@@ -202,9 +212,10 @@ class AdaptiveVSyncController(
                 historySize = 12,
                 fixedSourceCompatibility = true,
                 steppedDownForLoad = false,
-                statusBadge = "${badgeKind.englishPrefix} ${ecoFps.roundToInt()}Hz",
+                statusBadge = statusBadge,
                 statusBadgeKind = badgeKind,
-                statusBadgeHz = ecoFps.roundToInt(),
+                statusBadgeSuffix = badgeSuffix,
+                statusBadgeHz = ecoHz,
             )
         } else {
             when (mode) {
@@ -297,33 +308,7 @@ class AdaptiveVSyncController(
         refreshHz: Float,
         power: DevicePowerState,
     ): VSyncDecision {
-        // 1. OS Battery Saver, thermal throttling, or low unplugged battery -> clean 30 FPS divisor.
-        if (power.isPowerConstrained) {
-            val divisor = divisorForTarget(refreshHz, WorldRenderOptimization.BATTERY_SAVER_TARGET_FPS.toFloat())
-            val fps = (refreshHz / divisor).coerceAtMost(WorldRenderOptimization.BATTERY_SAVER_TARGET_FPS.toFloat())
-            val reason = when {
-                power.isThermalProtectionActive -> VSyncStatusBadgeSuffix.THERMAL
-                power.osPowerSaveMode -> VSyncStatusBadgeSuffix.SAVER
-                else -> VSyncStatusBadgeSuffix.LOW_BATTERY
-            }
-            return VSyncDecision(
-                mode = VSyncMode.ADAPTIVE,
-                displayRefreshHz = refreshHz,
-                vsyncInterval = divisor,
-                targetFps = fps,
-                surfaceFrameRateHint = WorldRenderOptimization.BATTERY_SAVER_TARGET_FPS.toFloat(),
-                headRoomRatio = 0.12f,
-                scaleRate = 0.15f,
-                historySize = 12,
-                fixedSourceCompatibility = true,
-                steppedDownForLoad = false,
-                statusBadge = "Adapt ${fps.roundToInt()}Hz (${reason.englishSuffix})",
-                statusBadgeSuffix = reason,
-                statusBadgeHz = fps.roundToInt(),
-            )
-        }
-
-        // 2. Unplugged normal battery: balance smoothness & power on high-refresh displays.
+        // 1. Unplugged normal battery: balance smoothness & power on high-refresh displays.
         //    When Android Game Dashboard selects Performance mode (and thermal/power protection
         //    is not active), skip battery-conservation downclocking and prefer native refresh rate.
         if (power.isUnpluggedNormal && !power.isGameModePerformance) {

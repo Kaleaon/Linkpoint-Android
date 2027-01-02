@@ -2,16 +2,30 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.resolveThemedTextFieldShape
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatComposerWidthBudgetTest {
+    private fun resolveLook(pack: LayoutPack) = run {
+        val palette = Palettes.ALL.first()
+        val scheme = buildLinkpointColorScheme(palette, pack)
+        val extra = buildLinkpointExtraColors(palette, pack)
+        LookResolver.resolve(pack, scheme, extra)
+    }
+
     @Test
     fun pressPhoneWithThreeSecondaryActionsRequiresCompactOverflow() {
         val threshold = chatComposerCompactWidthThreshold(
@@ -41,40 +55,57 @@ class ChatComposerWidthBudgetTest {
     }
 
     @Test
-    fun chatComposerInputShapeUsesLookInputShapeForLcarsAndKeepsRectangleShapeForPipBoy() {
+    fun chatComposerInputShapeDelegatesToMultilineInputShapeForLcarsAndKeepsRectangleShapeForPipBoy() {
         val lcarsPack = LayoutPacks.LCARS
-        val lcarsLookInputShape = LookResolver.inputShapeFor(lcarsPack)
-        assertEquals(LcarsChromeTokens.Default.inputShape, lcarsLookInputShape)
-        assertEquals(
-            LcarsChromeTokens.Default.inputShape,
-            resolveChatComposerInputShape(
-                isPipBoy = lcarsPack.navChrome == NavChrome.PIP_BOY,
-                lookInputShape = lcarsLookInputShape,
-            ),
+        val lcarsLook = resolveLook(lcarsPack)
+        val lcarsExplicitShape = resolveChatComposerInputShape(
+            isPipBoy = lcarsPack.navChrome == NavChrome.PIP_BOY,
         )
-        assertNotEquals(
-            LayoutPacks.shapesFor(lcarsPack).medium,
-            resolveChatComposerInputShape(
-                isPipBoy = false,
-                lookInputShape = lcarsLookInputShape,
-            ),
+        assertNull(lcarsExplicitShape)
+        val lcarsResolvedShape = resolveThemedTextFieldShape(
+            look = lcarsLook,
+            explicitShape = lcarsExplicitShape,
+            singleLine = false,
+            minLines = 1,
+            maxLines = 4,
         )
+        assertEquals(LcarsChromeTokens.Default.multilineInputShape, lcarsResolvedShape)
+        assertNotEquals(LcarsChromeTokens.Default.inputShape, lcarsResolvedShape)
+        assertNotEquals(LayoutPacks.shapesFor(lcarsPack).medium, lcarsResolvedShape)
 
         val pipBoyPack = LayoutPacks.PIP_BOY
-        val pipBoyLookInputShape = LookResolver.inputShapeFor(pipBoyPack)
-        assertNotEquals(RectangleShape, pipBoyLookInputShape)
+        val pipBoyLook = resolveLook(pipBoyPack)
+        assertNotEquals(RectangleShape, pipBoyLook.inputShape)
+        val pipBoyExplicitShape = resolveChatComposerInputShape(
+            isPipBoy = pipBoyPack.navChrome == NavChrome.PIP_BOY,
+        )
+        assertEquals(RectangleShape, pipBoyExplicitShape)
         assertEquals(
             RectangleShape,
-            resolveChatComposerInputShape(
-                isPipBoy = pipBoyPack.navChrome == NavChrome.PIP_BOY,
-                lookInputShape = pipBoyLookInputShape,
+            resolveThemedTextFieldShape(
+                look = pipBoyLook,
+                explicitShape = pipBoyExplicitShape,
+                singleLine = false,
+                minLines = 1,
+                maxLines = 4,
             ),
         )
 
-        val polishedInputShape = LookResolver.inputShapeFor(LayoutPacks.POLISHED)
-        assertEquals(
-            polishedInputShape,
-            resolveChatComposerInputShape(isPipBoy = false, lookInputShape = polishedInputShape),
-        )
+        for (pack in LayoutPacks.ALL.filter { it.navChrome != NavChrome.PIP_BOY && it.look.card != CardStyle.CAP }) {
+            val look = resolveLook(pack)
+            val explicitShape = resolveChatComposerInputShape(isPipBoy = false)
+            assertNull("${pack.key} should delegate to resolveThemedTextFieldShape", explicitShape)
+            assertEquals(
+                "${pack.key} ChatComposer shape must remain standard inputShape",
+                look.inputShape,
+                resolveThemedTextFieldShape(
+                    look = look,
+                    explicitShape = explicitShape,
+                    singleLine = false,
+                    minLines = 1,
+                    maxLines = 4,
+                ),
+            )
+        }
     }
 }

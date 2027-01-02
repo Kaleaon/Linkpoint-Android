@@ -178,4 +178,34 @@ class PrefsNotificationStoreTest {
         assertNull(prefs.notificationToneUri("private_im"))
         assertFalse(sp.contains("${Prefs.KEY_NOTIFY_TONE_PREFIX}private_im"))
     }
+
+    @Test
+    fun hasNotificationToneReferenceIncludesSavedAccountToneUris() {
+        val sp = NotificationTestSharedPreferences()
+        val prefs = Prefs(sp)
+        val altToneUri = "content://com.android.providers.media.documents/document/audio:901"
+
+        assertFalse(prefs.hasNotificationToneReference(altToneUri))
+
+        val _ = prefs.upsertSavedAccount(
+            SavedAccountProfile(
+                gridKey = "agni",
+                gridLabel = "Second Life",
+                residentName = "Storebot Resident",
+                notificationToneUri = altToneUri,
+                useDistinctNotificationGroup = true,
+            ),
+        )
+        assertTrue(prefs.hasNotificationToneReference(altToneUri))
+
+        val _ = prefs.updateSavedAccountIdentity(
+            gridKey = "agni",
+            residentName = "Storebot Resident",
+            accentColorKey = null,
+            roleBadge = null,
+            notificationToneUri = null,
+            useDistinctNotificationGroup = true,
+        )
+        assertFalse(prefs.hasNotificationToneReference(altToneUri))
+    }
 }

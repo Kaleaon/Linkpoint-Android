@@ -114,11 +114,19 @@
     <string name="enum_video_resolution_vertical_9_16">9:16 Рилс</string>
     <string name="enum_weather_preset_blizzard">Метель</string>
     <string name="hud_layout_cluster_perf_lag">Производительность и задержки</string>
+    <string name="hud_layout_edit_2d_banner_hint_freeform">Перетащите любой маркер для свободного размещения в безопасной области</string>
     <string name="hud_layout_edit_2d_button">Изменить макет 2D HUD</string>
     <string name="hud_layout_edit_2d_nudge_blocked_left">Невозможно сдвинуть %1$s левее</string>
     <string name="hud_layout_edit_2d_nudge_moved">%1$s перемещён в столбец %2$d, строку %3$d сетки</string>
     <string name="hud_layout_edit_2d_reset_button">Сбросить позиции (%1$s)</string>
     <string name="hud_layout_edit_2d_reset_undo">Позиции 2D HUD (%1$s) сброшены к значениям по умолчанию</string>
+    <string name="hud_layout_grid_density_cd">Плотность сетки %1$d на %2$d</string>
+    <string name="hud_layout_grid_density_coarse">4×4</string>
+    <string name="hud_layout_grid_density_fine">8×8</string>
+    <string name="hud_layout_grid_density_label">Плотность сетки</string>
+    <string name="hud_layout_grid_density_standard">6×6</string>
+    <string name="hud_layout_grid_density_ultra_fine">12×12</string>
+    <string name="hud_layout_grid_section_label">Сетка привязки 2D HUD</string>
     <string name="hud_layout_one_handed_custom_positions_paused">Сохранённые пользовательские позиции в портретном режиме приостановлены, пока включён режим одной руки, и восстановятся после его выключения.</string>
     <string name="hud_layout_one_handed_label">Дуга для одной руки</string>
     <string name="hud_layout_one_handed_off">Выкл</string>
@@ -130,6 +138,8 @@
     <string name="hud_layout_reset_button">Сбросить все масштабы, отступы и позиции</string>
     <string name="hud_layout_reset_undo">Все масштабы, отступы и позиции HUD в книжной и альбомной ориентации сброшены к значениям по умолчанию</string>
     <string name="hud_layout_section_title">Наложения HUD и отступы</string>
+    <string name="hud_layout_snap_to_grid_summary">Привязывать перетаскиваемые группы 2D HUD к узлам сетки; выключите для свободного размещения</string>
+    <string name="hud_layout_snap_to_grid_title">Привязка к сетке</string>
     <string name="hud_visibility_inline_cam_gfx_summary">Быстрая панель пресетов камеры и параметров графики</string>
     <string name="hud_visibility_inline_cam_gfx_title">Встроенная панель камеры и графики</string>
     <string name="hud_visibility_show_all_button">Показать основной HUD</string>
@@ -566,7 +576,6 @@
     <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
     <string name="world_action_arc_triage_near_limit">Около лимита</string>
     <string name="world_action_arc_triage_over_limit">Выше лимита</string>
-    <string name="world_action_attach_blocked_rlva">Прикрепление заблокировано RLVa</string>
     <string name="world_action_attached_object">Прикреплено: %1$s</string>
     <string name="world_action_backup_object_chip">Экспорт объекта</string>
     <string name="world_action_block_particle_owner">Заблокировать владельца частиц</string>
@@ -611,7 +620,6 @@
     <string name="world_action_stand_blocked_rlva">Вставание заблокировано RLVa</string>
     <string name="world_action_standing_up">Встаём</string>
     <string name="world_action_status_beacon_set">3D-маяк установлен</string>
-    <string name="world_action_status_detach_blocked_rlva">Снятие заблокировано RLVa</string>
     <string name="world_action_status_friend_request_sent">Запрос в друзья отправлен</string>
     <string name="world_action_status_take_copy_sent">Запрос на взятие копии отправлен</string>
     <string name="world_action_status_take_sent">Запрос на взятие отправлен</string>
@@ -2558,6 +2566,7 @@
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA и SSR приостановлены при активной экономии батареи.</string>
     <string name="world_phototools_quality_es2_note">Для SSAO, SSR и FXAA требуется OpenGL ES 3.0+; 4x MSAA остается доступным в OpenGL ES 2.0.</string>
     <string name="world_phototools_quality_gles_note">FXAA, 4x MSAA, SSAO и SSR активны в OpenGL ES 3.0; для TAA требуется Filament PBR.</string>
+    <string name="world_phototools_quality_governor_conserve_note">SSAO, TAA и SSR приостановлены в экономном режиме регулятора кадров.</string>
     <string name="world_phototools_quality_overrides">Настройки качества снимков</string>
     <string name="world_phototools_quality_ssao_label">Фоновое затенение (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Усиливает отражения на снимках (требуется динамический Sky IBL)</string>
@@ -3039,8 +3048,21 @@
     <string name="world_radial_pie_state_rlva_blocked">Заблокировано RLVa</string>
     <string name="world_radial_pie_state_unavailable">Недоступно</string>
     <string name="world_radial_resident_fallback_id">Резидент #%1$d</string>
+    <string name="world_render_metadata_lod">Детализация %1$s</string>
+    <string name="world_render_metadata_lod_high">3 (выс.)</string>
+    <string name="world_render_metadata_lod_low">1 (низк.)</string>
+    <string name="world_render_metadata_lod_med">2 (сред.)</string>
+    <string name="world_render_metadata_lod_min">0 (мин.)</string>
     <string name="world_render_metadata_range_label">Дальность метаданных</string>
     <string name="world_render_metadata_section_title">Метаданные рендера</string>
+    <string name="world_render_metadata_texture_density">%1$d пикс/м</string>
+    <plurals name="world_render_metadata_tris">
+        <item quantity="one">%1$d треугольник</item>
+        <item quantity="few">%1$d треугольника</item>
+        <item quantity="many">%1$d треугольников</item>
+        <item quantity="other">%1$d треугольника</item>
+    </plurals>
+    <string name="world_render_metadata_tris_k">%1$s тыс. треуг.</string>
     <string name="world_rlva_inventory_locked_message">Доступ к инвентарю сейчас ограничен активным сеансом RLVa.</string>
     <string name="world_rlva_location_locked_message">Сведения о местоположении региона сейчас скрыты активным сеансом RLVa.</string>
     <string name="world_rlva_location_locked_title">Местоположение скрыто</string>

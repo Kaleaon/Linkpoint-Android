@@ -3,7 +3,11 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -15,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
@@ -29,10 +34,12 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -349,5 +356,138 @@ class FriendCardActionsAndLocationComposeRobolectricTest {
         composeRule.onNodeWithTag("friend_row_permissions_$nyxId").assertDoesNotExist()
         composeRule.onNodeWithTag("friend_row_divider_$nyxId").assertDoesNotExist()
         composeRule.onNodeWithTag("friend_row_actions_$nyxId").assertDoesNotExist()
+    }
+
+    @Test
+    fun friendOnlineLocationRowUsesTileShapeAndHorizontalPaddingUnderM3Expressive() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val kitId = UUID.fromString("22222222-3333-4444-5555-666666666661")
+        val longRegionName = "Bay City - North Harbor Promenade and Waterfront Plaza"
+
+        setSessionFlow(
+            app.host.session,
+            "_friends",
+            listOf(
+                Friend(
+                    id = kitId,
+                    name = "Kit Sandalwood",
+                    online = true,
+                    rightsGiven = FriendRights.ONLINE or FriendRights.MAP,
+                    rightsHas = FriendRights.ONLINE or FriendRights.MAP,
+                ),
+            ),
+        )
+        setSessionFlow(
+            app.host.session,
+            "_region",
+            RegionInfo(name = "Da Boom", access = 13, handle = 1L),
+        )
+        setSessionFlow(app.host.session, "_nearby", emptyList<NearbyAvatar>())
+        setSessionFlow(
+            app.host.session,
+            "_friendLocations",
+            mapOf(
+                kitId to TrackedFriendLocation.fromFindAgentReply(
+                    friendId = kitId,
+                    friendName = "Kit Sandalwood",
+                    globalX = 1002.0 * 256.0 + 112.0,
+                    globalY = 1003.0 * 256.0 + 44.0,
+                ),
+            ),
+        )
+        setSessionFlow(
+            app.host.session,
+            "_mapBlocks",
+            mapOf(
+                (1002 to 1003) to MapBlockInfo(
+                    x = 1002,
+                    y = 1003,
+                    name = longRegionName,
+                    access = 13,
+                    regionFlags = 0L,
+                    waterHeight = 20,
+                    agents = 3,
+                    mapImageId = UUID(0L, 0L),
+                ),
+            ),
+        )
+
+        var expectedTileShape: Shape? = null
+        var pillChipShape: Shape? = null
+        var expectedHorizontalInset: Dp? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.M3_EXPRESSIVE) {
+                val look = LocalLinkpointLook.current
+                expectedTileShape = look.tileShape
+                pillChipShape = look.chipShape
+                expectedHorizontalInset = look.densityTokens.compactSpacing
+                Box(Modifier.width(360.dp).height(800.dp)) {
+                    FriendsScreen(app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val tileShape = requireNotNull(expectedTileShape)
+        val chipShape = requireNotNull(pillChipShape)
+        val horizontalInset = requireNotNull(expectedHorizontalInset)
+        assertEquals(RoundedCornerShape(999.dp), chipShape)
+        assertNotEquals(chipShape, tileShape)
+
+        val _ = composeRule.onNodeWithTag("friends_list").performScrollToNode(hasTestTag("friend_row_location_$kitId"))
+        val locInteraction = composeRule.onNodeWithTag("friend_row_location_$kitId")
+        val _ = locInteraction.assertIsDisplayed()
+        val locBounds = locInteraction.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Clickable location row under M3_EXPRESSIVE must maintain >= 48.dp height, got ${locBounds.height}",
+            locBounds.height >= 48.dp,
+        )
+
+        val locSemantics = locInteraction.fetchSemanticsNode()
+        assertEquals(Role.Button, locSemantics.config[SemanticsProperties.Role])
+
+        val appliedShapes = collectNodeShapes(locSemantics.layoutInfo)
+        assertTrue(
+            "friend_row_location_$kitId must use tileShape ($tileShape), found $appliedShapes",
+            appliedShapes.contains(tileShape),
+        )
+        assertFalse(
+            "friend_row_location_$kitId must not use pill chipShape ($chipShape), found $appliedShapes",
+            appliedShapes.contains(chipShape),
+        )
+
+        val textBounds = composeRule
+            .onNodeWithText("$longRegionName <112, 44>", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Location row text must stay inset from right edge by at least $horizontalInset (rowRight=${locBounds.right}, textRight=${textBounds.right})",
+            locBounds.right - textBounds.right >= horizontalInset - 0.5.dp,
+        )
+        assertTrue(
+            "Location row content must be inset from left edge past icon + horizontal padding (rowLeft=${locBounds.left}, textLeft=${textBounds.left})",
+            textBounds.left - locBounds.left >= horizontalInset + 16.dp - 0.5.dp,
+        )
+
+        val _ = locInteraction.performClick()
+        composeRule.waitForIdle()
+        assertEquals("MAP", app.host.pendingTabNavigation.value?.second)
+    }
+
+    private fun collectNodeShapes(layoutInfo: LayoutInfo): List<Shape> = buildList {
+        layoutInfo.getModifierInfo().forEach { info ->
+            val mod = info.modifier
+            var clazz: Class<*>? = mod.javaClass
+            while (clazz != null && clazz != Any::class.java) {
+                clazz.declaredFields
+                    .filter { field -> field.name == "shape" && Shape::class.java.isAssignableFrom(field.type) }
+                    .forEach { field ->
+                        field.isAccessible = true
+                        (field.get(mod) as? Shape)?.let(::add)
+                    }
+                clazz = clazz.superclass
+            }
+        }
     }
 }

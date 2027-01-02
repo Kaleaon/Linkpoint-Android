@@ -96,6 +96,7 @@ internal fun resolveStringResChunk39(name: String): Int = when (name) {
     "settings_graphics_openxr_stereo_summary_active" -> FeatureSettingsR.string.settings_graphics_openxr_stereo_summary_active
     "settings_graphics_openxr_stereo_summary_battery_saver" -> FeatureSettingsR.string.settings_graphics_openxr_stereo_summary_battery_saver
     "settings_graphics_openxr_stereo_summary_constrained" -> FeatureSettingsR.string.settings_graphics_openxr_stereo_summary_constrained
+    "settings_graphics_openxr_stereo_summary_governor_conserve" -> FeatureSettingsR.string.settings_graphics_openxr_stereo_summary_governor_conserve
     "settings_graphics_openxr_stereo_summary_off" -> FeatureSettingsR.string.settings_graphics_openxr_stereo_summary_off
     "settings_graphics_openxr_stereo_summary_thermal" -> FeatureSettingsR.string.settings_graphics_openxr_stereo_summary_thermal
     "settings_graphics_pbr_materials_title" -> FeatureSettingsR.string.settings_graphics_pbr_materials_title
@@ -103,6 +104,7 @@ internal fun resolveStringResChunk39(name: String): Int = when (name) {
     "settings_graphics_predictive_preload_summary_active" -> FeatureSettingsR.string.settings_graphics_predictive_preload_summary_active
     "settings_graphics_predictive_preload_summary_battery_saver" -> FeatureSettingsR.string.settings_graphics_predictive_preload_summary_battery_saver
     "settings_graphics_predictive_preload_summary_constrained" -> FeatureSettingsR.string.settings_graphics_predictive_preload_summary_constrained
+    "settings_graphics_predictive_preload_summary_governor_conserve" -> FeatureSettingsR.string.settings_graphics_predictive_preload_summary_governor_conserve
     "settings_graphics_predictive_preload_summary_off" -> FeatureSettingsR.string.settings_graphics_predictive_preload_summary_off
     "settings_graphics_predictive_preload_summary_thermal" -> FeatureSettingsR.string.settings_graphics_predictive_preload_summary_thermal
     "settings_graphics_preserve_avatar_summary_off" -> FeatureSettingsR.string.settings_graphics_preserve_avatar_summary_off
@@ -274,7 +276,13 @@ internal fun resolveStringResChunk41(name: String): Int = when (name) {
     "world_build_floorplan_tool_window" -> FeatureBuildStudioR.string.world_build_floorplan_tool_window
     "world_build_floorplan_undo" -> FeatureBuildStudioR.string.world_build_floorplan_undo
     "world_build_floorplan_wall_height" -> FeatureBuildStudioR.string.world_build_floorplan_wall_height
+    "world_build_floorplan_wall_height_dec_cd" -> FeatureBuildStudioR.string.world_build_floorplan_wall_height_dec_cd
+    "world_build_floorplan_wall_height_inc_cd" -> FeatureBuildStudioR.string.world_build_floorplan_wall_height_inc_cd
     "world_build_floorplan_wall_thickness" -> FeatureBuildStudioR.string.world_build_floorplan_wall_thickness
+    "world_build_floorplan_wall_thickness_dec_cd" -> FeatureBuildStudioR.string.world_build_floorplan_wall_thickness_dec_cd
+    "world_build_floorplan_wall_thickness_inc_cd" -> FeatureBuildStudioR.string.world_build_floorplan_wall_thickness_inc_cd
+    "world_build_floorplan_zoom_in_cd" -> FeatureBuildStudioR.string.world_build_floorplan_zoom_in_cd
+    "world_build_floorplan_zoom_out_cd" -> FeatureBuildStudioR.string.world_build_floorplan_zoom_out_cd
     else -> 0
 }
 

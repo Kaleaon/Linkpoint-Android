@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -30,14 +31,17 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.DESKTOP_MIN_TARGET_SIZE
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.desktopSkeuomorphTactileBevelChrome
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
+import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -80,7 +84,9 @@ fun DesktopOverflowChevronButton(
     modifier: Modifier = Modifier,
 ) {
     val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val useRetroBevelChrome = look.usesRetroBevelChrome()
+    val useSkeuomorphOverflowChrome = !useFlatWireframeOverflowChrome && look.usesSkeuomorphTactileBevel()
     val interactionSource = remember { MutableInteractionSource() }
     val bevelPolarity = rememberRetroBevelPolarity(
         look = look,
@@ -110,6 +116,10 @@ fun DesktopOverflowChevronButton(
                         .background(surfaceBackground.copy(alpha = 1f))
                 } else if (useRetroBevelChrome) {
                     Modifier.background(surfaceBackground.copy(alpha = 1f))
+                } else if (useSkeuomorphOverflowChrome) {
+                    Modifier
+                        .clip(look.navIndicatorShape)
+                        .background(surfaceBackground.copy(alpha = 1f))
                 } else {
                     Modifier
                 },
@@ -124,6 +134,19 @@ fun DesktopOverflowChevronButton(
                     Modifier.retroBevelChrome(
                         look = look,
                         polarity = bevelPolarity,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .then(
+                if (useSkeuomorphOverflowChrome) {
+                    Modifier.desktopSkeuomorphTactileBevelChrome(
+                        look = look,
+                        interactionSource = interactionSource,
+                        shape = look.navIndicatorShape,
+                        clipToShape = false,
+                        highContrast = highContrast,
                     )
                 } else {
                     Modifier

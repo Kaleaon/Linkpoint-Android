@@ -1036,7 +1036,7 @@ private fun BuildStudioSheetModals(
             manifestStore = host.studioBuildSyncManifestStore,
             accountScope = host.activeAccountKey(),
             outboxStore = host.offlineOutboxStore,
-            onQueueOfflineBuild = { project, writeArchive, uploadAssets, approvedFee ->
+            onQueueOfflineBuild = { project, writeArchive, uploadAssets, approvedFee, conflictResolution, manifestProvenanceToken, allowInPlaceUpdates ->
                 val region = session.region.value
                 val parcelName = session.parcel.value?.name
                 host.queueOfflineStudioBuildSync(
@@ -1047,6 +1047,9 @@ private fun BuildStudioSheetModals(
                     targetParcelName = parcelName,
                     uploadBundledAssets = uploadAssets,
                     approvedUploadFeeLinden = approvedFee,
+                    conflictResolution = conflictResolution,
+                    manifestProvenanceToken = manifestProvenanceToken,
+                    allowInPlaceUpdates = allowInPlaceUpdates,
                     writeArchive = writeArchive,
                 )
             },

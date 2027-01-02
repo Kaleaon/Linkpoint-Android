@@ -163,6 +163,14 @@ class RlvaMaterialAndCommerceGateTest {
                 assertTrue(session.commitLegacyFaceMaterials(pillar.localId, listOf(0), legacyMat))
                 assertEquals(1, spyHttp.materialPosts.size)
                 assertEquals(1, spyHttp.materialPuts.size)
+
+                // Batch PBR face commit also enforces RLVa @edit=n and succeeds once cleared.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@edit=n")
+                assertEquals(0, session.commitFacesMaterialEditBatch(listOf(pillarId to 0, pillarId to 1), material))
+                assertEquals(1, spyHttp.materialPosts.size)
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@clear")
+                assertEquals(2, session.commitFacesMaterialEditBatch(listOf(pillarId to 0, pillarId to 1), material))
+                assertEquals(2, spyHttp.materialPosts.size)
             } finally {
                 session.logout()
                 scope.cancel()

@@ -24,21 +24,20 @@ class DeclutterUiContractTest {
 
     @Test
     fun topBarConsolidatesAccountActionsIntoAccountHubSheet() {
-        val root = loadPackage("app", "app.linkpoint.viewer.ui")
-        val headerFn = root.substringAfter("fun HeaderActionIcons(")
-            .substringBefore("@Composable\nprivate fun")
+        val headerActions = KotlinPackageSourceLookup.readAppSource("app/src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt")
+        val shellHeaders = KotlinPackageSourceLookup.readAppSource("feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ShellHeaderFrames.kt")
+        val topBarSources = "$headerActions\n$shellHeaders"
 
-        assertTrue("Top Bar must expose L$ balance pill", headerFn.contains("topbar_balance_pill"))
-        assertTrue("Top Bar must expose Theme & Layout button", headerFn.contains("topbar_appearance_button"))
-        assertTrue("Top Bar must expose consolidated Account Hub button", headerFn.contains("topbar_account_hub_button"))
-        assertTrue("Account Hub must open a themed ModalBottomSheet", headerFn.contains("account_hub_sheet"))
+        assertTrue("Top Bar must expose L$ balance pill", topBarSources.contains("topbar_balance_pill"))
+        assertTrue("Top Bar must expose Theme & Layout button", topBarSources.contains("topbar_appearance_button"))
+        assertTrue("Top Bar must expose consolidated Account Hub button", topBarSources.contains("topbar_account_hub_button"))
+        assertTrue("Account Hub must open a themed ModalBottomSheet", headerActions.contains("account_hub_sheet"))
 
-        // Log Out must live inside the Account Hub sheet, never directly beside Theme/Profile in the top bar.
-        val sheetStart = headerFn.indexOf("account_hub_sheet")
-        val logoutIdx = headerFn.indexOf("topbar_logout_button")
-        val myProfileIdx = headerFn.indexOf("topbar_my_profile_button")
-        assertTrue("Log Out must be placed inside Account Hub sheet", sheetStart >= 0 && logoutIdx > sheetStart)
-        assertTrue("My Profile must be placed inside Account Hub sheet", myProfileIdx > sheetStart)
+        // Log Out and My Profile must live inside the Account Hub sheet, never directly beside Theme/Profile in the top bar.
+        val accountHubBlock = headerActions.substringAfter("if (showAccountHub)")
+        assertTrue("Account Hub sheet must render inside showAccountHub", accountHubBlock.contains("account_hub_sheet"))
+        assertTrue("Log Out must be placed inside Account Hub sheet", accountHubBlock.contains("topbar_logout_button"))
+        assertTrue("My Profile must be placed inside Account Hub sheet", accountHubBlock.contains("topbar_my_profile_button"))
     }
 
     @Test
@@ -95,8 +94,8 @@ class DeclutterUiContractTest {
         )
         assertTrue(
             "Root must register BackHandler to exit Zen mode on World destination",
-            root.contains("BackHandler(enabled = zenMode && destination == NavDestination.WORLD)") &&
-                root.substringAfter("BackHandler(enabled = zenMode && destination == NavDestination.WORLD)").substringBefore("if (zenMode").contains("zenMode = false"),
+            root.contains("enabled = zenMode && destination == NavDestination.WORLD") &&
+                root.substringAfter("enabled = zenMode && destination == NavDestination.WORLD").substringBefore("if (zenMode").contains("zenMode = false"),
         )
     }
 
@@ -110,8 +109,14 @@ class DeclutterUiContractTest {
 
         assertTrue("WorldRenderEngine must declare hudEditLayoutMode", engine.contains("var hudEditLayoutMode: Boolean"))
         assertTrue("SharedHudControlCoordinator must gate HUD touch gestures on hudEditLayoutMode", sharedControls.contains("displayedHudId != null && hudEditLayoutMode"))
-        assertTrue("WorldRenderer must wire SharedHudControlCoordinator.isHudEditActive", filament.contains("isHudEditActive = hudControls::isHudEditActive"))
-        assertTrue("GlesWorldRenderer must wire SharedHudControlCoordinator.isHudEditActive", gles.contains("isHudEditActive = hudControls::isHudEditActive"))
+        assertTrue(
+            "WorldRenderer must wire SharedHudControlCoordinator.isHudEditActive",
+            filament.contains("isHudEditAllowedForTouch(gizmoController.isMeasureMode, hudControls::isHudEditActive)"),
+        )
+        assertTrue(
+            "GlesWorldRenderer must wire SharedHudControlCoordinator.isHudEditActive",
+            gles.contains("isHudEditAllowedForTouch(gizmoController.isMeasureMode, hudControls::isHudEditActive)"),
+        )
 
         val sharedPicker = loadPackage("world", "app.linkpoint.viewer.world.shared")
         val filamentTap = filament.substringAfter("private fun dispatchViewportTap(").substringBefore("override fun start()")
@@ -133,7 +138,11 @@ class DeclutterUiContractTest {
             "WorldScreen must render Adjust HUD top bar with Reset and Done",
             world.contains(Regex("""world_hud_adjust_bar[\s\S]*?world_hud_adjust_reset[\s\S]*?world_hud_adjust_done""")),
         )
-        assertTrue("WorldScreen BackHandler must clear hudEditLayoutMode", world.contains("hudEditLayoutMode -> hudEditLayoutMode = false"))
+        assertTrue(
+            "WorldScreen BackHandler must clear hudEditLayoutMode",
+            world.contains("hudEditLayoutMode -> hudEditLayoutMode = false") ||
+                world.contains("WorldBackDismissTarget.HUD_EDIT_LAYOUT -> hudEditLayoutMode = false"),
+        )
     }
 
     @Test

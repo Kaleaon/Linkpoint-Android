@@ -23,6 +23,14 @@ fun GlossedSurfaceContentTheme(
         content()
         return
     }
+    val look = LocalLinkpointLook.current
+    val lp = LocalLinkpoint.current
+    val calibratedLp = glossedSpec.linkpointColors ?: calibrateGlossedLinkpointColors(
+        linkpointColors = lp,
+        compositeEnvelope = glossedSpec.compositeEnvelope,
+        minTextContrast = look.textFloor,
+    )
+    val needsLinkpointOverride = calibratedLp !== lp
     val needsColorSchemeOverride =
         glossedSpec.onSurface != colorScheme.onSurface ||
             glossedSpec.onSurfaceVariant != colorScheme.onSurfaceVariant ||
@@ -43,9 +51,16 @@ fun GlossedSurfaceContentTheme(
         MaterialTheme(colorScheme = calibratedColorScheme) {
             CompositionLocalProvider(
                 LocalLinkpointColorScheme provides calibratedColorScheme,
+                LocalLinkpoint provides calibratedLp,
             ) {
                 content()
             }
+        }
+    } else if (needsLinkpointOverride) {
+        CompositionLocalProvider(
+            LocalLinkpoint provides calibratedLp,
+        ) {
+            content()
         }
     } else {
         content()
@@ -58,9 +73,9 @@ fun GlossedSurfaceContentTheme(
  *
  * When [active] is `true` and the active look uses [SurfaceTreatment.GLOSS], resolves a
  * [GlossedSurfaceTreatmentSpec] via [resolveGlossedSurfaceTreatment] and provides calibrated
- * [MaterialTheme.colorScheme], [LocalLinkpointColorScheme], and [LocalContentColor] tokens so all
- * 64 canonical palettes satisfy WCAG 2.2 AA (>= 4.5:1) foreground contrast across opaque and
- * translucent glossed containers.
+ * [MaterialTheme.colorScheme], [LocalLinkpointColorScheme], [LocalLinkpoint], and
+ * [LocalContentColor] tokens so all 64 canonical palettes satisfy WCAG 2.2 AA (>= 4.5:1)
+ * foreground contrast across opaque and translucent glossed containers.
  *
  * Acts as a pure pass-through when [active] is `false` or the active look does not use
  * [SurfaceTreatment.GLOSS] (including High Contrast mode, which downgrades `GLOSS` to `STANDARD`).
@@ -103,6 +118,7 @@ fun GlossedBackdropScope(
         rawContentColor = rawContentColor,
         containerAlpha = resolvedAlpha,
         minTextContrast = look.textFloor,
+        linkpointColors = lp,
     )
     GlossedSurfaceContentTheme(glossedSpec = glossedSpec, colorScheme = cs) {
         if (glossedSpec.contentColor != rawContentColor) {

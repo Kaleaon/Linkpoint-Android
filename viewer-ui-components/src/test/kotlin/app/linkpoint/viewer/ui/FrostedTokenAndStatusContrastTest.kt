@@ -79,6 +79,93 @@ class FrostedTokenAndStatusContrastTest {
                     assertMinContrast("$tag mutedTabOnBackground", calibratedLp.mutedTabOnBackground, bg, textFloor)
                 }
 
+                // Recalibrated accent / on* pairs and neutral-host preservation of nested semantic containers
+                // across both card alpha (0.82) and topbar alpha (0.80).
+                val alphas = listOf(
+                    "card" to ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    "topbar" to ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
+                )
+                for ((alphaLabel, alphaValue) in alphas) {
+                    val neutralSpec = if (alphaValue == ColorContrast.LIQUID_GLASS_CARD_ALPHA) {
+                        spec
+                    } else {
+                        resolveFrostedSurfaceTreatment(
+                            resolvedContainer = look.cardSurface,
+                            isLight = extra.isLight,
+                            colorScheme = cs,
+                            rawContentColor = cs.onSurface,
+                            overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                            overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                            overlayBlendMode = look.paletteOverlayBlendMode,
+                            alpha = alphaValue,
+                            linkpointColors = extra,
+                            highContrast = highContrast,
+                        )
+                    }
+                    val accentTag = "${palette.key} (hc=$highContrast, $alphaLabel/$alphaValue)"
+                    assertMinContrast("$accentTag onPrimary/primary", neutralSpec.onPrimary, neutralSpec.primary, textFloor)
+                    assertMinContrast("$accentTag onSecondary/secondary", neutralSpec.onSecondary, neutralSpec.secondary, textFloor)
+                    assertMinContrast("$accentTag onTertiary/tertiary", neutralSpec.onTertiary, neutralSpec.tertiary, textFloor)
+                    assertMinContrast("$accentTag onError/error", neutralSpec.onError, neutralSpec.error, textFloor)
+
+                    val neutralOpaque = look.cardSurface.copy(alpha = 1f)
+                    if (neutralOpaque != cs.primaryContainer.copy(alpha = 1f)) {
+                        assertEquals("$accentTag neutral host preserves baseline onPrimaryContainer", cs.onPrimaryContainer, neutralSpec.onPrimaryContainer)
+                    }
+                    if (neutralOpaque != cs.secondaryContainer.copy(alpha = 1f)) {
+                        assertEquals("$accentTag neutral host preserves baseline onSecondaryContainer", cs.onSecondaryContainer, neutralSpec.onSecondaryContainer)
+                    }
+                    if (neutralOpaque != cs.tertiaryContainer.copy(alpha = 1f)) {
+                        assertEquals("$accentTag neutral host preserves baseline onTertiaryContainer", cs.onTertiaryContainer, neutralSpec.onTertiaryContainer)
+                    }
+                    if (neutralOpaque != cs.errorContainer.copy(alpha = 1f)) {
+                        assertEquals("$accentTag neutral host preserves baseline onErrorContainer", cs.onErrorContainer, neutralSpec.onErrorContainer)
+                    }
+                    // Nested opaque semantic containers inside a neutral frosted host must preserve >= textFloor.
+                    assertMinContrast("$accentTag nested primaryContainer", neutralSpec.onPrimaryContainer, cs.primaryContainer, textFloor)
+                    assertMinContrast("$accentTag nested secondaryContainer", neutralSpec.onSecondaryContainer, cs.secondaryContainer, textFloor)
+                    assertMinContrast("$accentTag nested tertiaryContainer", neutralSpec.onTertiaryContainer, cs.tertiaryContainer, textFloor)
+                    assertMinContrast("$accentTag nested errorContainer", neutralSpec.onErrorContainer, cs.errorContainer, textFloor)
+
+                    // Frosted semantic containers calibrate their role-matched on*Container against the full envelope
+                    // while recalibrated accent pairs continue to satisfy textFloor.
+                    val semanticContainers = listOf(
+                        Triple("primaryContainer", cs.primaryContainer, cs.onPrimaryContainer),
+                        Triple("secondaryContainer", cs.secondaryContainer, cs.onSecondaryContainer),
+                        Triple("tertiaryContainer", cs.tertiaryContainer, cs.onTertiaryContainer),
+                        Triple("errorContainer", cs.errorContainer, cs.onErrorContainer),
+                    )
+                    for ((roleName, containerColor, rawOnContainer) in semanticContainers) {
+                        val semanticSpec = resolveFrostedSurfaceTreatment(
+                            resolvedContainer = containerColor,
+                            isLight = extra.isLight,
+                            colorScheme = cs,
+                            rawContentColor = rawOnContainer,
+                            overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                            overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                            overlayBlendMode = look.paletteOverlayBlendMode,
+                            alpha = alphaValue,
+                            linkpointColors = extra,
+                            highContrast = highContrast,
+                        )
+                        val roleTag = "$accentTag $roleName"
+                        assertMinContrast("$roleTag onPrimary/primary", semanticSpec.onPrimary, semanticSpec.primary, textFloor)
+                        assertMinContrast("$roleTag onSecondary/secondary", semanticSpec.onSecondary, semanticSpec.secondary, textFloor)
+                        assertMinContrast("$roleTag onTertiary/tertiary", semanticSpec.onTertiary, semanticSpec.tertiary, textFloor)
+                        assertMinContrast("$roleTag onError/error", semanticSpec.onError, semanticSpec.error, textFloor)
+
+                        val calibratedOnContainer = when (roleName) {
+                            "primaryContainer" -> semanticSpec.onPrimaryContainer
+                            "secondaryContainer" -> semanticSpec.onSecondaryContainer
+                            "tertiaryContainer" -> semanticSpec.onTertiaryContainer
+                            else -> semanticSpec.onErrorContainer
+                        }
+                        semanticSpec.compositeEnvelope.forEachIndexed { idx, bg ->
+                            assertMinContrast("$roleTag onContainer env[$idx]", calibratedOnContainer, bg, textFloor)
+                        }
+                    }
+                }
+
                 for (tone in StatusBadgeTone.entries) {
                     val badge = AccessibleControlsDefaults.resolveStatusBadgeColors(
                         tone = tone,

@@ -821,23 +821,6 @@ object LauncherShortcutPlanner {
         putExtra(LauncherShortcutActions.EXTRA_FRIEND_NAME, friendName.trim())
     }
 
-    fun buildTeleportLocationIntent(
-        context: Context,
-        regionName: String,
-        x: Int,
-        y: Int,
-        z: Int,
-        landmarkName: String,
-    ): Intent = ViewerHostBridge.launcherShortcutActivityIntent(context).apply {
-        action = LauncherShortcutActions.ACTION_TELEPORT_LANDMARK
-        addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        putExtra(LauncherShortcutActions.EXTRA_LANDMARK_REGION_NAME, regionName.trim())
-        putExtra(LauncherShortcutActions.EXTRA_LANDMARK_X, x)
-        putExtra(LauncherShortcutActions.EXTRA_LANDMARK_Y, y)
-        putExtra(LauncherShortcutActions.EXTRA_LANDMARK_Z, z)
-        putExtra(LauncherShortcutActions.EXTRA_LANDMARK_NAME, landmarkName.trim())
-    }
-
     private fun truncateLabel(raw: String, maxChars: Int): String {
         val clean = raw.trim()
         return if (clean.length <= maxChars) clean else clean.take(maxChars - 1).trimEnd() + "…"

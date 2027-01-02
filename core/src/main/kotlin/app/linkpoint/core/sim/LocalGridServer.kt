@@ -38,6 +38,7 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.logging.Logger
 import javax.net.ssl.SSLSocket
 
 /** Resource budget configuration for [LocalGridServer] scaled by [app.linkpoint.core.DeviceTier]. */
@@ -48,6 +49,7 @@ data class LocalGridServerConfig(
     val udpSocketBufferBytes: Int = LocalGridServer.DEFAULT_UDP_SOCKET_BUFFER_BYTES,
     val maxImportedAssetBytes: Long = LocalGridServer.DEFAULT_MAX_IMPORTED_ASSET_BYTES,
     val maxImportedAssetCount: Int = LocalGridIarCodec.MAX_TAR_ENTRIES,
+    val maxSavedLinksetSnapshots: Int = LocalGridServer.MAX_SAVED_PRIM_SNAPSHOTS,
 ) {
     init {
         require(maxHttpWorkers > 0) { "maxHttpWorkers must be positive" }
@@ -56,6 +58,7 @@ data class LocalGridServerConfig(
         require(udpSocketBufferBytes > 0) { "udpSocketBufferBytes must be positive" }
         require(maxImportedAssetBytes > 0L) { "maxImportedAssetBytes must be positive" }
         require(maxImportedAssetCount > 0) { "maxImportedAssetCount must be positive" }
+        require(maxSavedLinksetSnapshots > 0) { "maxSavedLinksetSnapshots must be positive" }
     }
 }
 
@@ -129,7 +132,7 @@ class LocalGridServer(
     private var nextAllocatedLocalId: Long = INITIAL_DYNAMIC_LOCAL_ID
     private val taskSerialByFullId = HashMap<UUID, Int>()
     private val savedLinksetSnapshotsByAssetId = object : LinkedHashMap<UUID, LocalGridSavedLinksetSnapshot>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UUID, LocalGridSavedLinksetSnapshot>?): Boolean = size > MAX_SAVED_PRIM_SNAPSHOTS
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UUID, LocalGridSavedLinksetSnapshot>?): Boolean = size > config.maxSavedLinksetSnapshots
     }
     private val taskXferStore = LocalGridTaskXferStore()
     private val activeHttpSockets = LocalGridHttpSocketRegistry()
@@ -266,12 +269,20 @@ class LocalGridServer(
     internal val maxHttpBodyBytes: Int get() = config.maxHttpBodyBytes
     internal val targetUdpBufferBytes: Int get() = config.udpSocketBufferBytes
     internal val maxImportedAssetBytes: Long get() = config.maxImportedAssetBytes
+    internal val maxSavedLinksetSnapshots: Int get() = config.maxSavedLinksetSnapshots
     internal val importedAssetBytesTotal: Long get() = importedAssets.retainedBytes()
     internal val importedAssetCount: Int get() = importedAssets.size()
     internal val hasCachedMapTile: Boolean get() = cachedMapTilePng != null
     internal val trackedLoginFailureCount: Int get() = loginFailures.size
     internal val currentHttpKeepAliveMs: Long get() = workers.getKeepAliveTime(TimeUnit.MILLISECONDS)
     internal val isPhysicsLoopActive: Boolean get() = physicsLoop.isPhysicsLoopActive
+    internal val savedLinksetSnapshotCount: Int get() = synchronized(sceneLock) { savedLinksetSnapshotsByAssetId.size }
+
+    internal fun clearSavedLinksetSnapshots() {
+        synchronized(sceneLock) {
+            savedLinksetSnapshotsByAssetId.clear()
+        }
+    }
 
     @Synchronized
     fun start(): LocalGridServer {
@@ -598,11 +609,32 @@ class LocalGridServer(
             cachedMapTilePng = null
         }
         httpRouter.trimLoginFailures(tier)
+        trimSavedLinksetSnapshots(tier)
         workers.purge()
         when (tier) {
             MemoryTrimTier.MODERATE -> Unit
             MemoryTrimTier.NORMAL -> workers.setKeepAliveTime(1L, TimeUnit.SECONDS)
             MemoryTrimTier.AGGRESSIVE -> workers.setKeepAliveTime(1L, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    private fun trimSavedLinksetSnapshots(tier: MemoryTrimTier) {
+        if (tier == MemoryTrimTier.MODERATE) return
+        val snapshotKeys = synchronized(sceneLock) {
+            savedLinksetSnapshotsByAssetId.keys.toList()
+        }
+        if (snapshotKeys.isEmpty()) return
+        val backedKeys = snapshotKeys.filter { importedAssets.contains(it) }
+        if (backedKeys.isEmpty()) return
+        val keysToEvict = when (tier) {
+            MemoryTrimTier.MODERATE -> return
+            MemoryTrimTier.NORMAL -> backedKeys.subList(0, (backedKeys.size + 1) / 2)
+            MemoryTrimTier.AGGRESSIVE -> backedKeys
+        }
+        synchronized(sceneLock) {
+            for (assetId in keysToEvict) {
+                val _ = savedLinksetSnapshotsByAssetId.remove(assetId)
+            }
         }
     }
 
@@ -833,6 +865,40 @@ class LocalGridServer(
         }
     }
 
+    private fun resolveLinksetSnapshot(item: InventoryItem): Pair<LocalGridSavedLinksetSnapshot?, Boolean> {
+        val assetId = item.assetId
+        if (assetId == null) {
+            logger.warning("Inventory item '${item.name}' (${item.id}) has no assetId; falling back to default cube")
+            return null to false
+        }
+        synchronized(sceneLock) {
+            savedLinksetSnapshotsByAssetId[assetId]
+        }?.let { return it to false }
+
+        val record = importedAssets.getRecord(assetId)
+        if (record == null || record.bytes.isEmpty()) {
+            logger.warning("Object asset $assetId for inventory item '${item.name}' was not found; falling back to default cube")
+            return null to false
+        }
+        val parsed = try {
+            LocalGridOarCodec.parseSceneObjectGroupXml(
+                data = record.bytes,
+                fallbackName = item.name.ifBlank { "Object" },
+            )
+        } catch (e: Exception) {
+            logger.warning(
+                "Failed to parse SceneObjectGroup XML for asset $assetId ('${item.name}'): " +
+                    "${e.message ?: e::class.simpleName}; falling back to default cube",
+            )
+            return null to false
+        }
+        if (parsed == null) {
+            logger.warning("Object asset $assetId ('${item.name}') contained no valid SceneObjectPart; falling back to default cube")
+            return null to false
+        }
+        return parsed to true
+    }
+
     private fun rezInventoryObject(
         peer: LocalGridPeer,
         item: InventoryItem,
@@ -841,14 +907,17 @@ class LocalGridServer(
         removeItemFromInventory: Boolean,
     ): LocalGridRezResult {
         val peerPhysics = synchronized(peer) { peer.physics }
+        val (saved, parsedFromXml) = resolveLinksetSnapshot(item)
         val (createdRoot, createdChildren) = synchronized(sceneLock) {
+            if (parsedFromXml && saved != null && item.assetId != null) {
+                savedLinksetSnapshotsByAssetId[item.assetId] = saved
+            }
             val maxExisting = sceneObjects.maxOfOrNull { it.localId } ?: 0L
             if (nextAllocatedLocalId <= maxExisting) {
                 nextAllocatedLocalId = maxExisting + 1L
             }
             val rootLocalId = nextAllocatedLocalId++
             val rootFullId = UUID.randomUUID()
-            val saved = item.assetId?.let { savedLinksetSnapshotsByAssetId[it] }
             val defaultX = (peerPhysics.x + kotlin.math.cos(peerPhysics.yaw) * 2.0f).coerceIn(1f, 255f)
             val defaultY = (peerPhysics.y + kotlin.math.sin(peerPhysics.yaw) * 2.0f).coerceIn(1f, 255f)
             val defaultZ = maxOf(peerPhysics.z, TERRAIN_HEIGHT + 0.5f).coerceIn(TERRAIN_HEIGHT + 0.25f, 4096f)
@@ -1100,6 +1169,19 @@ class LocalGridServer(
             inv.addItem(invItem)?.let { stored ->
                 createdItems += stored
                 val snapshotAssetId = stored.assetId ?: newAssetId
+                val serializedXml = LocalGridOarCodec.serializeSceneObjectGroup(linkset.root, linkset.children)
+                    .toByteArray(Charsets.UTF_8)
+                val _ = importedAssets.putRecordsWithinBudget(
+                    mapOf(
+                        snapshotAssetId to ImportedAssetRecord(
+                            bytes = serializedXml,
+                            pfsKind = PfsAssetKind.BINARY,
+                            pfsExtension = PfsAssetKind.BINARY.defaultExtension,
+                            oarAssetType = LocalGridOarCodec.ASSET_TYPE_OBJECT,
+                            oarExtension = LocalGridOarCodec.assetFileSuffixForType(LocalGridOarCodec.ASSET_TYPE_OBJECT),
+                        ),
+                    ),
+                )
                 synchronized(sceneLock) {
                     savedLinksetSnapshotsByAssetId[snapshotAssetId] = linkset
                 }
@@ -1525,7 +1607,8 @@ class LocalGridServer(
         const val MAX_UDP_DATAGRAM_BYTES = 4_096
         internal const val MAX_BULK_UPDATE_DATAGRAM_BYTES = 1_200
         private const val INITIAL_DYNAMIC_LOCAL_ID = 100L
-        private const val MAX_SAVED_PRIM_SNAPSHOTS = 256
+        const val MAX_SAVED_PRIM_SNAPSHOTS = 256
+        private val logger: Logger = Logger.getLogger("LocalGridServer")
         private const val DEST_RETURN_TO_LAST_OWNER = 10
         private const val FOLDER_TYPE_OBJECTS = 6
         private const val FOLDER_TYPE_TRASH = 14

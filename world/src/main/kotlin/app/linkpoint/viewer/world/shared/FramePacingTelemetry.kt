@@ -344,6 +344,31 @@ class FramePacingTelemetry(
     }
 
     /**
+     * Updates tracked draw-call and triangle counts without recording a render frame duration
+     * sample (e.g. immediately before a 1 Hz stats rollover or an on-demand diagnostics snapshot).
+     * Performs zero heap allocations.
+     */
+    fun recordDrawLoad(
+        drawCalls: Int,
+        triangleCount: Int,
+        offscreenDrawCalls: Int = 0,
+        offscreenTriangleCount: Int = 0,
+    ) {
+        val safeMainDrawCalls = drawCalls.coerceAtLeast(0)
+        val safeMainTriangles = triangleCount.coerceAtLeast(0)
+        val safeOffscreenDrawCalls = offscreenDrawCalls.coerceAtLeast(0)
+        val safeOffscreenTriangles = offscreenTriangleCount.coerceAtLeast(0)
+        synchronized(lock) {
+            latestMainPassDrawCalls = safeMainDrawCalls
+            latestMainPassTriangleCount = safeMainTriangles
+            latestOffscreenDrawCalls = safeOffscreenDrawCalls
+            latestOffscreenTriangleCount = safeOffscreenTriangles
+            latestDrawCalls = safeMainDrawCalls + safeOffscreenDrawCalls
+            latestTriangleCount = safeMainTriangles + safeOffscreenTriangles
+        }
+    }
+
+    /**
      * Records a skipped frame when the backend declines `beginFrame` under GPU backpressure.
      * Always counts as a jank frame in the fallback ring buffer. Performs zero heap allocations.
      */

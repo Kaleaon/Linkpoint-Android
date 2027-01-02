@@ -8,15 +8,16 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,13 +68,19 @@ import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.audio.SoundRadarMode
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.FrutigerAeroAccessibilityPolicy
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.ViewportDualToneStrokeColors
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.theme.viewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
@@ -132,6 +139,23 @@ internal const val SOUND_RADAR_SIDE_TICK_ALPHA: Float = 0.88f
 internal const val SOUND_RADAR_BLIP_MIN_ALPHA: Float = 0.88f
 internal const val SOUND_RADAR_BLIP_MAX_ALPHA: Float = 1.0f
 internal const val SOUND_RADAR_HALO_ALPHA: Float = 0.94f
+internal const val SOUND_RADAR_EDIT_PREVIEW_LANE_ALPHA: Float = 0.72f
+
+/**
+ * Resolves contrast-verified dual-tone stroke and halo colors for [SoundRadarOverlay] edit-preview
+ * safe lanes via [ColorScheme.viewportDualToneStrokeColors].
+ */
+internal fun resolveSoundRadarEditPreviewLaneStrokeColors(
+    colorScheme: ColorScheme,
+    guideRingActive: Color,
+    look: ResolvedLook,
+    extra: LinkpointColors,
+): ViewportDualToneStrokeColors = colorScheme.viewportDualToneStrokeColors(
+    strokeColor = guideRingActive,
+    look = look,
+    extra = extra,
+    preferredStrokeAlpha = SOUND_RADAR_EDIT_PREVIEW_LANE_ALPHA,
+)
 
 /**
  * Lightweight, touch-passthrough peripheral 3D HUD sound and voice radar ring with optional
@@ -393,7 +417,7 @@ internal fun SoundRadarOverlayContent(
             }
             val ringDiameter = obstacleLayout.ringDiameterDp.dp
             if (showRadarRing && ringDiameter > 0.dp) {
-                Box(
+                PhysicalCanvasOverlayBox(
                     modifier = Modifier
                         .absolutePadding(
                             left = obstacleLayout.ringStartInsetDp.dp,
@@ -418,6 +442,7 @@ internal fun SoundRadarOverlayContent(
                             aeroPolicy = aeroPolicy,
                             selectedBlipId = activeSelectedBlip?.id,
                             focusedBlipId = focusedBlipId,
+                            highContrast = highContrast,
                         )
                     }
                     if (interactiveBlipsEnabled) {
@@ -443,7 +468,7 @@ internal fun SoundRadarOverlayContent(
                                 val blipFocusRequester = remember { FocusRequester() }
                                 Box(
                                     modifier = Modifier
-                                        .offset(
+                                        .absoluteOffset(
                                             x = (centerDp.x - halfTargetDp).dp,
                                             y = (centerDp.y - halfTargetDp).dp,
                                         )
@@ -469,6 +494,7 @@ internal fun SoundRadarOverlayContent(
                                             interactionSource = blipInteractionSource,
                                             indication = null,
                                             role = Role.Button,
+                                            // ui-audio-quiet: tapping radar blip opens quick-mute popover with transition audio
                                             sound = null,
                                         ) {
                                             restoreBlipFocusRequester = blipFocusRequester
@@ -483,18 +509,35 @@ internal fun SoundRadarOverlayContent(
             }
             if (editPreviewMode && maxWidth > 0.dp && maxHeight > 0.dp) {
                 val previewLaneStyle = remember(look) { resolveSoundRadarEditPreviewLaneStyle(look) }
+                val previewLaneStrokeColors = remember(cs, colors.guideRingActive, look, lp) {
+                    resolveSoundRadarEditPreviewLaneStrokeColors(
+                        colorScheme = cs,
+                        guideRingActive = colors.guideRingActive,
+                        look = look,
+                        extra = lp,
+                    )
+                }
+                val previewLaneFill = cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.08f)
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG),
                 ) {
+                    val laneDash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
+                    val laneStrokeWidthPx = previewLaneStyle.strokeWidth.toPx()
+                    val laneHaloPadPx = (if (look.highContrast) 2.5.dp else 2.dp).toPx()
+                    val laneHaloStroke = Stroke(
+                        width = laneStrokeWidthPx + laneHaloPadPx,
+                        pathEffect = laneDash,
+                    )
                     val laneStroke = Stroke(
-                        width = previewLaneStyle.strokeWidth.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
+                        width = laneStrokeWidthPx,
+                        pathEffect = laneDash,
                     )
                     val edgeMarginPx = SOUND_RADAR_PILL_EDGE_MARGIN_DP.dp.toPx()
-                    val laneFill = cs.primary.copy(alpha = 0.08f)
-                    val laneBorder = colors.guideRingActive.copy(alpha = 0.72f)
+                    val laneFill = previewLaneFill
+                    val laneHalo = previewLaneStrokeColors.halo
+                    val laneBorder = previewLaneStrokeColors.stroke
                     val cornerPx = previewLaneStyle.cornerRadius.toPx()
                     val corner = CornerRadius(cornerPx, cornerPx)
                     val chamferCutPx = pillFrameStyle.cornerSizeDp.toPx()
@@ -511,11 +554,19 @@ internal fun SoundRadarOverlayContent(
                                 layoutDirection = layoutDirection,
                             )
                             drawPath(path = pillPath, color = laneFill)
+                            drawPath(path = pillPath, color = laneHalo, style = laneHaloStroke)
                             drawPath(path = pillPath, color = laneBorder, style = laneStroke)
                         } else {
                             val topLeft = Offset(leftPx, topPx)
                             val rectSize = Size(wPx, hPx)
                             drawLaneRoundRect(color = laneFill, topLeft = topLeft, size = rectSize, cornerRadius = corner)
+                            drawLaneRoundRect(
+                                color = laneHalo,
+                                topLeft = topLeft,
+                                size = rectSize,
+                                cornerRadius = corner,
+                                style = laneHaloStroke,
+                            )
                             drawLaneRoundRect(
                                 color = laneBorder,
                                 topLeft = topLeft,
@@ -773,6 +824,7 @@ internal fun SoundRadarQuickMutePopover(
                         label = stringResource(R.string.world_sound_radar_open_mixer),
                         onClick = onOpenMixer,
                         variant = ThemedButtonVariant.OUTLINED,
+                        // ui-audio-quiet: opening sound mixer emits modal transition audio
                         playInteractionSound = false,
                         testTag = SOUND_RADAR_QUICK_MUTE_OPEN_MIXER_TEST_TAG,
                     ),

@@ -3884,6 +3884,107 @@ class WorldInputTest {
     }
 
     @Test
+    fun actionWheelOpenReleasesPreHeldGamepadButtonsDpadAndHatWithoutDismissingOnBRelease() {
+        var nowMs = 1_000L
+        val config = InputConfig.DEFAULT.copy(
+            actionWheelMode = ActionWheelActivationMode.TOGGLE,
+            tapTapHoldRun = true,
+        )
+        val controller = WorldInputController(initialConfig = config, clockMs = { nowMs })
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // 1. Pre-held BUTTON_A (JUMP_FLY_UP) released while Action Wheel is open
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertEquals(1f, controller.axes.value.moveUp, 1e-4f)
+        controller.openActionWheel()
+        assertTrue(controller.actionWheelState.value.isOpen)
+        assertEquals(1f, controller.axes.value.moveUp, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = false, isGamepad = true, gamepadDeviceId = 7))
+        assertEquals(0f, controller.axes.value.moveUp, 1e-4f)
+        assertTrue(controller.actionWheelState.value.isOpen)
+        controller.closeActionWheel()
+
+        // 2. Pre-held BUTTON_B (CROUCH_FLY_DOWN) released while Action Wheel is open must not dismiss wheel
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_B, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertEquals(-1f, controller.axes.value.moveUp, 1e-4f)
+        controller.openActionWheel()
+        assertEquals(-1f, controller.axes.value.moveUp, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_B, down = false, isGamepad = true, gamepadDeviceId = 7))
+        assertEquals(0f, controller.axes.value.moveUp, 1e-4f)
+        assertTrue("Releasing pre-held BUTTON_B must keep Action Wheel open", controller.actionWheelState.value.isOpen)
+        controller.closeActionWheel()
+
+        // 3. Pre-held digital DPAD_UP (double-tapped for sprint latch) & DPAD_LEFT released while wheel is open
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = false, isGamepad = true, gamepadDeviceId = 7))
+        nowMs += 100L
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+        assertEquals(1f, controller.axes.value.turnYaw, 1e-4f)
+        assertTrue(controller.axes.value.transientSprint)
+        controller.openActionWheel()
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = false, isGamepad = true, gamepadDeviceId = 7))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = false, isGamepad = true, gamepadDeviceId = 7))
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+        assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+        assertFalse(controller.axes.value.transientSprint)
+        assertTrue(controller.actionWheelState.value.isOpen)
+        controller.closeActionWheel()
+
+        // 4. Pre-held analog HAT D-pad released while Action Wheel is open (on fresh device without digital D-pad seen)
+        assertTrue(controller.dispatchMotionDirect(hatX = 1f, hatY = -1f, gamepadDeviceId = 9))
+        assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+        assertEquals(-1f, controller.axes.value.turnYaw, 1e-4f)
+        controller.openActionWheel()
+        assertTrue(controller.dispatchMotionDirect(hatX = 0f, hatY = 0f, gamepadDeviceId = 9))
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+        assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+        assertTrue(controller.actionWheelState.value.isOpen)
+        controller.closeActionWheel()
+
+        // 5. SL_CAMERA_ORBIT preset: pre-held D-pad orbit released while wheel is open
+        controller.updateConfig(InputConfig.DEFAULT.withGamepadPreset(GamepadPreset.SL_CAMERA_ORBIT))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_RIGHT, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertTrue(controller.axes.value.lookYaw > 0f)
+        controller.openActionWheel()
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_RIGHT, down = false, isGamepad = true, gamepadDeviceId = 7))
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+        assertTrue(controller.actionWheelState.value.isOpen)
+    }
+
+    @Test
+    fun actionWheelOpenGamepadReleasePreservesConcurrentKeyboardAndSecondGamepadHolds() {
+        val controller = WorldInputController(InputConfig.DEFAULT.copy(actionWheelMode = ActionWheelActivationMode.TOGGLE))
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // Concurrent keyboard W and gamepad 7 DPAD_UP both hold MOVE_FORWARD
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true, isGamepad = false))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+
+        controller.openActionWheel()
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = false, isGamepad = true, gamepadDeviceId = 7))
+        assertEquals("Keyboard W hold must remain active after gamepad DPAD_UP release", 1f, controller.axes.value.moveForward, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = false, isGamepad = false))
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+        controller.closeActionWheel()
+
+        // Concurrent gamepad 7 and gamepad 11 BUTTON_A both hold JUMP_FLY_UP
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true, gamepadDeviceId = 11))
+        assertEquals(1f, controller.axes.value.moveUp, 1e-4f)
+
+        controller.openActionWheel()
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = false, isGamepad = true, gamepadDeviceId = 7))
+        assertEquals("Second gamepad BUTTON_A hold must remain active", 1f, controller.axes.value.moveUp, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = false, isGamepad = true, gamepadDeviceId = 11))
+        assertEquals(0f, controller.axes.value.moveUp, 1e-4f)
+    }
+
+    @Test
     fun rawRightTriggerThresholdRespectsMultiGamepadAggregationDisconnectAndGuards() {
         val connectedNames = mutableListOf("Pad A", "Pad B")
         val connectedIds = mutableListOf(7, 11)
@@ -4106,6 +4207,156 @@ class WorldInputTest {
         assertEquals("Right-stick camera yaw must be suppressed while wheel is open", 0f, controller.axes.value.lookYaw, 1e-4f)
         assertEquals("Right-stick camera pitch must be suppressed while wheel is open", 0f, controller.axes.value.lookPitch, 1e-4f)
         assertEquals(0, controller.actionWheelState.value.highlightedSliceIndex)
+    }
+
+    @Test
+    fun actionWheelDispatchMotionDirectPreservesRightStickHighlightAcrossLocomotionTriggersAndDeadzoneReturn() {
+        val config = InputConfig.DEFAULT.copy(
+            actionWheelMode = ActionWheelActivationMode.HOLD,
+            stickDeadzone = 0.20f,
+        )
+        val controller = WorldInputController(config)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_SELECT, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertTrue(controller.actionWheelState.value.isOpen)
+
+        // Move left stick while aiming right stick East (slice 2)
+        assertTrue(
+            controller.dispatchMotionDirect(
+                rawLeftX = 0.5f,
+                rawLeftY = -1.0f,
+                rawRightX = 0.9f,
+                rawRightY = 0f,
+                hasRightStick = true,
+                gamepadDeviceId = 7,
+            ),
+        )
+        assertEquals(2, controller.actionWheelState.value.highlightedSliceIndex)
+        assertTrue(controller.axes.value.moveForward > 0.5f)
+        assertTrue(controller.axes.value.moveStrafe < -0.2f)
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+        assertEquals(0f, controller.axes.value.lookPitch, 1e-4f)
+
+        // Trigger pull on the same motion dispatch preserves slice 2 while suppressing camera look
+        assertTrue(
+            controller.dispatchMotionDirect(
+                rawLeftX = 0.5f,
+                rawLeftY = -1.0f,
+                rawRightX = 0.9f,
+                rawRightY = 0f,
+                rawLeftTrigger = 0.8f,
+                hasRightStick = true,
+                gamepadDeviceId = 7,
+            ),
+        )
+        assertEquals(2, controller.actionWheelState.value.highlightedSliceIndex)
+        assertTrue(controller.axes.value.zoomDelta < 0f)
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+        assertEquals(0f, controller.axes.value.lookPitch, 1e-4f)
+
+        // Returning right stick inside deadzone clears highlightedSliceIndex so hold-mode release cancels
+        assertTrue(
+            controller.dispatchMotionDirect(
+                rawLeftX = 0.5f,
+                rawLeftY = -1.0f,
+                rawRightX = 0.05f,
+                rawRightY = -0.05f,
+                hasRightStick = true,
+                gamepadDeviceId = 7,
+            ),
+        )
+        assertNull(controller.actionWheelState.value.highlightedSliceIndex)
+        assertTrue(controller.axes.value.moveForward > 0.5f)
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+        assertEquals(0f, controller.axes.value.lookPitch, 1e-4f)
+    }
+
+    @Test
+    fun actionWheelDispatchMotionDirectPreservesDpadHatHighlightAcrossCenteredRightStickAndTriggerEvents() {
+        val config = InputConfig.DEFAULT.copy(
+            actionWheelMode = ActionWheelActivationMode.TOGGLE,
+            stickDeadzone = 0.20f,
+        )
+        val controller = WorldInputController(config)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        controller.openActionWheel()
+        assertTrue(controller.actionWheelState.value.isOpen)
+
+        // HAT right press with centered right stick must keep slice 0 highlighted on the same motion frame
+        assertTrue(
+            controller.dispatchMotionDirect(
+                rawRightX = 0f,
+                rawRightY = 0f,
+                hatX = 1f,
+                hatY = 0f,
+                hasRightStick = true,
+                gamepadDeviceId = 7,
+            ),
+        )
+        assertEquals(0, controller.actionWheelState.value.highlightedSliceIndex)
+
+        // Releasing HAT while moving left stick and pulling trigger preserves slice 0
+        assertTrue(
+            controller.dispatchMotionDirect(
+                rawLeftX = 0.4f,
+                rawLeftY = -0.9f,
+                rawRightX = 0f,
+                rawRightY = 0f,
+                rawLeftTrigger = 0.7f,
+                hatX = 0f,
+                hatY = 0f,
+                hasRightStick = true,
+                gamepadDeviceId = 7,
+            ),
+        )
+        assertEquals(0, controller.actionWheelState.value.highlightedSliceIndex)
+        assertTrue(controller.axes.value.moveForward > 0.5f)
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+        assertEquals(0f, controller.axes.value.lookPitch, 1e-4f)
+
+        // Step to slice 1 with HAT right, then move left stick on a controller without a right stick
+        assertTrue(
+            controller.dispatchMotionDirect(
+                hatX = 1f,
+                hatY = 0f,
+                hasRightStick = true,
+                gamepadDeviceId = 7,
+            ),
+        )
+        assertEquals(1, controller.actionWheelState.value.highlightedSliceIndex)
+        assertTrue(
+            controller.dispatchMotionDirect(
+                rawLeftX = -0.5f,
+                rawLeftY = -0.8f,
+                hasRightStick = false,
+                gamepadDeviceId = 11,
+            ),
+        )
+        assertEquals(1, controller.actionWheelState.value.highlightedSliceIndex)
+
+        // Actively deflecting the right stick South (slice 4) takes over, and returning it to center clears it
+        assertTrue(
+            controller.dispatchMotionDirect(
+                rawRightX = 0f,
+                rawRightY = 0.9f,
+                hasRightStick = true,
+                gamepadDeviceId = 7,
+            ),
+        )
+        assertEquals(4, controller.actionWheelState.value.highlightedSliceIndex)
+        assertTrue(
+            controller.dispatchMotionDirect(
+                rawRightX = 0f,
+                rawRightY = 0f,
+                hasRightStick = true,
+                gamepadDeviceId = 7,
+            ),
+        )
+        assertNull(controller.actionWheelState.value.highlightedSliceIndex)
     }
 
     @Test

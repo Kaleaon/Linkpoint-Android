@@ -37,6 +37,7 @@ import app.linkpoint.core.resolveLocalBakedTextureData
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.FileStudioBuildSyncManifestStore
+import app.linkpoint.core.setLocalBakedTextureEvictionListener
 import app.linkpoint.viewer.ViewerHost.Companion.ASSET_HTTP_MAX_REQUESTS_CONSTRAINED
 import app.linkpoint.viewer.ViewerHost.Companion.ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
 import app.linkpoint.viewer.ViewerHost.Companion.ASSET_HTTP_MAX_REQUESTS_PER_HOST_STANDARD
@@ -80,6 +81,7 @@ import app.linkpoint.viewer.net.MeteredSubsystemCounters
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.net.ThermalPresetCoordinationState
 import app.linkpoint.viewer.net.ThermalPresetCoordinator
+import app.linkpoint.viewer.net.evictConnectionPoolOffMainThread
 import app.linkpoint.viewer.security.LoginCredentialGateway
 import app.linkpoint.viewer.voice.IncomingCallRingtoneController
 import app.linkpoint.viewer.world.DeviceCapabilityProbe
@@ -397,7 +399,7 @@ internal class ViewerHostRuntime(
 
     internal fun evictFallbackHttpPoolIfInitialized() {
         if (fallbackBaseOkHttpClientDelegate.isInitialized()) {
-            fallbackBaseOkHttpClientDelegate.value.connectionPool.evictAll()
+            evictConnectionPoolOffMainThread(fallbackBaseOkHttpClientDelegate.value.connectionPool)
         }
     }
 
@@ -561,6 +563,9 @@ internal class ViewerHostRuntime(
     @Volatile
     internal var merchantReplyTemplateStoreRef: MerchantReplyTemplateStore? = null
 
+    @Volatile
+    internal var imInboxTriageStoreRef: ImInboxTriageStore? = null
+
     internal var trackJournalStoreRef: TrackJournalStore? = null
 
     @Volatile
@@ -625,6 +630,12 @@ internal class ViewerHostRuntime(
 
     @Volatile
     internal var groupTitleRegionRuleStoreRef: GroupTitleRegionRuleStore? = null
+
+    @Volatile
+    internal var incidentEvidenceLockerStoreRef: IncidentEvidenceLockerStore? = null
+
+    @Volatile
+    internal var explorationPassportStoreRef: ExplorationPassportStore? = null
 
     internal val inventorySmartCollectionStore: InventorySmartCollectionStore = InventorySmartCollectionStore(app)
 
@@ -875,7 +886,11 @@ internal class ViewerHostRuntime(
         maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
         localTextureResolver = { host.resolveLocalTextureData(it) },
         bakedTextureResolver = { host.session.resolveLocalBakedTextureData(it) },
-    )
+    ).also { fetcher ->
+        session.setLocalBakedTextureEvictionListener { assetId ->
+            fetcher.evictLocalPrepared(assetId)
+        }
+    }
 
     /** Shared Android OS audio policy gate (audio mode, ringer mode, DND, sound effects). */
     override val systemAudioPolicyGate = SystemAudioPolicyGate(app)
@@ -1157,6 +1172,7 @@ internal class ViewerHostRuntime(
                 soundController.cancelStereoPanTest()
                 notificationTonePreview.stop()
                 inventorySoundPreview.stop()
+                backgroundNotifications.onAppBackgrounded()
                 scheduleBackgroundWorldTeardown()
             }
             if (inForeground) {

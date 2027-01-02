@@ -29,6 +29,8 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.viewer.ViewerHost.CapturedWorldSceneBundle
 import app.linkpoint.viewer.ViewerHost.MemoryTrimEvent
+import app.linkpoint.viewer.data.LinkpointBackupAgent
+import app.linkpoint.viewer.data.ResidentVaultCodec
 import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.ui.BulkUploadSpooler
@@ -530,6 +532,7 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
     val _ = session.trimInventoryMemory(aggressive = aggressive)
     val evictedLocalTextures = session.trimLocalTextures(aggressive = aggressive)
     if (evictedLocalTextures.isNotEmpty()) evictLocalTextureIds(evictedLocalTextures)
+    session.trimLegacyBakeCache()
     localMeshController.trimLocalMeshes(aggressive)
     chatTranslationController.trimMemory(tier)
     chatIntelligenceController.trimMemory(tier)
@@ -542,6 +545,7 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
     companionSessionManager.trimMemory(tier)
     lindenLedger.trimMemory(tier)
     merchantReplyTemplates.trimMemory(tier)
+    imInboxTriage.trimMemory(tier)
     performanceDeckController.trimMemory(tier)
     hopItineraryController.trimMemory(tier)
     regionTrackerController.trimMemory(tier)
@@ -574,6 +578,8 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
             keepFilePath = activeColladaStagedExportPath,
         )
         val _ = SafPendingActionStore.cleanupStaleFiles(cacheDir = app.cacheDir)
+        val _ = ResidentVaultCodec.cleanupStaleFiles(stagingParentDir = app.cacheDir)
+        val _ = LinkpointBackupAgent.cleanupStaleFiles(filesDir = app.filesDir)
         val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
         val _ = offlineOutboxStore.sweepOrphanedStagedBuilds()
     }

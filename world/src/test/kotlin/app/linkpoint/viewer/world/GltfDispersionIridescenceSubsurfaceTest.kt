@@ -325,7 +325,7 @@ class GltfDispersionIridescenceSubsurfaceTest {
         assertTrue(extMat.parameters.any { it.name == "uIridescenceThicknessMin" && it.type == "float" })
         assertTrue(extMat.parameters.any { it.name == "uIridescenceChannelMask" && it.type == "float" })
         assertTrue(extMat.parameters.any { it.name == "uKhrIridescenceXform" && it.type == "float4" })
-        assertTrue(extMat.parameters.any { it.name == "uKhrIridescenceRotation" && it.type == "float" })
+        assertTrue(extMat.parameters.any { it.name == "uKhrIridescenceRotation" && it.type == "float2" })
         assertEquals(9, extMat.parameters.count { it.type.startsWith("sampler") })
 
         val helpersGlsl = File(materialsDir, "include/pbr_lit_helpers.glsl").readText()

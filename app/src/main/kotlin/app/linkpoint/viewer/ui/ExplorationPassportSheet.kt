@@ -38,6 +38,7 @@ import app.linkpoint.viewer.data.VisitedRegionRecord
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -48,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 
 /**
@@ -152,6 +154,7 @@ internal fun WorldMapRouteGuidancePill(
             )
             if (passportBadgePercent != null) {
                 ThemedSurface(
+                    onClick = onOpenPassport,
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.chipShape,
                     containerColor = innerCs.secondaryContainer,
@@ -161,7 +164,6 @@ internal fun WorldMapRouteGuidancePill(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
                         .semantics { contentDescription = openPassportCd }
-                        .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onOpenPassport)
                         .testTag("world_map_route_guidance_passport_badge"),
                 ) {
                     Row(
@@ -230,44 +232,96 @@ internal fun ExplorationPassportSheet(
                     .testTag("exploration_passport_summary_card"),
             ) {
                 val innerCs = MaterialTheme.colorScheme
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(density.cardPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
-                        Text(
-                            text = stringResource(R.string.world_map_passport_unique_regions_label),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = innerCs.onSurfaceVariant,
-                        )
-                        Text(
-                            text = summary.totalUniqueRegions.toString(),
-                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                            color = innerCs.primary,
-                            modifier = Modifier.testTag("exploration_passport_unique_count"),
-                        )
-                    }
+                val stackSummary = currentEffectiveFontScale() >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+                if (stackSummary) {
                     Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.world_map_passport_total_visits_label),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = innerCs.onSurfaceVariant,
-                        )
-                        Text(
-                            text = summary.totalVisits.toString(),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontFamily = look.monoFontFamily,
-                                fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = LocalLinkpointLook.current,
+                                    defaultHorizontal = density.cardPadding,
+                                ),
+                                vertical = density.cardPadding,
                             ),
-                            color = innerCs.secondary,
-                            modifier = Modifier.testTag("exploration_passport_total_visits"),
-                        )
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
+                            Text(
+                                text = stringResource(R.string.world_map_passport_unique_regions_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = innerCs.onSurfaceVariant,
+                            )
+                            Text(
+                                text = summary.totalUniqueRegions.toString(),
+                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                color = innerCs.primary,
+                                modifier = Modifier.testTag("exploration_passport_unique_count"),
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
+                            Text(
+                                text = stringResource(R.string.world_map_passport_total_visits_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = innerCs.onSurfaceVariant,
+                            )
+                            Text(
+                                text = summary.totalVisits.toString(),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = look.monoFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = innerCs.secondary,
+                                modifier = Modifier.testTag("exploration_passport_total_visits"),
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = LocalLinkpointLook.current,
+                                    defaultHorizontal = density.cardPadding,
+                                ),
+                                vertical = density.cardPadding,
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
+                            Text(
+                                text = stringResource(R.string.world_map_passport_unique_regions_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = innerCs.onSurfaceVariant,
+                            )
+                            Text(
+                                text = summary.totalUniqueRegions.toString(),
+                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                color = innerCs.primary,
+                                modifier = Modifier.testTag("exploration_passport_unique_count"),
+                            )
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.world_map_passport_total_visits_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = innerCs.onSurfaceVariant,
+                            )
+                            Text(
+                                text = summary.totalVisits.toString(),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = look.monoFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = innerCs.secondary,
+                                modifier = Modifier.testTag("exploration_passport_total_visits"),
+                            )
+                        }
                     }
                 }
             }
@@ -305,8 +359,9 @@ internal fun ExplorationPassportSheet(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
                     recentTrail.take(25).forEach { record ->
-                        val focusCd = stringResource(
-                            R.string.world_map_passport_trail_item_cd,
+                        val focusCd = pluralStringResource(
+                            R.plurals.world_map_passport_trail_item_cd,
+                            record.visitCount,
                             record.regionName,
                             record.gridX,
                             record.gridY,
@@ -376,8 +431,9 @@ internal fun ContinentCompletionBar(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val name = localizedContinentName(progress.id)
-    val countLabel = stringResource(
-        R.string.world_map_passport_continent_progress,
+    val countLabel = pluralStringResource(
+        R.plurals.world_map_passport_continent_progress,
+        progress.targetCount,
         name,
         progress.visitedCount,
         progress.targetCount,

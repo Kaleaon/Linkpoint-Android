@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -11,7 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -47,18 +46,24 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.VisitedRegionRecord
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.ui.components.PanelSpineContainer
+import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
+import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.sheetDragHandleStyleFor
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
@@ -66,6 +71,7 @@ import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 internal fun MapInspectorSheet(
@@ -151,27 +157,27 @@ internal fun MapInspectorSheet(
             defaultSelectedZ
         }
         val headerTitle = sel?.regionName ?: (r.name ?: "—")
+        val sheetLabel = stringResource(R.string.world_map_tab_sim_info)
         val inspectorScrollState = rememberScrollState()
+        val panelStyle = panelChromeStyle(
+            pack = layout,
+            accentColor = cs.primary,
+            colorScheme = cs,
+            typography = MaterialTheme.typography,
+            extra = LocalLinkpoint.current,
+            resolvedLook = LocalLinkpointLook.current,
+            glassEnabled = LocalGlassEffectsEnabled.current,
+        )
 
-        ThemedSurface(
-            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+        ThemedDockedSheetSurface(
             modifier = mod,
-            shape = layout.topSheetShape(),
-            containerColor = cs.surfaceContainerLow,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = if (isCompactPortrait) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.rowVerticalPadding),
-                verticalArrangement = Arrangement.spacedBy(
-                    if (isCompactPortrait) {
-                        LocalLinkpointDensity.current.compactSpacing
-                    } else {
-                        LocalLinkpointDensity.current.listSpacing
-                    },
-                ),
-            ) {
-                if (isCompactPortrait) {
+            accentColor = cs.primary,
+            paneTitleText = sheetLabel,
+            showDragHandle = !isCompactPortrait,
+            applyNavigationBarsPadding = false,
+            applyImePadding = false,
+            dragHandle = if (isCompactPortrait) {
+                { handleStyle, handleColor ->
                     MapInspectorPeekHandle(
                         headerTitle = headerTitle,
                         selectedTarget = sel,
@@ -182,135 +188,163 @@ internal fun MapInspectorSheet(
                         resolvedZ = resolvedZ,
                         isExpanded = isExpanded,
                         onExpandedChange = onExpandedChange,
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .width(32.dp)
-                            .height(4.dp)
-                            .clip(layout.dragHandleShape())
-                            .background(cs.themedBorderTint(cs.outline, alpha = 0.6f)),
+                        modifier = Modifier.padding(
+                            horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                        ),
+                        dragHandleStyle = handleStyle,
+                        dragHandleColor = handleColor,
                     )
                 }
-
-                if (!isCompactPortrait || isExpanded) {
-                    if (!isConnected) {
-                        SimulatorReconnectingBanner(testTag = "map_reconnecting_banner")
-                    }
-
-                    val scrollModifier = if (isCompactPortrait && expandedMaxHeight != Dp.Unspecified) {
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = expandedMaxHeight)
-                            .verticalScroll(inspectorScrollState)
-                            .testTag("map_inspector_scroll")
-                    } else {
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .verticalScroll(inspectorScrollState)
-                            .testTag("map_inspector_scroll")
-                    }
+            } else {
+                null
+            },
+        ) {
+            if (!isCompactPortrait || isExpanded) {
+                PanelSpineContainer(
+                    spine = panelStyle.spine,
+                    accentColor = cs.primary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false),
+                ) { spineContentModifier ->
                     Column(
-                        modifier = scrollModifier,
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        modifier = spineContentModifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                                end = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                                top = if (isCompactPortrait) 0.dp else LocalLinkpointDensity.current.rowVerticalPadding,
+                                bottom = if (isCompactPortrait) {
+                                    LocalLinkpointDensity.current.microSpacing
+                                } else {
+                                    LocalLinkpointDensity.current.rowVerticalPadding
+                                },
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(
+                            if (isCompactPortrait) {
+                                LocalLinkpointDensity.current.compactSpacing
+                            } else {
+                                LocalLinkpointDensity.current.listSpacing
+                            },
+                        ),
                     ) {
-                        MapInspectorTeleportHeader(
-                            host = host,
-                            context = context,
-                            uiState = uiState,
-                            isConnected = isConnected,
-                            disconnectedMsg = disconnectedMsg,
-                            r = r,
-                            mapBlocks = mapBlocks,
-                            trackedFriend = trackedFriend,
-                            scope = scope,
-                            snack = snack,
-                            clipboard = clipboard,
-                            destination = destination,
-                            onDestinationChange = onDestinationChange,
-                            parsedDestination = parsedDestination,
-                            parsedLocalCoordinates = parsedLocalCoordinates,
-                            onJumpToCoordinates = onJumpToCoordinates,
-                            triggerTeleport = triggerTeleport,
-                            triggerRegionSearch = triggerRegionSearch,
-                            sel = sel,
-                            resolvedX = resolvedX,
-                            resolvedY = resolvedY,
-                            resolvedZ = resolvedZ,
-                            headerTitle = headerTitle,
-                            isCompactPortrait = isCompactPortrait,
-                        )
-                        MapInspectorSearchAndSelectionSection(
-                            host = host,
-                            context = context,
-                            uiState = uiState,
-                            isConnected = isConnected,
-                            disconnectedMsg = disconnectedMsg,
-                            scope = scope,
-                            snack = snack,
-                            selectSearchResult = selectSearchResult,
-                            onDestinationChange = onDestinationChange,
-                            sel = sel,
-                            selIsSameRegion = selIsSameRegion,
-                            defaultSelectedZ = defaultSelectedZ,
-                            resolvedX = resolvedX,
-                            resolvedY = resolvedY,
-                            resolvedZ = resolvedZ,
-                            showInlineSearchResults = !isCompactPortrait,
-                            parsedLocalCoordinates = parsedLocalCoordinates,
-                            coordinateJumpRegionName = sel?.regionName ?: r.name,
-                            isSelectedRegionTarget = sel != null && !selIsSameRegion,
-                            onJumpToCoordinates = onJumpToCoordinates,
-                        )
-                        MapInspectorTabsSection(
-                            host = host,
-                            context = context,
-                            uiState = uiState,
-                            isConnected = isConnected,
-                            disconnectedMsg = disconnectedMsg,
-                            r = r,
-                            mapBlocks = mapBlocks,
-                            mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
-                            mapItems = mapItems,
-                            activeBeacon = activeBeacon,
-                            scope = scope,
-                            snack = snack,
-                            clipboard = clipboard,
-                            onDestinationChange = onDestinationChange,
-                            minTileSizePx = minTileSizePx,
-                            onWorldZoomLevelChange = onWorldZoomLevelChange,
-                            activeInspectorTab = activeInspectorTab,
-                            onActiveInspectorTabChange = onActiveInspectorTabChange,
-                            landmarkUnresolvedMsg = landmarkUnresolvedMsg,
-                            landmarkReadOnlyMsg = landmarkReadOnlyMsg,
-                            displayLandmarks = displayLandmarks,
-                            syncSelectedCoords = syncSelectedCoords,
-                            activeMapItemTypes = activeMapItemTypes,
-                            sel = sel,
-                            visitedRegions = visitedRegions,
-                            explorationSummary = explorationSummary,
-                            activeRoute = activeRoute,
-                            suppressExplorationOverlays = suppressExplorationOverlays,
-                            onPlanRoute = onPlanRoute,
-                            onClearRoute = onClearRoute,
-                            onOpenPassport = onOpenPassport,
-                        )
-                        MapInspectorQuickActionsSection(
-                            host = host,
-                            uiState = uiState,
-                            isConnected = isConnected,
-                            disconnectedMsg = disconnectedMsg,
-                            r = r,
-                            teleportHistory = teleportHistory,
-                            scope = scope,
-                            snack = snack,
-                            onBookmarkNameInputChange = onBookmarkNameInputChange,
-                            onBookmarkPinToFavoritesChange = onBookmarkPinToFavoritesChange,
-                            showBookmarkButton = !isCompactPortrait,
-                            showSnackbarHost = !isCompactPortrait,
-                        )
+                        if (!isConnected) {
+                            SimulatorReconnectingBanner(testTag = "map_reconnecting_banner")
+                        }
+
+                        val scrollModifier = if (isCompactPortrait && expandedMaxHeight != Dp.Unspecified) {
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = expandedMaxHeight)
+                                .verticalScroll(inspectorScrollState)
+                                .testTag("map_inspector_scroll")
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false)
+                                .verticalScroll(inspectorScrollState)
+                                .testTag("map_inspector_scroll")
+                        }
+                        Column(
+                            modifier = scrollModifier,
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            MapInspectorTeleportHeader(
+                                host = host,
+                                context = context,
+                                uiState = uiState,
+                                isConnected = isConnected,
+                                disconnectedMsg = disconnectedMsg,
+                                r = r,
+                                mapBlocks = mapBlocks,
+                                trackedFriend = trackedFriend,
+                                scope = scope,
+                                snack = snack,
+                                clipboard = clipboard,
+                                destination = destination,
+                                onDestinationChange = onDestinationChange,
+                                parsedDestination = parsedDestination,
+                                parsedLocalCoordinates = parsedLocalCoordinates,
+                                onJumpToCoordinates = onJumpToCoordinates,
+                                triggerTeleport = triggerTeleport,
+                                triggerRegionSearch = triggerRegionSearch,
+                                sel = sel,
+                                resolvedX = resolvedX,
+                                resolvedY = resolvedY,
+                                resolvedZ = resolvedZ,
+                                headerTitle = headerTitle,
+                                isCompactPortrait = isCompactPortrait,
+                            )
+                            MapInspectorSearchAndSelectionSection(
+                                host = host,
+                                context = context,
+                                uiState = uiState,
+                                isConnected = isConnected,
+                                disconnectedMsg = disconnectedMsg,
+                                scope = scope,
+                                snack = snack,
+                                selectSearchResult = selectSearchResult,
+                                onDestinationChange = onDestinationChange,
+                                sel = sel,
+                                selIsSameRegion = selIsSameRegion,
+                                defaultSelectedZ = defaultSelectedZ,
+                                resolvedX = resolvedX,
+                                resolvedY = resolvedY,
+                                resolvedZ = resolvedZ,
+                                showInlineSearchResults = !isCompactPortrait,
+                                parsedLocalCoordinates = parsedLocalCoordinates,
+                                coordinateJumpRegionName = sel?.regionName ?: r.name,
+                                isSelectedRegionTarget = sel != null && !selIsSameRegion,
+                                onJumpToCoordinates = onJumpToCoordinates,
+                            )
+                            MapInspectorTabsSection(
+                                host = host,
+                                context = context,
+                                uiState = uiState,
+                                isConnected = isConnected,
+                                disconnectedMsg = disconnectedMsg,
+                                r = r,
+                                mapBlocks = mapBlocks,
+                                mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
+                                mapItems = mapItems,
+                                activeBeacon = activeBeacon,
+                                scope = scope,
+                                snack = snack,
+                                clipboard = clipboard,
+                                onDestinationChange = onDestinationChange,
+                                minTileSizePx = minTileSizePx,
+                                onWorldZoomLevelChange = onWorldZoomLevelChange,
+                                activeInspectorTab = activeInspectorTab,
+                                onActiveInspectorTabChange = onActiveInspectorTabChange,
+                                landmarkUnresolvedMsg = landmarkUnresolvedMsg,
+                                landmarkReadOnlyMsg = landmarkReadOnlyMsg,
+                                displayLandmarks = displayLandmarks,
+                                syncSelectedCoords = syncSelectedCoords,
+                                activeMapItemTypes = activeMapItemTypes,
+                                sel = sel,
+                                visitedRegions = visitedRegions,
+                                explorationSummary = explorationSummary,
+                                activeRoute = activeRoute,
+                                suppressExplorationOverlays = suppressExplorationOverlays,
+                                onPlanRoute = onPlanRoute,
+                                onClearRoute = onClearRoute,
+                                onOpenPassport = onOpenPassport,
+                            )
+                            MapInspectorQuickActionsSection(
+                                host = host,
+                                uiState = uiState,
+                                isConnected = isConnected,
+                                disconnectedMsg = disconnectedMsg,
+                                r = r,
+                                teleportHistory = teleportHistory,
+                                scope = scope,
+                                snack = snack,
+                                onBookmarkNameInputChange = onBookmarkNameInputChange,
+                                onBookmarkPinToFavoritesChange = onBookmarkPinToFavoritesChange,
+                                showBookmarkButton = !isCompactPortrait,
+                                showSnackbarHost = !isCompactPortrait,
+                            )
+                        }
                     }
                 }
             }
@@ -329,9 +363,14 @@ internal fun MapInspectorPeekHandle(
     resolvedZ: Float,
     isExpanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    dragHandleStyle: SheetDragHandleStyle = sheetDragHandleStyleFor(LocalLinkpointLayout.current),
+    dragHandleColor: Color = MaterialTheme.colorScheme.themedBorderTint(
+        MaterialTheme.colorScheme.outline,
+        alpha = 0.6f,
+    ),
 ) {
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
     val density = LocalDensity.current
     val dragThresholdPx = with(density) { 24.dp.toPx() }
     var dragDeltaPx by remember { mutableFloatStateOf(0f) }
@@ -348,7 +387,7 @@ internal fun MapInspectorPeekHandle(
     }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
             .semantics(mergeDescendants = true) {
@@ -372,12 +411,11 @@ internal fun MapInspectorPeekHandle(
             .testTag("map_inspector_handle"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .size(width = 32.dp, height = 4.dp)
-                .clip(layout.dragHandleShape())
-                .background(cs.themedBorderTint(cs.outline, alpha = 0.6f)),
+        ThemedSheetDragHandle(
+            style = dragHandleStyle,
+            color = dragHandleColor,
+            secondaryColor = cs.secondary,
+            applyDefaultPadding = false,
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -428,13 +466,18 @@ internal fun MapBookmarkDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val locationRestrictedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowLocation()
+    }
     ThemedDialog(
         title = stringResource(R.string.world_map_bookmark_dialog_title),
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("map_bookmark_dialog"),
         confirmButton = {
             ThemedButton(
-                enabled = isConnected,
+                enabled = isConnected && !locationRestrictedByRlva,
                 onClick = {
                     val pinned = bookmarkPinToFavorites
                     val cleanName = PlacesUiLogic.sanitizeLandmarkName(bookmarkNameInput).ifEmpty { null }
@@ -454,8 +497,13 @@ internal fun MapBookmarkDialog(
                         scope.launch {
                             snack.showSnackbar(
                                 when {
+                                    id == null && host.rlvaEnabled.value && !host.session.rlva.canShowLocation() ->
+                                        context.getString(UiComponentsR.string.core_notice_rlva_location_restricted)
+
                                     id == null -> context.getString(R.string.world_map_landmark_create_failed)
+
                                     pinned -> context.getString(R.string.world_map_landmark_saved_pinned)
+
                                     else -> context.getString(R.string.world_map_landmark_created_inventory)
                                 },
                             )
@@ -495,6 +543,16 @@ internal fun MapBookmarkDialog(
             onCheckedChange = { onBookmarkPinToFavoritesChange(it) },
             modifier = Modifier.testTag("map_bookmark_pin_switch"),
         )
+        if (locationRestrictedByRlva) {
+            Text(
+                text = stringResource(UiComponentsR.string.core_notice_rlva_location_restricted),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("map_bookmark_rlva_restricted_note"),
+            )
+        }
     }
 }
 

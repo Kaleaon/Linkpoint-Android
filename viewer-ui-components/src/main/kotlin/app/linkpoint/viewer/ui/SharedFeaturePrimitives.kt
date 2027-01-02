@@ -46,8 +46,7 @@ import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.hudOverlaySurface
-import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -270,17 +269,17 @@ fun ObjectUpdatesLegendRow(modifier: Modifier = Modifier) {
 fun ObjectUpdatesCompactLegendPill(modifier: Modifier = Modifier) {
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val cs = MaterialTheme.colorScheme
     val entries = listOf(
         Triple(ObjectUpdateLegendTerseColor, stringResource(UiComponentsR.string.world_object_updates_legend_terse), "terse"),
         Triple(ObjectUpdateLegendFullColor, stringResource(UiComponentsR.string.world_object_updates_legend_full), "full"),
         Triple(ObjectUpdateLegendKillColor, stringResource(UiComponentsR.string.world_object_updates_legend_kill), "kill"),
         Triple(ObjectUpdateLegendMaterialColor, stringResource(UiComponentsR.string.world_object_updates_legend_material), "material"),
     )
-    ThemedSurface(
+    ThemedViewportOverlay(
         modifier = modifier,
         shape = look.chipShape,
-        containerColor = cs.hudOverlaySurface(look),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         val contentCs = MaterialTheme.colorScheme
         Row(

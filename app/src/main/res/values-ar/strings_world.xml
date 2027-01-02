@@ -118,11 +118,19 @@
     <string name="enum_video_resolution_vertical_9_16">9:16 ريل</string>
     <string name="enum_weather_preset_blizzard">عاصفة ثلجية</string>
     <string name="hud_layout_cluster_perf_lag">الأداء والتأخير</string>
+    <string name="hud_layout_edit_2d_banner_hint_freeform">اسحب أي مقبض للوضع بحرية داخل المنطقة الآمنة</string>
     <string name="hud_layout_edit_2d_button">تعديل تخطيط HUD ثنائي الأبعاد</string>
     <string name="hud_layout_edit_2d_nudge_blocked_left">لا يمكن تحريك %1$s لليسار أكثر</string>
     <string name="hud_layout_edit_2d_nudge_moved">تم نقل %1$s إلى العمود %2$d، الصف %3$d في الشبكة</string>
     <string name="hud_layout_edit_2d_reset_button">إعادة تعيين مواضع %1$s</string>
     <string name="hud_layout_edit_2d_reset_undo">تمت إعادة تعيين مواضع HUD ثنائية الأبعاد (%1$s) إلى الافتراضيات</string>
+    <string name="hud_layout_grid_density_cd">كثافة الشبكة %1$d في %2$d</string>
+    <string name="hud_layout_grid_density_coarse">⁦4×4⁩</string>
+    <string name="hud_layout_grid_density_fine">⁦8×8⁩</string>
+    <string name="hud_layout_grid_density_label">كثافة الشبكة</string>
+    <string name="hud_layout_grid_density_standard">⁦6×6⁩</string>
+    <string name="hud_layout_grid_density_ultra_fine">⁦12×12⁩</string>
+    <string name="hud_layout_grid_section_label">شبكة محاذاة واجهة HUD ثنائية الأبعاد</string>
     <string name="hud_layout_one_handed_custom_positions_paused">تتوقف المواضع المخصصة المحفوظة للوضع العمودي مؤقتاً أثناء تفعيل وضع اليد الواحدة وتُستعاد عند إيقافه.</string>
     <string name="hud_layout_one_handed_label">قوس الإبهام بيد واحدة</string>
     <string name="hud_layout_one_handed_off">إيقاف</string>
@@ -134,6 +142,8 @@
     <string name="hud_layout_reset_button">إعادة تعيين كل المقاييس والهوامش والمواضع</string>
     <string name="hud_layout_reset_undo">تمت إعادة تعيين جميع مقاييس HUD والهوامش والمواضع العمودية والأفقية إلى الافتراضيات</string>
     <string name="hud_layout_section_title">تراكبات HUD والهوامش</string>
+    <string name="hud_layout_snap_to_grid_summary">محاذاة مجموعات HUD المسحوبة إلى تقاطعات الشبكة؛ أوقفها للوضع الحر</string>
+    <string name="hud_layout_snap_to_grid_title">محاذاة إلى الشبكة</string>
     <string name="hud_visibility_inline_cam_gfx_summary">شريط سريع لإعدادات الكاميرا المسبقة وقراءات الرسوميات</string>
     <string name="hud_visibility_inline_cam_gfx_title">شريط الكاميرا والرسوميات المدمج</string>
     <string name="hud_visibility_show_all_button">إظهار HUD الأساسي</string>
@@ -606,7 +616,6 @@
     <string name="world_action_arc_triage_jellydoll_active">جيلي دول</string>
     <string name="world_action_arc_triage_near_limit">قريب من الحد</string>
     <string name="world_action_arc_triage_over_limit">فوق الحد</string>
-    <string name="world_action_attach_blocked_rlva">الإرفاق محظور بواسطة RLVa</string>
     <string name="world_action_attached_object">تم إرفاق %1$s</string>
     <string name="world_action_backup_object_chip">تصدير الكائن</string>
     <string name="world_action_block_particle_owner">حظر مالك الجسيمات</string>
@@ -651,7 +660,6 @@
     <string name="world_action_stand_blocked_rlva">تم حظر الوقوف بواسطة RLVa</string>
     <string name="world_action_standing_up">جارٍ الوقوف</string>
     <string name="world_action_status_beacon_set">تم تعيين منارة ثلاثية الأبعاد</string>
-    <string name="world_action_status_detach_blocked_rlva">تم حظر الفصل بواسطة RLVa</string>
     <string name="world_action_status_friend_request_sent">تم إرسال طلب الصداقة</string>
     <string name="world_action_status_take_copy_sent">تم إرسال طلب أخذ نسخة</string>
     <string name="world_action_status_take_sent">تم إرسال طلب الأخذ</string>
@@ -2914,6 +2922,7 @@
     <string name="world_phototools_quality_battery_saver_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل موفر البطارية.</string>
     <string name="world_phototools_quality_es2_note">يتطلب SSAO وSSR وFXAA إصدار OpenGL ES 3.0+؛ ويبقى 4x MSAA متاحًا على OpenGL ES 2.0.</string>
     <string name="world_phototools_quality_gles_note">يبقى FXAA و4x MSAA وSSAO وSSR نشطين على OpenGL ES 3.0؛ ويتطلب TAA محرك Filament PBR.</string>
+    <string name="world_phototools_quality_governor_conserve_note">تتوقف SSAO وTAA وSSR مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير.</string>
     <string name="world_phototools_quality_overrides">تخطي نوعية الطلقات</string>
     <string name="world_phototools_quality_ssao_label">الإطباق المحيطي (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">ازدهار للطلقات (يحتاج إلى سكاي ديناميكي IBL)</string>
@@ -3423,8 +3432,23 @@
     <string name="world_radial_pie_state_rlva_blocked">محظور بواسطة RLVa</string>
     <string name="world_radial_pie_state_unavailable">غير متاح</string>
     <string name="world_radial_resident_fallback_id">مقيم #%1$d</string>
+    <string name="world_render_metadata_lod">مستوى التفاصيل %1$s</string>
+    <string name="world_render_metadata_lod_high">3 (عالي)</string>
+    <string name="world_render_metadata_lod_low">1 (منخفض)</string>
+    <string name="world_render_metadata_lod_med">2 (متوسط)</string>
+    <string name="world_render_metadata_lod_min">0 (أدنى)</string>
     <string name="world_render_metadata_range_label">نطاق البيانات الوصفية</string>
     <string name="world_render_metadata_section_title">بيانات العرض الوصفية</string>
+    <string name="world_render_metadata_texture_density">%1$d بكسل/م</string>
+    <plurals name="world_render_metadata_tris">
+        <item quantity="zero">%1$d مثلث</item>
+        <item quantity="one">مثلث واحد (%1$d)</item>
+        <item quantity="two">مثلثان (%1$d)</item>
+        <item quantity="few">%1$d مثلثات</item>
+        <item quantity="many">%1$d مثلثًا</item>
+        <item quantity="other">%1$d مثلث</item>
+    </plurals>
+    <string name="world_render_metadata_tris_k">%1$s ألف مثلث</string>
     <string name="world_rlva_inventory_locked_message">الوصول إلى المخزون مقيد حالياً بسبب جلسة RLVa نشطة.</string>
     <string name="world_rlva_location_locked_message">تفاصيل موقع المنطقة مخفية حالياً بسبب جلسة RLVa نشطة.</string>
     <string name="world_rlva_location_locked_title">الموقع مخفي</string>

@@ -208,6 +208,7 @@ fun BuildStudioCreateTab(
             selection = foliageSelection,
             onStatus = onStatus,
             showCardChrome = false,
+            embeddedInAccordion = true,
         )
     }
     val selectionExpanded = sectionState.isExpanded(BuildStudioSectionIds.CREATE_SELECTION_LINKING)
@@ -270,6 +271,17 @@ fun BuildStudioCreateTab(
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_box_select_toggle"),
             )
             if (gridSettings != null && onUpdateGridSettings != null) {
+                ThemedChip(
+                    label = stringResource(BuildStudioR.string.world_build_studio_filter_by_surrounding_chip),
+                    icon = LinkpointIcons.Action.SelectChecked,
+                    checked = gridSettings.selectBySurrounding,
+                    onClick = {
+                        onUpdateGridSettings { it.copy(selectBySurrounding = !it.selectBySurrounding) }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_filter_by_surrounding_chip"),
+                )
                 ThemedChip(
                     label = stringResource(BuildStudioR.string.world_build_studio_filter_my_objects_chip),
                     icon = LinkpointIcons.Avatar.Profile,

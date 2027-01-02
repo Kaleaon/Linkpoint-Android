@@ -72,12 +72,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.IOException
 import java.util.Locale
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SystemDialogAndCsubTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -100,9 +102,7 @@ class SystemDialogAndCsubTest {
         var insertReturnsNull: Boolean = false
         var openFileBehavior: (Uri) -> ParcelFileDescriptor? = { null }
         var updateBehavior: ((Uri, ContentValues?) -> Int)? = null
-
         override fun onCreate(): Boolean = true
-
         override fun insert(
             uri: Uri,
             values: ContentValues?,
@@ -905,6 +905,7 @@ class SystemDialogAndCsubTest {
             "app/linkpoint/viewer/ui/RootModalAndOverlayHosts.kt",
             "app/linkpoint/viewer/ui/RootDestinationRouting.kt",
             "app/linkpoint/viewer/ui/RootHeaderActions.kt",
+            "app/linkpoint/viewer/ui/RootSubViewBarHost.kt",
             "app/linkpoint/viewer/ui/RootLcarsShell.kt",
             "app/linkpoint/viewer/ui/LcarsSplitFrameSections.kt",
         ).joinToString("\n", transform = ::readAppSource)
@@ -991,7 +992,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_PARCEL]?.map { it.id },
         )
         assertEquals(
-            listOf("destinations", "places", "land_sales", "events", "groups", "people", "classifieds"),
+            listOf("web", "destinations", "places", "land_sales", "events", "groups", "people", "classifieds"),
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_SEARCH]?.map { it.id },
         )
     }
@@ -1020,6 +1021,7 @@ class SystemDialogAndCsubTest {
             "SOUND",
             "ASSET_BLACKLIST",
             "DESTINATIONS",
+            "GESTURES",
         )
         val mappedKeys = buildSet {
             for (dest in NavDestination.entries) {
@@ -1040,7 +1042,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_CONTACTS,
             ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES,
         )
-        assertEquals(23, mappedKeys.size)
+        assertEquals(24, mappedKeys.size)
         assertEquals(expectedShellMappedKeys, mappedKeys)
 
         val consumerFilesByKey = mapOf(
@@ -1070,6 +1072,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES to "app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
             ScreenSubViewRegistry.SCREEN_SOUND to "app/linkpoint/viewer/ui/SoundScreen.kt",
             ScreenSubViewRegistry.SCREEN_DESTINATIONS to "app/linkpoint/viewer/ui/PlacesDestinationsTab.kt",
+            ScreenSubViewRegistry.SCREEN_GESTURES to "app/linkpoint/viewer/ui/GesturesScreen.kt",
         )
 
         val sourceCache = mutableMapOf<String, String>()
@@ -1107,7 +1110,10 @@ class SystemDialogAndCsubTest {
         assertFalse("SoundScreen must not render duplicate inline SoundScreenTabStrip", soundScreen.contains("SoundScreenTabStrip("))
 
         // Verify Root hosts the live Inventory Inbox badge and gates shell bar on hasLiveShellConsumer (excluding WORLD/BUILD)
-        val root = readAppSource("app/linkpoint/viewer/ui/RootHeaderActions.kt")
+        val root = listOf(
+            "app/linkpoint/viewer/ui/RootHeaderActions.kt",
+            "app/linkpoint/viewer/ui/RootSubViewBarHost.kt",
+        ).joinToString("\n", transform = ::readAppSource)
         assertTrue("Root must wire live inbox unread badge tag", root.contains("inventory_tab_inbox_badge"))
         assertTrue("Root must gate shell sub-view bar on hasLiveShellConsumer", root.contains("ScreenSubViewRegistry.hasLiveShellConsumer("))
         assertFalse("SCREEN_WORLD must be excluded from top shell bar", ScreenSubViewRegistry.hasLiveShellConsumer(ScreenSubViewRegistry.SCREEN_WORLD))
@@ -1187,6 +1193,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES,
             ScreenSubViewRegistry.SCREEN_SOUND,
             ScreenSubViewRegistry.SCREEN_DESTINATIONS,
+            ScreenSubViewRegistry.SCREEN_GESTURES,
         )
         assertEquals(expectedLive, ScreenSubViewRegistry.LIVE_SHELL_SCREENS)
 
@@ -2283,6 +2290,99 @@ class SystemDialogAndCsubTest {
         )
     }
 
+    @Test
+    fun `resolveSystemDialogSheetHeights preserves upper-pane height on below-hinge IME and clears top insets`() {
+        // 720dp tabletop with 24dp status bar, hinge at 352..368dp, 340dp IME below hinge (unconsumed = 0dp)
+        val tabletop720 = resolveSystemDialogSheetHeights(
+            windowHeightDp = 720.dp,
+            topSafeInsetDp = 24.dp,
+            remainingTopClearanceDp = 24.dp,
+            unconsumedBottomInsetDp = 0.dp,
+            effectiveShellOverlayBottomDp = 0.dp,
+            dragHandleHeightDp = 48.dp,
+            isConstrained = true,
+            postureKind = DevicePostureKind.TABLETOP,
+            paneHeightDp = 352.dp,
+        )
+        assertEquals(328.dp, tabletop720.outerMaxHeight)
+        assertEquals(280.dp, tabletop720.constrainedMaxHeight)
+
+        // 800dp edge-to-edge tabletop with 48dp status bar, hinge at 390..410dp, 220dp IME below hinge
+        val tabletop800 = resolveSystemDialogSheetHeights(
+            windowHeightDp = 800.dp,
+            topSafeInsetDp = 48.dp,
+            remainingTopClearanceDp = 48.dp,
+            unconsumedBottomInsetDp = 0.dp,
+            effectiveShellOverlayBottomDp = 0.dp,
+            dragHandleHeightDp = 48.dp,
+            isConstrained = true,
+            postureKind = DevicePostureKind.TABLETOP,
+            paneHeightDp = 390.dp,
+        )
+        assertEquals(342.dp, tabletop800.outerMaxHeight)
+        assertEquals(294.dp, tabletop800.constrainedMaxHeight)
+
+        // Tall IME intruding 52dp above the horizontal hinge still reserves space in the upper pane
+        val intrudingIme = resolveSystemDialogSheetHeights(
+            windowHeightDp = 720.dp,
+            topSafeInsetDp = 24.dp,
+            remainingTopClearanceDp = 24.dp,
+            unconsumedBottomInsetDp = 52.dp,
+            effectiveShellOverlayBottomDp = 0.dp,
+            dragHandleHeightDp = 48.dp,
+            isConstrained = true,
+            postureKind = DevicePostureKind.TABLETOP,
+            paneHeightDp = 352.dp,
+        )
+        assertEquals(328.dp, intrudingIme.outerMaxHeight)
+        assertEquals(228.dp, intrudingIme.constrainedMaxHeight)
+
+        // Very small pane clamps outerMaxHeight and constrainedMaxHeight safely to 0.dp
+        val tinyPane = resolveSystemDialogSheetHeights(
+            windowHeightDp = 720.dp,
+            topSafeInsetDp = 48.dp,
+            remainingTopClearanceDp = 48.dp,
+            unconsumedBottomInsetDp = 0.dp,
+            effectiveShellOverlayBottomDp = 0.dp,
+            dragHandleHeightDp = 48.dp,
+            isConstrained = true,
+            postureKind = DevicePostureKind.TABLETOP,
+            paneHeightDp = 32.dp,
+        )
+        assertEquals(0.dp, tinyPane.outerMaxHeight)
+        assertEquals(0.dp, tinyPane.constrainedMaxHeight)
+
+        // Lower-pane TABLETOP (non-relocated, remainingTopClearance = 0dp) preserves bottom clearance
+        val lowerPane = resolveSystemDialogSheetHeights(
+            windowHeightDp = 800.dp,
+            topSafeInsetDp = 48.dp,
+            remainingTopClearanceDp = 0.dp,
+            unconsumedBottomInsetDp = 24.dp,
+            effectiveShellOverlayBottomDp = 70.dp,
+            dragHandleHeightDp = 48.dp,
+            isConstrained = true,
+            postureKind = DevicePostureKind.TABLETOP,
+            paneHeightDp = 390.dp,
+        )
+        assertEquals(390.dp, lowerPane.outerMaxHeight)
+        assertEquals(272.dp, lowerPane.constrainedMaxHeight)
+
+        // Unconstrained FLAT posture preserves existing viewport-relative limits
+        val flat = resolveSystemDialogSheetHeights(
+            windowHeightDp = 800.dp,
+            topSafeInsetDp = 24.dp,
+            remainingTopClearanceDp = 24.dp,
+            unconsumedBottomInsetDp = 48.dp,
+            effectiveShellOverlayBottomDp = 0.dp,
+            dragHandleHeightDp = 48.dp,
+            isConstrained = false,
+            postureKind = DevicePostureKind.FLAT,
+            paneHeightDp = 800.dp,
+        )
+        assertEquals(776.dp, flat.outerMaxHeight)
+        assertEquals(flat.maxSheetHeight, flat.constrainedMaxHeight)
+    }
+
     companion object {
         private val THEMED_SEGMENTED_SELECTOR_REGEX = Regex("""\bThemedSegmentedSelector\s*\(""")
         private val ROLE_TAB_REGEX = Regex("""\bRole\.Tab\b""")
@@ -2301,6 +2401,7 @@ class SystemDialogAndCsubTest {
             "McpHudOverlays.kt",
             "ViewportGizmoOverlay.kt",
             "WorldCamFlyActionCluster.kt",
+            "WorldHudTopEssentialsChips.kt",
             "WorldHudTopOverlay.kt",
             "WorldHudWayfindingChips.kt",
             "WorldInlineSubViewOverlay.kt",
@@ -2373,7 +2474,6 @@ class SystemDialogAndCsubTest {
             "ControllerMappingDiagram.kt",
             "ControlsSettingsScreen.kt",
             "DeveloperSettingsScreen.kt",
-            "EepEditorDialog.kt",
             "EstateAdminTabs.kt",
             "EstatePathfindingTab.kt",
             "ExperiencesScreen.kt",

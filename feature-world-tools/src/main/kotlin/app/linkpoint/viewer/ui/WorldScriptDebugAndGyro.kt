@@ -50,6 +50,7 @@ fun WorldScriptDebugHudChip(
         checked = active,
         active = state.unreadCount > 0,
         accent = lp.warn,
+        // ui-audio-quiet: script debug chip toggles tool drawer which emits transition audio
         playInteractionSound = false,
         scale = scale,
         onClick = onClick,

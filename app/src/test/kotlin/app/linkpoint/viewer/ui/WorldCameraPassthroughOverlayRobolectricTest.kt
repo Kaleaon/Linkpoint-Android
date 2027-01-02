@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.net.Uri
+import android.view.View
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -11,8 +12,11 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -84,8 +88,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h915dp-port")
 class WorldCameraPassthroughOverlayRobolectricTest {
     @get:Rule
@@ -743,6 +749,8 @@ class WorldCameraPassthroughOverlayRobolectricTest {
     fun hardwareEscapeDismissesPassthroughOverlay() {
         var exitCount = 0
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 WorldCameraPassthroughOverlay(
                     state = CameraPassthroughState(
@@ -1189,5 +1197,108 @@ class WorldCameraPassthroughOverlayRobolectricTest {
         assertEquals("Saved clip", resolveArPassthroughTopNotice("Saved clip", "2D fallback"))
         assertEquals("2D fallback", resolveArPassthroughTopNotice("   ", "2D fallback"))
         assertNull(resolveArPassthroughTopNotice(null, ""))
+    }
+
+    @Test
+    fun videoRecordingSideEffectsKeepsScreenOnDuringActiveCaptureAndRestoresPriorState() {
+        val videoStateFlow = MutableStateFlow(VideoRecordingSnapshot(state = VideoRecordingState.IDLE))
+        var hostView: View? = null
+        var mountSideEffects by mutableStateOf(true)
+
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (mountSideEffects) {
+                    WorldVideoRecordingSideEffects(
+                        videoRecordingStateFlow = videoStateFlow,
+                        context = ctx,
+                        isFreezeFrameEnabled = { false },
+                        onDisableFreezeFrame = {},
+                        getCaptureStatus = { null },
+                        onCaptureStatusChange = {},
+                        onHaptic = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val view = requireNotNull(hostView)
+        assertFalse(view.keepScreenOn)
+
+        // Passive ARMED_REPLAY leaves screen timeout unchanged.
+        composeRule.runOnIdle {
+            videoStateFlow.value = VideoRecordingSnapshot(state = VideoRecordingState.ARMED_REPLAY)
+        }
+        composeRule.waitForIdle()
+        assertFalse(view.keepScreenOn)
+
+        // STARTING and RECORDING keep the screen awake.
+        composeRule.runOnIdle {
+            videoStateFlow.value = VideoRecordingSnapshot(state = VideoRecordingState.STARTING)
+        }
+        composeRule.waitForIdle()
+        assertTrue(view.keepScreenOn)
+
+        composeRule.runOnIdle {
+            videoStateFlow.value = VideoRecordingSnapshot(state = VideoRecordingState.RECORDING)
+        }
+        composeRule.waitForIdle()
+        assertTrue(view.keepScreenOn)
+
+        // STOPPING, IDLE, and ERROR restore the prior keepScreenOn value (false).
+        composeRule.runOnIdle {
+            videoStateFlow.value = VideoRecordingSnapshot(state = VideoRecordingState.STOPPING)
+        }
+        composeRule.waitForIdle()
+        assertFalse(view.keepScreenOn)
+
+        composeRule.runOnIdle {
+            videoStateFlow.value = VideoRecordingSnapshot(state = VideoRecordingState.RECORDING)
+        }
+        composeRule.waitForIdle()
+        assertTrue(view.keepScreenOn)
+
+        composeRule.runOnIdle {
+            videoStateFlow.value = VideoRecordingSnapshot(state = VideoRecordingState.ERROR)
+        }
+        composeRule.waitForIdle()
+        assertFalse(view.keepScreenOn)
+
+        // Disposing WorldVideoRecordingSideEffects while RECORDING restores keepScreenOn.
+        composeRule.runOnIdle {
+            videoStateFlow.value = VideoRecordingSnapshot(state = VideoRecordingState.RECORDING)
+        }
+        composeRule.waitForIdle()
+        assertTrue(view.keepScreenOn)
+
+        composeRule.runOnIdle {
+            mountSideEffects = false
+        }
+        composeRule.waitForIdle()
+        assertFalse(view.keepScreenOn)
+
+        // Pre-existing keepScreenOn = true is preserved when capture finishes.
+        composeRule.runOnUiThread {
+            view.keepScreenOn = true
+        }
+        composeRule.runOnIdle {
+            videoStateFlow.value = VideoRecordingSnapshot(state = VideoRecordingState.IDLE)
+            mountSideEffects = true
+        }
+        composeRule.waitForIdle()
+        assertTrue(view.keepScreenOn)
+
+        composeRule.runOnIdle {
+            videoStateFlow.value = VideoRecordingSnapshot(state = VideoRecordingState.RECORDING)
+        }
+        composeRule.waitForIdle()
+        assertTrue(view.keepScreenOn)
+
+        composeRule.runOnIdle {
+            videoStateFlow.value = VideoRecordingSnapshot(state = VideoRecordingState.IDLE)
+        }
+        composeRule.waitForIdle()
+        assertTrue(view.keepScreenOn)
     }
 }

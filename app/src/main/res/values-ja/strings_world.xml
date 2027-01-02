@@ -108,11 +108,19 @@
     <string name="enum_video_resolution_vertical_9_16">9:16 リール</string>
     <string name="enum_weather_preset_blizzard">吹雪</string>
     <string name="hud_layout_cluster_perf_lag">パフォーマンスとラグ</string>
+    <string name="hud_layout_edit_2d_banner_hint_freeform">ハンドルをドラッグしてセーフエリア内に自由に配置</string>
     <string name="hud_layout_edit_2d_button">2D HUDレイアウトを編集</string>
     <string name="hud_layout_edit_2d_nudge_blocked_left">%1$s をこれ以上左に移動できません</string>
     <string name="hud_layout_edit_2d_nudge_moved">%1$s をグリッドの列 %2$d、行 %3$d に移動しました</string>
     <string name="hud_layout_edit_2d_reset_button">%1$sの位置をリセット</string>
     <string name="hud_layout_edit_2d_reset_undo">%1$sの2D HUD位置をデフォルトにリセットしました</string>
+    <string name="hud_layout_grid_density_cd">グリッド密度 %1$d × %2$d</string>
+    <string name="hud_layout_grid_density_coarse">4×4</string>
+    <string name="hud_layout_grid_density_fine">8×8</string>
+    <string name="hud_layout_grid_density_label">グリッド密度</string>
+    <string name="hud_layout_grid_density_standard">6×6</string>
+    <string name="hud_layout_grid_density_ultra_fine">12×12</string>
+    <string name="hud_layout_grid_section_label">2D HUD スナップグリッド</string>
     <string name="hud_layout_one_handed_custom_positions_paused">片手モード中は保存済みの縦画面カスタム配置が一時停止され、オフにすると復元されます。</string>
     <string name="hud_layout_one_handed_label">片手サムアーク</string>
     <string name="hud_layout_one_handed_off">オフ</string>
@@ -124,6 +132,8 @@
     <string name="hud_layout_reset_button">すべての倍率・余白・位置をリセット</string>
     <string name="hud_layout_reset_undo">すべてのHUD倍率、余白、縦横の位置をデフォルトにリセットしました</string>
     <string name="hud_layout_section_title">HUDオーバーレイと余白</string>
+    <string name="hud_layout_snap_to_grid_summary">ドラッグした 2D HUD クラスターをグリッド交点に揃えます。オフにすると自由配置になります</string>
+    <string name="hud_layout_snap_to_grid_title">グリッドにスナップ</string>
     <string name="hud_visibility_inline_cam_gfx_summary">カメラプリセットとグラフィック表示のクイックバー</string>
     <string name="hud_visibility_inline_cam_gfx_title">インラインカメラ・グラフィックバー</string>
     <string name="hud_visibility_show_all_button">主要な HUD を表示</string>
@@ -506,7 +516,6 @@
     <string name="world_action_arc_triage_jellydoll_active">ジェリードール</string>
     <string name="world_action_arc_triage_near_limit">上限付近</string>
     <string name="world_action_arc_triage_over_limit">上限超過</string>
-    <string name="world_action_attach_blocked_rlva">RLVaにより装着が制限されています</string>
     <string name="world_action_attached_object">%1$s を装着しました</string>
     <string name="world_action_backup_object_chip">オブジェクトをエクスポート</string>
     <string name="world_action_block_particle_owner">パーティクル所有者をブロック</string>
@@ -551,7 +560,6 @@
     <string name="world_action_stand_blocked_rlva">立ち上がりはRLVaによりブロックされています</string>
     <string name="world_action_standing_up">立ち上がっています</string>
     <string name="world_action_status_beacon_set">3Dビーコンを設定しました</string>
-    <string name="world_action_status_detach_blocked_rlva">RLVaにより取り外しが制限されています</string>
     <string name="world_action_status_friend_request_sent">フレンド申請を送信しました</string>
     <string name="world_action_status_take_copy_sent">コピー回収リクエストを送信しました</string>
     <string name="world_action_status_take_sent">回収リクエストを送信しました</string>
@@ -2024,6 +2032,7 @@
     <string name="world_phototools_quality_battery_saver_note">SSAO、TAA、SSRは、バッテリーセーバーがアクティブにしている間、乱用しています。</string>
     <string name="world_phototools_quality_es2_note">SSAO、SSR、FXAA には OpenGL ES 3.0+ が必要です。OpenGL ES 2.0 でも 4x MSAA は利用できます。</string>
     <string name="world_phototools_quality_gles_note">OpenGL ES 3.0 では FXAA、4x MSAA、SSAO、SSR が有効です。TAA には Filament PBR が必要です。</string>
+    <string name="world_phototools_quality_governor_conserve_note">フレームガバナーが節約モードの間、SSAO・TAA・SSR は一時停止しています。</string>
     <string name="world_phototools_quality_overrides">スナップショット品質オーバーライド</string>
     <string name="world_phototools_quality_ssao_label">包囲されたOcclusion (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">スナップショットの反射をブースト (ダイナミックスカイ IBL が必要です)</string>
@@ -2463,8 +2472,18 @@
     <string name="world_radial_pie_state_rlva_blocked">RLVaによりブロック</string>
     <string name="world_radial_pie_state_unavailable">利用不可</string>
     <string name="world_radial_resident_fallback_id">住人 #%1$d</string>
+    <string name="world_render_metadata_lod">詳細度 %1$s</string>
+    <string name="world_render_metadata_lod_high">3 (高)</string>
+    <string name="world_render_metadata_lod_low">1 (低)</string>
+    <string name="world_render_metadata_lod_med">2 (中)</string>
+    <string name="world_render_metadata_lod_min">0 (最小)</string>
     <string name="world_render_metadata_range_label">メタデータ範囲</string>
     <string name="world_render_metadata_section_title">レンダーメタデータ</string>
+    <string name="world_render_metadata_texture_density">%1$d ピクセル/m</string>
+    <plurals name="world_render_metadata_tris">
+        <item quantity="other">%1$d 三角形</item>
+    </plurals>
+    <string name="world_render_metadata_tris_k">%1$sk 三角形</string>
     <string name="world_rlva_inventory_locked_message">現在、有効なRLVaセッションによりインベントリへのアクセスが制限されています。</string>
     <string name="world_rlva_location_locked_message">現在、有効なRLVaセッションによりリージョンの場所情報が非表示になっています。</string>
     <string name="world_rlva_location_locked_title">場所が非表示</string>

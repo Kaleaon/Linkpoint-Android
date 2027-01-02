@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.AvatarBodyMesh
 import app.linkpoint.core.scene.AvatarMotionPose
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
@@ -1842,7 +1843,7 @@ class GlesDynamicPoseCacheTest {
                 flattenCalls++
                 tracker.flattenBonePalette(s, p, prev)
             }
-        val rawUploader = GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader { _, vertexCount, _, _, _, _ ->
+        val rawUploader = GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader { _, vertexCount, _, _, _, _, _, _, _ ->
             assertTrue(vertexCount > 0)
             rawUploads++
         }
@@ -2015,6 +2016,36 @@ class GlesDynamicPoseCacheTest {
         )
         assertEquals(36f, conserve.cpuDistanceMeters, 0.001f)
         assertEquals(72f, conserve.gpuDistanceMeters, 0.001f)
+
+        val conserveProtectAvatars = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            batterySaverEnabled = false,
+            drawDistanceMeters = 128f,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        assertEquals(48f * 0.85f, conserveProtectAvatars.cpuDistanceMeters, 0.001f)
+        assertEquals(96f * 0.85f, conserveProtectAvatars.gpuDistanceMeters, 0.001f)
+        assertEquals(
+            WorldRenderOptimization.resolveAvatarSkinDistances(
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                batterySaverEnabled = false,
+                drawDistanceMeters = 128f,
+                degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+            ),
+            conserveProtectAvatars,
+        )
+
+        val conserveProtectWorld = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            batterySaverEnabled = false,
+            drawDistanceMeters = 128f,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+        )
+        assertEquals(36f, conserveProtectWorld.cpuDistanceMeters, 0.001f)
+        assertEquals(72f, conserveProtectWorld.gpuDistanceMeters, 0.001f)
 
         val batterySaver = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
             deviceTier = DeviceTier.STANDARD,
@@ -2264,7 +2295,7 @@ class GlesDynamicPoseCacheTest {
         val uploadedNormals = HashMap<Int, FloatArray>()
         var rawUploadCalls = 0
         var legacyUploadCalls = 0
-        val rawUploader = GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader { buf, vertexCount, positions, normals, _, _ ->
+        val rawUploader = GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader { buf, vertexCount, positions, normals, _, _, _, _, _ ->
             rawUploadCalls++
             uploadedPositions[buf.faceIndex] = positions.copyOf(vertexCount * 3)
             uploadedNormals[buf.faceIndex] = normals.copyOf(vertexCount * 3)
@@ -3011,7 +3042,7 @@ class GlesDynamicPoseCacheTest {
             },
             updateStaticVertices = { _, _ -> staticUploads++ },
             camPos = floatArrayOf(128f, 120f, 25f),
-            updateStaticVerticesRaw = GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader { _, _, _, _, _, _ ->
+            updateStaticVerticesRaw = GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader { _, _, _, _, _, _, _, _, _ ->
                 rawUploads++
             },
             onDynamicShadowMotion = { shadowMotionCalls++ },

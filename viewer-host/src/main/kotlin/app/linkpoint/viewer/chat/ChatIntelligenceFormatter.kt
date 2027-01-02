@@ -3,7 +3,6 @@ package app.linkpoint.viewer.chat
 import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.chat.ChatDigestBullet
-import app.linkpoint.core.chat.ChatDigestMention
 import app.linkpoint.core.chat.NotificationCatchUpSummary
 import app.linkpoint.core.chat.SmartReplyKey
 import app.linkpoint.core.chat.SmartReplySuggestion
@@ -97,19 +96,6 @@ object ChatIntelligenceFormatter {
 
             is ChatDigestBullet.RawText -> bullet.text
         }
-    }
-
-    fun formatMention(context: Context, mention: ChatDigestMention): String {
-        val locale = resolveLocale(context)
-        val sender = mention.senderName
-            ?.takeIf { it.isNotBlank() }
-            ?.let { LocaleFormatters.isolateBidi(it, locale) }
-            ?: context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.CHAT_AI_RESIDENT_FALLBACK))
-        return context.getString(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.CHAT_AI_DIGEST_BULLET_SPEAKER_TURN),
-            sender,
-            LocaleFormatters.isolateBidi(mention.snippet, locale),
-        )
     }
 
     fun formatNotificationCatchUp(context: Context, summary: NotificationCatchUpSummary): String {

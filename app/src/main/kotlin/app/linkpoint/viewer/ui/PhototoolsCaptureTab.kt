@@ -34,6 +34,7 @@ import app.linkpoint.core.scene.VideoCaptureMode
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -48,6 +49,7 @@ import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -181,6 +183,13 @@ internal fun PhototoolsCaptureTabContent(
             PhototoolsCapabilityMode.CONSTRAINED_TIER -> {
                 stringResource(
                     R.string.phototools_backend_constrained_tier,
+                    backendCapability.backendLabel,
+                )
+            }
+
+            PhototoolsCapabilityMode.GOVERNOR_CONSERVE -> {
+                stringResource(
+                    R.string.phototools_backend_governor_conserve,
                     backendCapability.backendLabel,
                 )
             }
@@ -977,14 +986,16 @@ internal fun WorldScreenState.WorldPhototoolsDrawer(
 internal fun PhototoolsAvatarQuickPrepCard(
     host: ViewerHost,
     modifier: Modifier = Modifier,
+    onForceRebake: () -> Unit = { host.session.rebakeAvatarTextures() },
 ) {
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
     val localHoverHeight by host.localHoverHeight.collectAsStateWithLifecycle()
+    val actionDispatcher = rememberWorldActionResultDispatcher()
     var rebakeSent by remember { mutableStateOf(false) }
+    var rebakeError by remember { mutableStateOf<String?>(null) }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("phototools_avatar_controls_card"),
@@ -992,8 +1003,7 @@ internal fun PhototoolsAvatarQuickPrepCard(
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
         ) {
             ThemedSectionTitle(
@@ -1037,8 +1047,23 @@ internal fun PhototoolsAvatarQuickPrepCard(
             )
             ThemedButton(
                 onClick = {
-                    val _ = runCatching { host.session.rebakeAvatarTextures() }
-                    rebakeSent = true
+                    rebakeSent = false
+                    rebakeError = null
+                    actionDispatcher.dispatchAction(
+                        fallbackResId = ViewerResourceBridge.stringResByName(
+                            "bom_layer_error_rebake_unavailable",
+                            "Unable to rebake avatar textures right now.",
+                        ),
+                        onSuccess = {
+                            rebakeSent = true
+                            rebakeError = null
+                        },
+                        onError = { message ->
+                            rebakeSent = false
+                            rebakeError = message
+                        },
+                        block = onForceRebake,
+                    )
                 },
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
@@ -1054,11 +1079,16 @@ internal fun PhototoolsAvatarQuickPrepCard(
                 Spacer(modifier = Modifier.width(look.densityTokens.listSpacing))
                 Text(stringResource(R.string.phototools_avatar_force_rebake))
             }
-            if (rebakeSent) {
+            val rebakeStatusText = when {
+                rebakeError != null -> rebakeError
+                rebakeSent -> stringResource(R.string.phototools_avatar_rebake_sent)
+                else -> null
+            }
+            if (rebakeStatusText != null) {
                 Text(
-                    text = stringResource(R.string.phototools_avatar_rebake_sent),
+                    text = rebakeStatusText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = contentCs.primary,
+                    color = if (rebakeError != null) contentCs.error else contentCs.primary,
                     modifier = Modifier
                         .linkpointPoliteStatus()
                         .testTag("phototools_rebake_status"),

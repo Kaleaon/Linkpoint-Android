@@ -90,6 +90,7 @@ internal fun BackgroundNotificationManager.onIncomingChatEntryImpl(entry: ChatEn
                 replyPeerId = entry.fromId,
                 replySessionId = entry.sessionId,
                 countAsUnread = !isOpenInBubble,
+                accountScope = activeAccountScopeProvider(),
             ) ?: return
             val replyAllowed = !privacyShieldActive && canSendIm(targetId)
             val postSnapshot = snapshot.copy(
@@ -123,6 +124,7 @@ internal fun BackgroundNotificationManager.onIncomingChatEntryImpl(entry: ChatEn
                     targetId = targetId,
                     displayName = visibleObjectName,
                 ),
+                accountScope = activeAccountScopeProvider(),
             ) ?: return
             postIncomingConversation(snapshot.copy(allowReply = false), bypassCooldown = isKeywordMatch)
             syncSummary()
@@ -153,6 +155,7 @@ internal fun BackgroundNotificationManager.onIncomingChatEntryImpl(entry: ChatEn
                     destination = NotificationDestination.LOCAL_CHAT,
                     displayName = visibleTitle,
                 ),
+                accountScope = activeAccountScopeProvider(),
             ) ?: return
             postIncomingConversation(snapshot.copy(allowReply = false), bypassCooldown = isKeywordMatch)
             syncSummary()
@@ -201,6 +204,7 @@ internal fun BackgroundNotificationManager.onIncomingConferenceMessageImpl(sessi
         ),
         senderName = sender,
         countAsUnread = !isOpenInBubble,
+        accountScope = activeAccountScopeProvider(),
     ) ?: return
     val replyAllowed = !privacyShieldActive && canSendIm(sessionId)
     val postSnapshot = snapshot.copy(
@@ -295,6 +299,7 @@ internal fun BackgroundNotificationManager.onIncomingGroupMessageImpl(groupId: U
         deepLink = deepLink,
         senderName = sender,
         countAsUnread = !isOpenInBubble,
+        accountScope = activeAccountScopeProvider(),
     ) ?: return
     val postSnapshot = snapshot.copy(
         suppressBubbleNotification = isOpenInBubble || snapshot.suppressBubbleNotification,
@@ -389,6 +394,7 @@ internal fun BackgroundNotificationManager.onIncomingGroupNoticeImpl(notice: Gro
         deepLink = deepLink,
         entryKey = groupNoticeKey(notice),
         countAsUnread = !isOpenInBubble,
+        accountScope = activeAccountScopeProvider(),
     ) ?: return
     val postSnapshot = snapshot.copy(
         suppressBubbleNotification = isOpenInBubble || snapshot.suppressBubbleNotification,
@@ -421,6 +427,7 @@ internal fun BackgroundNotificationManager.onNewInventoryOfferImpl(alertKey: Str
             displayName = title,
         ),
         entryKey = alertKey,
+        accountScope = activeAccountScopeProvider(),
     ) ?: return
     postIncomingConversation(snapshot)
     syncSummary()
@@ -445,6 +452,7 @@ internal fun BackgroundNotificationManager.onNewWorldAlertImpl(alertKey: String,
             displayName = title,
         ),
         entryKey = alertKey,
+        accountScope = activeAccountScopeProvider(),
     ) ?: return
     postIncomingConversation(snapshot)
     syncSummary()
@@ -469,6 +477,7 @@ internal fun BackgroundNotificationManager.onRadarPresenceAlertImpl(alertKey: St
             displayName = title,
         ),
         entryKey = alertKey,
+        accountScope = activeAccountScopeProvider(),
     ) ?: return
     postIncomingConversation(snapshot)
     syncSummary()
@@ -525,6 +534,7 @@ internal fun BackgroundNotificationManager.onCompanionIncomingImImpl(
     }
     val convoKey = targetId?.let { companionImKey(accountScope, it) }
         ?: companionImNameKey(accountScope, rawSender)
+    val resolvedAccountScope = companionNotificationScopeResolver(accountScope)
     val snapshot = store.appendMessage(
         conversationKey = convoKey,
         baseChannel = baseChannel,
@@ -538,11 +548,12 @@ internal fun BackgroundNotificationManager.onCompanionIncomingImImpl(
             displayName = companionResidentName,
         ),
         senderName = visibleSender,
+        accountScope = resolvedAccountScope,
     ) ?: return
     postIncomingConversation(
         snapshot = snapshot.copy(
             allowReply = false,
-            accountScope = companionNotificationScopeResolver(accountScope),
+            accountScope = resolvedAccountScope,
         ),
         bypassCooldown = isKeywordMatch || isVipIm,
     )
@@ -632,6 +643,7 @@ internal fun BackgroundNotificationManager.onCompanionGroupNoticeImpl(
     val senderId = classification.senderId
     if (senderId != null && senderId in mutedIds) return
     val isCritical = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
+    val resolvedAccountScope = companionNotificationScopeResolver(accountScope)
     val snapshot = store.appendMessage(
         conversationKey = convoKey,
         baseChannel = BackgroundNotificationChannel.GROUP_CHAT,
@@ -641,11 +653,12 @@ internal fun BackgroundNotificationManager.onCompanionGroupNoticeImpl(
         timestampMs = timestampMs,
         deepLink = deepLink,
         entryKey = entryKey,
+        accountScope = resolvedAccountScope,
     ) ?: return
     postIncomingConversation(
         snapshot = snapshot.copy(
             allowReply = false,
-            accountScope = companionNotificationScopeResolver(accountScope),
+            accountScope = resolvedAccountScope,
         ),
         bypassCooldown = isCritical,
     )
@@ -683,6 +696,7 @@ internal fun BackgroundNotificationManager.onCompanionInventoryOfferImpl(
             canShowLocation = canShowLocation(),
         )
     }
+    val resolvedAccountScope = companionNotificationScopeResolver(accountScope)
     val snapshot = store.appendMessage(
         conversationKey = companionInventoryOfferKey(accountScope),
         baseChannel = classification.backgroundChannel.toNotificationChannel(),
@@ -694,11 +708,12 @@ internal fun BackgroundNotificationManager.onCompanionInventoryOfferImpl(
             displayName = companionResidentName,
         ),
         entryKey = alertKey,
+        accountScope = resolvedAccountScope,
     ) ?: return
     postIncomingConversation(
         snapshot = snapshot.copy(
             allowReply = false,
-            accountScope = companionNotificationScopeResolver(accountScope),
+            accountScope = resolvedAccountScope,
         ),
     )
     syncSummary()
@@ -742,6 +757,7 @@ internal fun BackgroundNotificationManager.onCompanionPaymentNoticeImpl(
     } else {
         formatPaymentNoticeLine(notice, strings = strings, canShowNames = canShowNames())
     }
+    val resolvedAccountScope = companionNotificationScopeResolver(accountScope)
     val snapshot = store.appendMessage(
         conversationKey = companionPaymentKey(accountScope),
         baseChannel = classification.backgroundChannel.toNotificationChannel(),
@@ -753,11 +769,12 @@ internal fun BackgroundNotificationManager.onCompanionPaymentNoticeImpl(
             displayName = companionResidentName,
         ),
         entryKey = alertKey,
+        accountScope = resolvedAccountScope,
     ) ?: return
     postIncomingConversation(
         snapshot = snapshot.copy(
             allowReply = false,
-            accountScope = companionNotificationScopeResolver(accountScope),
+            accountScope = resolvedAccountScope,
         ),
     )
     syncSummary()
@@ -801,6 +818,7 @@ internal fun BackgroundNotificationManager.onCompanionDisconnectAlertImpl(
     }
     val timestampMs = clock()
     val alertKey = "companion:$accountScope:status:${reason.name}:$timestampMs"
+    val resolvedAccountScope = companionNotificationScopeResolver(accountScope)
     val snapshot = store.appendMessage(
         conversationKey = companionStatusKey(accountScope),
         baseChannel = classification.backgroundChannel.toNotificationChannel(),
@@ -812,11 +830,12 @@ internal fun BackgroundNotificationManager.onCompanionDisconnectAlertImpl(
             displayName = companionResidentName,
         ),
         entryKey = alertKey,
+        accountScope = resolvedAccountScope,
     ) ?: return
     postIncomingConversation(
         snapshot = snapshot.copy(
             allowReply = false,
-            accountScope = companionNotificationScopeResolver(accountScope),
+            accountScope = resolvedAccountScope,
         ),
         bypassCooldown = true,
     )

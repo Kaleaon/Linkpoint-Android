@@ -3200,6 +3200,79 @@ class DesktopChromeModelTest {
     }
 
     @Test
+    fun sharpRuleTaskbarControlsKeepHairlineControlBorderWidthAcrossRuleRailAndSwiss() {
+        for (pack in listOf(LayoutPacks.RULE_RAIL, LayoutPacks.SWISS)) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val lp = buildLinkpointExtraColors(palette, pack, cs)
+                val look = LookResolver.resolve(pack, cs, lp, palette.effects, palette.desktopAdaptation)
+
+                assertEquals(
+                    "${pack.key}/${palette.key} controlBorderWidth must be 1.dp hairline",
+                    1.dp,
+                    look.controlBorderWidth,
+                )
+                assertEquals(
+                    "${pack.key}/${palette.key} active taskbar border width must stay 1.dp controlBorderWidth",
+                    look.controlBorderWidth,
+                    resolveDesktopTaskbarControlBorderWidth(look, isActive = true),
+                )
+                assertEquals(
+                    "${pack.key}/${palette.key} inactive taskbar border width must stay 1.dp controlBorderWidth",
+                    look.controlBorderWidth,
+                    resolveDesktopTaskbarControlBorderWidth(look, isActive = false),
+                )
+                assertEquals(
+                    "${pack.key}/${palette.key} taskbar focus indicator must be RectangleShape",
+                    RectangleShape,
+                    resolveDesktopTaskbarFocusIndicatorShape(look),
+                )
+            }
+        }
+
+        val palette = Palettes.byKey("deco")
+        val polishedCs = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+        val polishedLp = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED, polishedCs)
+        val polishedLook = LookResolver.resolve(
+            LayoutPacks.POLISHED,
+            polishedCs,
+            polishedLp,
+            palette.effects,
+            palette.desktopAdaptation,
+        )
+        assertEquals(
+            "POLISHED active taskbar border width must stay 2.dp",
+            2.dp,
+            resolveDesktopTaskbarControlBorderWidth(polishedLook, isActive = true),
+        )
+        assertEquals(
+            "POLISHED inactive taskbar border width must stay 1.dp",
+            1.dp,
+            resolveDesktopTaskbarControlBorderWidth(polishedLook, isActive = false),
+        )
+
+        val expressiveCs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val expressiveLp = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE, expressiveCs)
+        val expressiveLook = LookResolver.resolve(
+            LayoutPacks.M3_EXPRESSIVE,
+            expressiveCs,
+            expressiveLp,
+            palette.effects,
+            palette.desktopAdaptation,
+        )
+        assertEquals(
+            "M3_EXPRESSIVE active taskbar border width must stay 0.dp",
+            0.dp,
+            resolveDesktopTaskbarControlBorderWidth(expressiveLook, isActive = true),
+        )
+        assertEquals(
+            "M3_EXPRESSIVE inactive taskbar border width must stay 0.dp",
+            0.dp,
+            resolveDesktopTaskbarControlBorderWidth(expressiveLook, isActive = false),
+        )
+    }
+
+    @Test
     fun resolveDesktopTaskbarWidthCaps_scalesMonotonicallyAndFitsEightDockButtonsAt1000And1024Dp() {
         val sampleWidths = listOf(
             400.dp,

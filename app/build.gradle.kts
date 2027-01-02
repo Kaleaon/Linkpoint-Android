@@ -46,8 +46,6 @@ import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
 import app.linkpoint.buildlogic.resolveConfiguredTestShard
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestMethodTimeoutSeconds
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
-import com.google.firebase.appdistribution.gradle.firebaseAppDistribution
-import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import java.time.Duration
@@ -67,9 +65,6 @@ plugins {
     // (first publish run on the new toolchain, Dec 1, 2026). The Compose
     // compiler plugin below is still applied explicitly.
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.google.services)
-    alias(libs.plugins.firebase.crashlytics)
-    alias(libs.plugins.firebase.appdistribution)
 }
 
 val disableCcache =
@@ -92,13 +87,13 @@ val resolvedCcachePathProvider =
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .orElse(
-                pathCcacheProvider
+                providers
+                    .environmentVariable("LINKPOINT_CCACHE_BIN")
                     .map { it.trim() }
                     .filter { it.isNotEmpty() },
             )
             .orElse(
-                providers
-                    .environmentVariable("LINKPOINT_CCACHE_BIN")
+                pathCcacheProvider
                     .map { it.trim() }
                     .filter { it.isNotEmpty() },
             )
@@ -275,7 +270,7 @@ val explicitBenchmarkAbis =
 val benchmarkAbis =
     explicitBenchmarkAbis
         ?: if (injectedBuildAbi == null) {
-            listOf("arm64-v8a", "x86_64")
+            listOf("arm64-v8a")
         } else {
             emptyList()
         }
@@ -466,10 +461,6 @@ android {
                 }
             }
             signingConfig = signingConfigs.getByName("debug")
-            configure<CrashlyticsExtension> {
-                mappingFileUploadEnabled = false
-                nativeSymbolUploadEnabled = false
-            }
         }
         release {
             // BUG_REPORT_KEY is stamped post-compile into merged manifest
@@ -493,28 +484,10 @@ android {
             if (linkpointSigning.hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
-            // Crashlytics is disabled by default in AndroidManifest.xml pending opt-in.
-            // Mapping/native symbol uploads stay off until CI has Firebase
-            // credentials: release is unminified (no mapping file), and an
-            // unauthenticated symbol upload would fail the release build.
-            configure<CrashlyticsExtension> {
-                mappingFileUploadEnabled = false
-                nativeSymbolUploadEnabled = false
-            }
-            // App Distribution readiness only: no testers/groups configured
-            // here; uploading is a manual/CI-credential step (docs/FIREBASE.md).
-            firebaseAppDistribution {
-                artifactType = "APK"
-            }
         }
         if (!isImportBuild) {
             create("benchmark") {
                 initWith(getByName("release"))
-                // Do not assume AGP initWith copies extensions registered by other plugins.
-                configure<CrashlyticsExtension> {
-                    mappingFileUploadEnabled = false
-                    nativeSymbolUploadEnabled = false
-                }
                 signingConfig = signingConfigs.getByName("debug")
                 matchingFallbacks += listOf("release")
                 isDebuggable = false
@@ -522,9 +495,9 @@ android {
                 isMinifyEnabled = false
                 isShrinkResources = false
                 ndk {
-                    // Override release ARM-only ABIs so benchmark builds target
-                    // arm64-v8a physical devices and x86_64 managed emulators by
-                    // default; Android Studio single-ABI deploys
+                    // Override release ARM-only ABIs so benchmark builds default to
+                    // arm64-v8a (matching debugAbis); pass -Plinkpoint.benchmarkAbis=x86_64
+                    // for managed emulators, while Android Studio single-ABI deploys
                     // (android.injected.build.abi) pass through untouched.
                     abiFilters.clear()
                     if (benchmarkAbis.isNotEmpty()) {
@@ -591,14 +564,6 @@ android {
             enableSplit = false
         }
     }
-    sourceSets {
-        if (hasAppBenchmarkTestSources) {
-            getByName("test") {
-                kotlin.directories.add("src/benchmarkTest/kotlin")
-            }
-        }
-    }
-
     // Keep Robolectric unit test workers inside an 8 GB container memory budget
     // alongside the Gradle (-Xmx5120m) and Kotlin (-Xmx6g) daemons. On <= 10 GiB
     // containers, two parallel -Xmx2g Robolectric workers exceeded 5.4 GiB RSS
@@ -987,11 +952,6 @@ dependencies {
     implementation(libs.androidx.tracing)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.auth)
-    implementation(libs.firebase.firestore)
-    implementation(libs.firebase.crashlytics)
-    implementation(libs.googleid)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.lifecycle.runtime.compose)
@@ -1119,6 +1079,10 @@ val generatedLayoutPacksKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
     )
+val generatedLayoutPackShardsDir =
+    isolated.rootProject.projectDirectory.dir(
+        "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/layouts",
+    )
 val generatedMotionTokensKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalMotionTokens.kt",
@@ -1139,6 +1103,10 @@ val generatedWearTokensKt =
     isolated.rootProject.projectDirectory.file(
         "wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt",
     )
+val generatedWearPaletteShardsDir =
+    isolated.rootProject.projectDirectory.dir(
+        "wear/src/main/kotlin/app/linkpoint/wear/ui/palettes",
+    )
 val generatedDensityAndBevelTokensKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalDensityAndBevelTokens.kt",
@@ -1154,11 +1122,13 @@ val generateDesignTokens =
             snapshotFile.set(canonicalTokensSnapshot)
             iconRegistryFile.set(iconRegistrySnapshot)
             layoutPacksOutputFile.set(generatedLayoutPacksKt)
+            layoutPackShardsOutputDir.set(generatedLayoutPackShardsDir)
             motionTokensOutputFile.set(generatedMotionTokensKt)
             palettesOutputFile.set(generatedPalettesKt)
             paletteShardsOutputDir.set(generatedPaletteShardsDir)
             iconsOutputFile.set(generatedIconsKt)
             wearTokensOutputFile.set(generatedWearTokensKt)
+            wearPaletteShardsOutputDir.set(generatedWearPaletteShardsDir)
             densityAndBevelOutputFile.set(generatedDensityAndBevelTokensKt)
         }
     } else {
@@ -1181,11 +1151,13 @@ val verifyDesignTokensParity =
             navigationTaxonomyFile.set(navigationTaxonomySnapshot)
             declutterContractsFile.set(declutterContractsSnapshot)
             layoutPacksFile.set(generatedLayoutPacksKt)
+            layoutPackShardsDir.set(generatedLayoutPackShardsDir)
             motionTokensFile.set(generatedMotionTokensKt)
             palettesFile.set(generatedPalettesKt)
             paletteShardsDir.set(generatedPaletteShardsDir)
             iconsFile.set(generatedIconsKt)
             wearTokensFile.set(generatedWearTokensKt)
+            wearPaletteShardsDir.set(generatedWearPaletteShardsDir)
             densityAndBevelTokensFile.set(generatedDensityAndBevelTokensKt)
             upstreamDesignRepoDir.set(
                 providers
@@ -1525,6 +1497,35 @@ if (hasAppBenchmarkTestSources) {
             .gradleProperty("linkpoint.benchmark.reportDir")
             .map { reportRootDir.dir(it) }
             .orElse(layout.buildDirectory.dir("reports/benchmarks"))
+    val kotlinJvmFactory =
+        plugins.findPlugin(org.jetbrains.kotlin.gradle.plugin.KotlinBaseApiPlugin::class.java)
+            ?: throw org.gradle.api.GradleException(
+                "AGP built-in Kotlin (KotlinBaseApiPlugin) is required to register :app:compileBenchmarkTestKotlin.",
+            )
+    val compileBenchmarkTestKotlin =
+        kotlinJvmFactory.registerKotlinJvmCompileTask("compileBenchmarkTestKotlin", "app_benchmarkTest")
+    compileBenchmarkTestKotlin.configure {
+        group = "build"
+        description = "Compiles isolated :app microbenchmark Kotlin sources (app/src/benchmarkTest/kotlin)."
+        sourceSetName.set("benchmarkTest")
+        multiPlatformEnabled.set(false)
+        source(layout.projectDirectory.dir("src/benchmarkTest/kotlin"))
+        destinationDirectory.set(layout.buildDirectory.dir("classes/kotlin/benchmarkTest"))
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+            allWarningsAsErrors.set(true)
+            freeCompilerArgs.add("-Xreturn-value-checker=check")
+        }
+        // Mirror :app debug main classes, compile classpath (including mockable android.jar),
+        // friendPaths (for internal visibility into :app main), and Compose compiler plugin
+        // configuration from compileDebugUnitTestKotlin without depending on compileDebugUnitTestKotlin.
+        val unitTestCompile =
+            tasks.named("compileDebugUnitTestKotlin", org.jetbrains.kotlin.gradle.tasks.KotlinCompile::class.java).get()
+        libraries.from(unitTestCompile.libraries)
+        friendPaths.from(unitTestCompile.friendPaths)
+        pluginClasspath.from(unitTestCompile.pluginClasspath)
+        pluginOptions.addAll(unitTestCompile.pluginOptions)
+    }
     tasks.register<Test>("benchmarkTest") {
         group = "verification"
         description = "Runs opt-in wall-clock microbenchmark tests for :app in isolation."
@@ -1543,9 +1544,37 @@ if (hasAppBenchmarkTestSources) {
                 reportDirFile.mkdirs()
             }
         }
-        val debugUnitTests = tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }
-        testClassesDirs = files(providers.provider { debugUnitTests.map { it.testClassesDirs } })
-        classpath = files(providers.provider { debugUnitTests.map { it.classpath } })
+        val compiledBenchmarkClasses = compileBenchmarkTestKotlin.flatMap { it.destinationDirectory }
+        val unitTestCompile =
+            tasks.named("compileDebugUnitTestKotlin", org.jetbrains.kotlin.gradle.tasks.KotlinCompile::class.java).get()
+        val benchmarkRuntimeClasses =
+            configurations
+                .named("debugUnitTestRuntimeClasspath")
+                .map { cfg ->
+                    cfg.incoming
+                        .artifactView {
+                            attributes {
+                                attribute(
+                                    org.gradle.api.attributes.Attribute.of("artifactType", String::class.java),
+                                    "android-classes-jar",
+                                )
+                            }
+                        }.files
+                }
+        val mockableAndroidJar =
+            tasks
+                .named("createMockableJar")
+                .get()
+                .dependsOn
+                .filterIsInstance<org.gradle.api.file.FileCollection>()
+        testClassesDirs = files(compiledBenchmarkClasses)
+        classpath =
+            files(
+                compiledBenchmarkClasses,
+                unitTestCompile.friendPaths,
+                benchmarkRuntimeClasses,
+                mockableAndroidJar,
+            )
         sharedRobolectricDependencies?.let { robolectricDeps ->
             jvmArgumentProviders.add(
                 RobolectricOfflineArgProvider(robolectricDeps),

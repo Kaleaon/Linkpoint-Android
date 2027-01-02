@@ -15,6 +15,7 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
@@ -31,7 +32,6 @@ import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.SwapChain
 import com.google.android.filament.Texture
-import com.google.android.filament.ToneMapper
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
 import kotlinx.coroutines.CoroutineScope
@@ -304,9 +304,7 @@ class OfflineDressingRoomRenderer(
             isPostProcessingEnabled = postProcessingSupported
             isScreenSpaceRefractionEnabled = renderProfile.screenSpaceRefractionEnabled
             if (postProcessingSupported) {
-                colorGrading = ColorGrading.Builder()
-                    .toneMapper(ToneMapper.ACES())
-                    .build(engine)
+                colorGrading = buildStudioColorGrading(engine)
                 this.colorGrading = this@OfflineDressingRoomRenderer.colorGrading
             }
         }
@@ -678,8 +676,10 @@ class OfflineDressingRoomRenderer(
         viewQualityDirty = false
         appliedRenderProfile = nextProfile
 
+        val resProfile = nextProfile.resolutionProfile
+        val spatialUpscalingActive = resProfile.spatialUpscalingActive
         v.isScreenSpaceRefractionEnabled = nextProfile.screenSpaceRefractionEnabled
-        v.antiAliasing = if (nextProfile.antiAliasingEnabled) {
+        v.antiAliasing = if (nextProfile.antiAliasingEnabled && !spatialUpscalingActive) {
             View.AntiAliasing.FXAA
         } else {
             View.AntiAliasing.NONE
@@ -687,14 +687,14 @@ class OfflineDressingRoomRenderer(
         applyFilamentViewBufferAndDithering(
             view = v,
             hdrColorBufferQuality = nextProfile.hdrColorBufferQuality,
-            dithering = nextProfile.dithering,
+            dithering = if (spatialUpscalingActive) FilamentDithering.NONE else nextProfile.dithering,
         )
-        val resProfile = nextProfile.resolutionProfile
         dynResOptions.enabled = resProfile.enabled
         dynResOptions.minScale = resProfile.minScale
         dynResOptions.maxScale = resProfile.maxScale
         dynResOptions.homogeneousScaling = resProfile.homogeneousScaling
-        dynResOptions.quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
+        dynResOptions.quality = resProfile.upscalingQuality.toFilamentViewQualityLevel()
+        dynResOptions.sharpness = resProfile.upscalingSharpness
         v.dynamicResolutionOptions = dynResOptions
         applyStudioViewShadowAndSsao(
             view = v,

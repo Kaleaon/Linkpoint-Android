@@ -61,7 +61,7 @@ private fun resolveDynamicThemeSurfaces(
         highContrast,
     )
     val surfLow = clampHighContrastSurface(
-        if (forceVoid) ColorContrast.blend(bg, surf, 0.55f) else dynamicScheme.surfaceContainerLow.copy(alpha = 1f),
+        if (forceVoid) OledVoidTokens.SURF_LOW else dynamicScheme.surfaceContainerLow.copy(alpha = 1f),
         effectiveLight,
         highContrast,
     )

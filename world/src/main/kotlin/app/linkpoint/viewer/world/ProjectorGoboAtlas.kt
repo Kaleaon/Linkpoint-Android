@@ -311,7 +311,10 @@ object ProjectorGoboAtlas {
  *
  * Lazily allocates a `1024x512` mipmapped `RGBA8` atlas texture and fullscreen-triangle offscreen
  * view backed by `materials/projector_gobo_blit.mat`. Must run strictly on the Filament render
- * thread inside `Renderer.beginFrame`..`Renderer.endFrame`, and [destroy] must run after
+ * thread inside `Renderer.beginFrame`..`Renderer.endFrame`, and [destroy] must run before
+ * [Materials.destroy] so its private [MaterialInstance] and quad entity are destroyed while the
+ * parent `projector_gobo_blit` [Material] is still alive. [releaseTargets] enqueues
+ * [atlasTexture] on `textureDestroyer` so `textureDestroyer.flushAll()` destroys the texture after
  * [Materials.destroy].
  */
 class ProjectorGoboAtlasPass(
@@ -900,12 +903,6 @@ internal val Materials.isPrimLitExtFl3BlendReady: Boolean
 
 internal val Materials.isPrimLitExtFl3Blend2PassReady: Boolean
     get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND_2PASS] != null
-
-internal val Materials.isPrimLitRefractFl2Ready: Boolean
-    get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2] != null
-
-internal val Materials.isPrimLitRefractThinFl2Ready: Boolean
-    get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2] != null
 
 /** Lazily loads the single-pass GPU gobo atlas blit material (`projector_gobo_blit`). */
 internal fun Materials.ensureProjectorGoboBlitMaterial(): Material? = ensureLazyProjectorMaterial(ProjectorGoboAtlas.MATERIAL_PROJECTOR_GOBO_BLIT)

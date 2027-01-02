@@ -51,6 +51,7 @@ internal class InventoryBulkDialogsContext(
     val bulkPastDeleted: String,
     val bulkPastShared: String,
     val bulkPastRestored: String,
+    val runMutation: ((String, suspend () -> Unit) -> Job?)? = null,
     val runBulkOperation: (String, String, Int, Boolean, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
     val runReversibleBulkOperation: (
         String,
@@ -828,16 +829,12 @@ internal fun InventoryBulkSharePickerDialog(dialogs: InventoryBulkDialogsContext
                     onDeliverySuccess = { folderName, result ->
                         showBulkSharePicker = false
                         selectionState = InventorySelectionState()
-                        val msg = ctx.resources.getQuantityString(
-                            R.plurals.inventory_gift_bundle_success_summary,
-                            result.succeededCount,
-                            LocaleFormatters.isolateBidi(folderName),
-                            result.succeededCount,
-                        )
+                        val msg = formatGiftBundleSuccessSummary(ctx, folderName, result)
                         uiScope.launch {
                             snack.showSnackbar(msg)
                         }
                     },
+                    runMutation = runMutation,
                 )
             }
         }

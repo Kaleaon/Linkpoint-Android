@@ -409,6 +409,51 @@ class MouselookBehaviorTest {
     }
 
     @Test
+    fun mouselookKeepsStandardStrafingWhenPreserveTurnInMouselookIsFalse() {
+        val holdLeft = resolveTouchHorizontalMovementForCameraMode(
+            mode = CameraMode.MOUSELOOK,
+            stick = TouchJoystickState.NEUTRAL,
+            uiTurn = 1,
+            stepStrafe = 0,
+            stepTurn = 0,
+            dpadStrafeActive = false,
+            preserveTurnInMouselook = false,
+        )
+        assertEquals(1, holdLeft.strafe)
+        assertEquals(0, holdLeft.turn)
+        assertEquals(0, holdLeft.stepTurn)
+        assertEquals(0f, holdLeft.activeTurnRate, 1e-5f)
+
+        val holdRight = resolveTouchHorizontalMovementForCameraMode(
+            mode = CameraMode.MOUSELOOK,
+            stick = TouchJoystickState.NEUTRAL,
+            uiTurn = -1,
+            stepStrafe = 0,
+            stepTurn = 0,
+            dpadStrafeActive = false,
+            preserveTurnInMouselook = false,
+        )
+        assertEquals(-1, holdRight.strafe)
+        assertEquals(0, holdRight.turn)
+        assertEquals(0, holdRight.stepTurn)
+        assertEquals(0f, holdRight.activeTurnRate, 1e-5f)
+
+        val tapTurn = resolveTouchHorizontalMovementForCameraMode(
+            mode = CameraMode.MOUSELOOK,
+            stick = TouchJoystickState.NEUTRAL,
+            uiTurn = 0,
+            stepStrafe = 0,
+            stepTurn = -1,
+            dpadStrafeActive = false,
+            preserveTurnInMouselook = false,
+        )
+        assertEquals(-1, tapTurn.strafe)
+        assertEquals(0, tapTurn.turn)
+        assertEquals(0, tapTurn.stepTurn)
+        assertEquals(0f, tapTurn.activeTurnRate, 1e-5f)
+    }
+
+    @Test
     fun theaterModeDpadHoldsStrafeOutsideMouselookWhileStandardHudStaysTurnOnly() {
         for (mode in listOf(CameraMode.ORBIT, CameraMode.FOCUS, CameraMode.FREE_PAN)) {
             // Standard HUD (theaterCockpitActive = false) stays Turn-only outside Mouselook even if STRAFE is preferred.

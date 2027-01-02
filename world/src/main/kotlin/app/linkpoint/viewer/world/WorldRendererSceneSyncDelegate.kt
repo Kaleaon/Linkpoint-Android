@@ -76,15 +76,42 @@ internal class WorldRendererSceneSyncDelegate(
         }
     }
 
-    fun update(dt: Float, now: Long) = updateImpl(dt, now)
+    fun update(
+        dt: Float,
+        now: Long,
+        activeWidth: Int = host.viewportWidth,
+        activeHeight: Int = host.viewportHeight,
+        activeAspect: Double = host.aspect,
+    ) = updateImpl(
+        dt = dt,
+        now = now,
+        activeWidth = activeWidth,
+        activeHeight = activeHeight,
+        activeAspect = activeAspect,
+    )
 
     fun syncObjects(
         now: Long,
         dt: Float = 0f,
         preUploadedTextures: Set<UUID> = emptySet(),
-    ) = syncObjectsImpl(now, dt, preUploadedTextures)
+        activeWidth: Int = host.viewportWidth,
+        activeHeight: Int = host.viewportHeight,
+        activeAspect: Double = host.aspect,
+        effectiveStereoActive: Boolean = host.activeFrameEffectiveStereoActive,
+    ) = syncObjectsImpl(
+        now = now,
+        dt = dt,
+        preUploadedTextures = preUploadedTextures,
+        activeWidth = activeWidth,
+        activeHeight = activeHeight,
+        activeAspect = activeAspect,
+        effectiveStereoActive = effectiveStereoActive,
+    )
 
-    fun syncWaterPrims(nowMs: Long) = syncWaterPrimsImpl(nowMs)
+    fun syncWaterPrims(
+        nowMs: Long,
+        activeHeight: Int = host.viewportHeight,
+    ) = syncWaterPrimsImpl(nowMs, activeHeight)
 
     fun signature(
         o: SimObject,

@@ -22,6 +22,7 @@ import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.hudChipSolidBackgroundColor
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveAccountRoleBadgeBorderSpec
 import app.linkpoint.viewer.ui.components.resolveDesktopInlineChatInputBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopMenuBarTriggerBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
@@ -57,11 +58,13 @@ import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
+import app.linkpoint.viewer.ui.components.resolveViewportOverlayAccentBorder
 import app.linkpoint.viewer.ui.components.shouldSuppressSurfaceRoleBorder
 import app.linkpoint.viewer.ui.components.shouldSuppressTonalSurfaceBorder
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import app.linkpoint.viewer.ui.resolveAutopilotStripBorder
 import app.linkpoint.viewer.ui.resolveAutopilotStripBorderColor
+import app.linkpoint.viewer.ui.resolveBulkQueueItemThumbnailBorder
 import app.linkpoint.viewer.ui.resolveCommandPaletteSearchBarBorder
 import app.linkpoint.viewer.ui.resolveDesktopBarBorder
 import app.linkpoint.viewer.ui.resolveDesktopCameraHudBorder
@@ -80,8 +83,10 @@ import app.linkpoint.viewer.ui.resolvePresetGroupCardBorder
 import app.linkpoint.viewer.ui.resolveRadialPieButtonBorder
 import app.linkpoint.viewer.ui.resolveSettingsAccentBadgeColors
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
+import app.linkpoint.viewer.ui.resolveSplitCockpitToolsTriggerBorder
 import app.linkpoint.viewer.ui.resolveTextureConsoleControlBorder
 import app.linkpoint.viewer.ui.resolveViewportHoverTooltipFrameStyle
+import app.linkpoint.viewer.ui.resolveVoicePttHoldButtonBorder
 import app.linkpoint.viewer.ui.resolveWorldActionTileBorder
 import app.linkpoint.viewer.ui.resolveWorldChatBarBorder
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
@@ -775,8 +780,8 @@ class TonalBorderlessSurfaceContractTest {
         )
         assertFalse("pipboy must not suppress tonal elevation", pipBoyStyle.suppressTonalElevation)
         assertEquals(
-            "pipboy uses ShadowPolicy.NONE so dialog chrome elevation must resolve flat 0.dp",
-            ChromeElevation(tonal = 0.dp, shadow = 0.dp),
+            "pipboy uses ShadowPolicy.ELEVATED so dialog chrome elevation must resolve tonal 6.dp and shadow 12.dp",
+            ChromeElevation(tonal = 6.dp, shadow = 12.dp),
             chromeElevationFor(
                 shadowPolicy = pipBoyStyle.shadowPolicy,
                 elevatedShadow = 12.dp,
@@ -3016,6 +3021,238 @@ class TonalBorderlessSurfaceContractTest {
                 "${pack.key} MASTER_MUTED sound container color",
                 stdScheme.errorContainer,
                 resolveHeaderSoundContainerColor(HeaderSoundState.MASTER_MUTED, stdLook, stdScheme),
+            )
+        }
+    }
+
+    @Test
+    fun accountRoleBadgeBulkThumbnailSplitCockpitTriggerAndVoicePttSuppressBordersOnNormalContrastTonalOnly() {
+        val palette = Palettes.byKey("material_design")
+        for (highContrast in listOf(false, true)) {
+            for (pack in LayoutPacks.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                val tag = "${pack.key}(hc=$highContrast)"
+                val expectTonalSuppression = pack.look.card == CardStyle.TONAL && !highContrast
+
+                // 1. AccountRoleBadgePill
+                val badgeSpec = resolveAccountRoleBadgeBorderSpec(
+                    look = look,
+                    accentColor = cs.primary,
+                )
+                if (expectTonalSuppression || look.usesRetroBevelChrome()) {
+                    assertEquals(
+                        "$tag AccountRoleBadgePill must suppress border width",
+                        0.dp,
+                        badgeSpec.width,
+                    )
+                } else {
+                    assertTrue(
+                        "$tag AccountRoleBadgePill must preserve border width >= controlBorderWidth",
+                        badgeSpec.width >= look.controlBorderWidth && badgeSpec.width > 0.dp,
+                    )
+                }
+
+                // 2. BulkQueueItemThumbnail across all four status tones
+                val thumbnailColors = listOf(
+                    "default" to cs.outlineVariant,
+                    "skipped" to cs.tertiary,
+                    "failed" to cs.error,
+                    "uploaded" to extra.ok,
+                )
+                for ((toneName, borderColor) in thumbnailColors) {
+                    val thumbBorder = resolveBulkQueueItemThumbnailBorder(
+                        look = look,
+                        borderColor = borderColor,
+                    )
+                    val thumbSurface = resolveThemedSurfaceStyle(
+                        look = look,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainerHigh,
+                        border = thumbBorder,
+                        useDefaultBorder = false,
+                    )
+                    if (expectTonalSuppression) {
+                        assertNull("$tag BulkQueueItemThumbnail[$toneName] must suppress border", thumbBorder)
+                        assertNull("$tag BulkQueueItemThumbnail[$toneName] surface border must be null", thumbSurface.border)
+                    } else {
+                        assertNotNull("$tag BulkQueueItemThumbnail[$toneName] must preserve border", thumbBorder)
+                        assertTrue(
+                            "$tag BulkQueueItemThumbnail[$toneName] border width must meet controlBorderWidth",
+                            thumbBorder!!.width >= look.controlBorderWidth,
+                        )
+                        assertNotNull("$tag BulkQueueItemThumbnail[$toneName] surface border must be non-null", thumbSurface.border)
+                    }
+                }
+
+                // 3. split_cockpit_tools_menu_trigger
+                val triggerBorder = resolveSplitCockpitToolsTriggerBorder(
+                    look = look,
+                    borderColor = cs.onSurface,
+                )
+                val triggerSurface = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    containerColor = cs.surfaceContainerHigh,
+                    border = triggerBorder,
+                    useDefaultBorder = false,
+                )
+                if (expectTonalSuppression) {
+                    assertNull("$tag split_cockpit_tools_menu_trigger must suppress border", triggerBorder)
+                    assertNull("$tag split_cockpit_tools_menu_trigger surface border must be null", triggerSurface.border)
+                } else {
+                    assertNotNull("$tag split_cockpit_tools_menu_trigger must preserve border", triggerBorder)
+                    assertTrue(
+                        "$tag split_cockpit_tools_menu_trigger border width must meet controlBorderWidth",
+                        triggerBorder!!.width >= look.controlBorderWidth,
+                    )
+                    assertNotNull("$tag split_cockpit_tools_menu_trigger surface border must be non-null", triggerSurface.border)
+                }
+
+                // 4. VoiceControlsSheet hold-to-talk button (idle vs active)
+                val idlePttBorder = resolveVoicePttHoldButtonBorder(
+                    look = look,
+                    borderColor = cs.onPrimary,
+                    pttActive = false,
+                )
+                assertNull("$tag idle PTT button must remain borderless", idlePttBorder)
+
+                val activePttBorder = resolveVoicePttHoldButtonBorder(
+                    look = look,
+                    borderColor = cs.onPrimary,
+                    pttActive = true,
+                )
+                val activePttSurface = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.primary,
+                    contentColor = cs.onPrimary,
+                    border = activePttBorder,
+                    useDefaultBorder = false,
+                )
+                if (expectTonalSuppression) {
+                    assertNull("$tag active PTT button must suppress border in normal-contrast tonal", activePttBorder)
+                    assertNull("$tag active PTT ThemedSurface border must be null", activePttSurface.border)
+                } else {
+                    assertNotNull("$tag active PTT button must preserve border", activePttBorder)
+                    assertTrue(
+                        "$tag active PTT border width must meet emphasisBorderWidth",
+                        activePttBorder!!.width >= look.emphasisBorderWidth(),
+                    )
+                    assertNotNull("$tag active PTT ThemedSurface border must be non-null", activePttSurface.border)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun viewportOverlayAccentBorderIsBorderlessForTonalNormalContrastAndPreservesHighContrastExplicitOverridesAndNonTonalPacks() {
+        val palette = Palettes.byKey("material_design")
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val resolved = LookResolver.resolve(pack, cs, extra, palette.effects, palette.desktopAdaptation)
+
+            val primaryBorder = resolveViewportOverlayAccentBorder(resolved, cs.primary)
+            val errorBorder = resolveViewportOverlayAccentBorder(resolved, cs.error)
+            val hudWidthBorder = resolveViewportOverlayAccentBorder(
+                look = resolved,
+                color = cs.primary,
+                width = resolved.hudOverlayBorderWidth,
+            )
+
+            val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, pack, hcCs, highContrast = true)
+            val hcResolved = LookResolver.resolve(
+                pack,
+                hcCs,
+                hcExtra,
+                palette.effects,
+                palette.desktopAdaptation,
+                highContrast = true,
+            )
+            val hcPrimaryBorder = resolveViewportOverlayAccentBorder(hcResolved, hcCs.primary)
+            val hcErrorBorder = resolveViewportOverlayAccentBorder(hcResolved, hcCs.error)
+            val hcHudWidthBorder = resolveViewportOverlayAccentBorder(
+                look = hcResolved,
+                color = hcCs.primary,
+                width = hcResolved.hudOverlayBorderWidth,
+            )
+
+            if (pack.look.card == CardStyle.TONAL) {
+                assertNull(
+                    "${pack.key} normal-contrast tonal viewport overlay primary border must be null",
+                    primaryBorder,
+                )
+                assertNull(
+                    "${pack.key} normal-contrast tonal viewport overlay error border must be null",
+                    errorBorder,
+                )
+                assertNull(
+                    "${pack.key} normal-contrast tonal viewport overlay HUD-width border must be null",
+                    hudWidthBorder,
+                )
+
+                val explicitBorder = resolved.borderStroke(cs.outlineVariant)
+                val borderedTonalLook = resolved.copy(viewportOverlayBorder = explicitBorder)
+                assertEquals(
+                    "${pack.key} tonal pack with explicit viewportOverlayBorder must preserve primary border",
+                    borderedTonalLook.borderStroke(color = cs.primary),
+                    resolveViewportOverlayAccentBorder(borderedTonalLook, cs.primary),
+                )
+                assertEquals(
+                    "${pack.key} tonal pack with explicit viewportOverlayBorder must preserve error border",
+                    borderedTonalLook.borderStroke(color = cs.error),
+                    resolveViewportOverlayAccentBorder(borderedTonalLook, cs.error),
+                )
+                assertEquals(
+                    "${pack.key} tonal pack with explicit viewportOverlayBorder must preserve HUD-width border",
+                    borderedTonalLook.borderStroke(color = cs.primary, width = borderedTonalLook.hudOverlayBorderWidth),
+                    resolveViewportOverlayAccentBorder(
+                        look = borderedTonalLook,
+                        color = cs.primary,
+                        width = borderedTonalLook.hudOverlayBorderWidth,
+                    ),
+                )
+            } else {
+                assertEquals(
+                    "${pack.key} non-tonal viewport overlay primary border must match borderStroke",
+                    resolved.borderStroke(color = cs.primary),
+                    primaryBorder,
+                )
+                assertEquals(
+                    "${pack.key} non-tonal viewport overlay error border must match borderStroke",
+                    resolved.borderStroke(color = cs.error),
+                    errorBorder,
+                )
+                assertEquals(
+                    "${pack.key} non-tonal viewport overlay HUD-width border must match borderStroke",
+                    resolved.borderStroke(color = cs.primary, width = resolved.hudOverlayBorderWidth),
+                    hudWidthBorder,
+                )
+            }
+
+            assertNotNull(
+                "${pack.key} high-contrast viewport overlay primary border must be non-null",
+                hcPrimaryBorder,
+            )
+            assertEquals(
+                "${pack.key} high-contrast viewport overlay primary border must match borderStroke",
+                hcResolved.borderStroke(color = hcCs.primary),
+                hcPrimaryBorder,
+            )
+            assertEquals(
+                "${pack.key} high-contrast viewport overlay error border must match borderStroke",
+                hcResolved.borderStroke(color = hcCs.error),
+                hcErrorBorder,
+            )
+            assertEquals(
+                "${pack.key} high-contrast viewport overlay HUD-width border must match borderStroke",
+                hcResolved.borderStroke(color = hcCs.primary, width = hcResolved.hudOverlayBorderWidth),
+                hcHudWidthBorder,
             )
         }
     }

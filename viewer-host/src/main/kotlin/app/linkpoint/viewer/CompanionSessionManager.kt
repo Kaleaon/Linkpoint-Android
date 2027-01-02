@@ -1314,6 +1314,7 @@ class CompanionSessionManager(
             entry.session.trimNavigationCaches(tier)
             val _ = entry.session.trimInventoryMemory(aggressive = aggressive)
             val _ = entry.session.trimLocalTextures(aggressive = aggressive)
+            entry.session.trimLegacyBakeCache()
             val _ = entry.session.trimLocalMeshes(aggressive = aggressive)
             if (tier != MemoryTrimTier.MODERATE) {
                 entry.session.settingsAssets.trimMemory(tier)

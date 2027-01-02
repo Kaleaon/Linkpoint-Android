@@ -2,15 +2,28 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MeshUploadEncoder
+import app.linkpoint.core.scene.PlanarUvProjector
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1321,5 +1334,221 @@ class ArSpatialInspectorModelsTest {
         val merged = requireNotNull(signal.consume())
         assertTrue(merged.flushTextures)
         assertTrue(merged.flushGeometry)
+    }
+
+    @Test
+    fun fromOfflineBuildAndWorldObjectPreservePbrAndLegacyMaterials() {
+        val scene = SceneStore()
+        val baseMatId = UUID.randomUUID()
+        val baseTexId = UUID.randomUUID()
+        val normalTexId = UUID.randomUUID()
+        val specTexId = UUID.randomUUID()
+        val prim = SimObject(
+            localId = 700L,
+            fullId = UUID.randomUUID(),
+            position = Vec3(1f, 2f, 3f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            materialIds = listOf(baseMatId),
+        )
+        scene.putObject(prim)
+        val pbrOverride = MaterialOverride(
+            metallicFactor = 0.85f,
+            roughnessFactor = 0.25f,
+            textures = listOf(baseTexId),
+        )
+        scene.setLocalFaceOverride(prim.localId, 0, pbrOverride)
+        val legacyMat = LegacyMaterial(
+            normMap = normalTexId,
+            specMap = specTexId,
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 128,
+        )
+        scene.setLocalLegacyMaterial(prim.localId, 1, legacyMat)
+
+        val baseMat = GltfMaterial(
+            textures = mapOf(TextureSlot.NORMAL to normalTexId),
+            metallicFactor = 0.2f,
+            roughnessFactor = 0.7f,
+        )
+        val offlineSubject = ArSpatialSubjectAdapter.fromOfflineBuild(
+            scene = scene,
+            advisoryLandImpact = 2,
+            title = "PBR Box",
+            baseMaterialLookup = { id -> if (id == baseMatId) baseMat else null },
+        )
+        val capturedPrim = offlineSubject.prims.single()
+        val face0Pbr = requireNotNull(capturedPrim.pbrByFace[0])
+        assertEquals(0.85f, face0Pbr.metallic, 1e-4f)
+        assertEquals(0.25f, face0Pbr.roughness, 1e-4f)
+        assertEquals(baseTexId, face0Pbr.textures[TextureSlot.BASE_COLOR])
+        assertEquals(normalTexId, face0Pbr.textures[TextureSlot.NORMAL])
+        assertEquals(legacyMat, capturedPrim.legacyMaterialsByFace[1])
+
+        val worldSubject = ArSpatialSubjectAdapter.fromWorldObject(
+            scene = scene,
+            targetObject = prim,
+            title = "World PBR Box",
+            landImpact = 2,
+            baseMaterialLookup = { id -> if (id == baseMatId) baseMat else null },
+        )
+        val worldFace0Pbr = requireNotNull(worldSubject.prims.single().pbrByFace[0])
+        assertEquals(0.85f, worldFace0Pbr.metallic, 1e-4f)
+        assertEquals(0.25f, worldFace0Pbr.roughness, 1e-4f)
+        assertEquals(baseTexId, worldFace0Pbr.textures[TextureSlot.BASE_COLOR])
+        assertEquals(normalTexId, worldFace0Pbr.textures[TextureSlot.NORMAL])
+        assertEquals(legacyMat, worldSubject.prims.single().legacyMaterialsByFace[1])
+    }
+
+    @Test
+    fun prepareArInspectorPrimFacesAppliesPlanarUvsAndBindsPbrAndLegacyMaterials() {
+        val baseTexId = UUID.randomUUID()
+        val normalTexId = UUID.randomUUID()
+        val mrTexId = UUID.randomUUID()
+        val legacyNormalId = UUID.randomUUID()
+        val legacySpecId = UUID.randomUUID()
+        val defaultApp = FaceAppearance(
+            textureId = FaceAppearance.NULL_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            texGen = FaceAppearance.TEX_GEN_DEFAULT,
+        )
+        val planarApp = defaultApp.copy(texGen = FaceAppearance.TEX_GEN_PLANAR)
+        val textures = TextureEntry(default = defaultApp, faces = mapOf(0 to planarApp))
+        val pbr = ResolvedPbr.resolve(
+            base = GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to baseTexId,
+                    TextureSlot.NORMAL to normalTexId,
+                    TextureSlot.METALLIC_ROUGHNESS to mrTexId,
+                ),
+                metallicFactor = 0.9f,
+                roughnessFactor = 0.2f,
+            ),
+            override = null,
+        )
+        val legacy = LegacyMaterial(
+            normMap = legacyNormalId,
+            specMap = legacySpecId,
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 128,
+        )
+        val scale = Vec3(3.0f, 1.5f, 2.0f)
+        val prim = ArSpatialRenderablePrim(
+            localId = 701L,
+            params = PrimParams(),
+            localPosition = Vec3.ZERO,
+            localRotation = Quat.IDENTITY,
+            scale = scale,
+            textures = textures,
+            pbrByFace = mapOf(0 to pbr),
+            legacyMaterialsByFace = mapOf(1 to legacy),
+        )
+
+        val prepared = prepareArInspectorPrimFaces(
+            prim = prim,
+            allowLit = true,
+            allowExtendedPbr = true,
+            allowScreenSpaceRefraction = true,
+            allowLitBlend = true,
+            allowLitRefraction = true,
+        )
+        assertTrue(prepared.size >= 6)
+        val rawFace0 = PrimVolume.build(prim.params).faces.first { it.faceIndex == 0 }
+        val expectedPlanarFace0 = PlanarUvProjector.projectFace(rawFace0, scale)
+        val preparedFace0 = prepared.first { it.faceIndex == 0 }
+        assertArrayEquals(expectedPlanarFace0.uvs, preparedFace0.meshFace.uvs, 1e-6f)
+        assertEquals(baseTexId, preparedFace0.resolvedMaterial.baseTextureId)
+        assertEquals(normalTexId, preparedFace0.resolvedMaterial.normalTextureId)
+        assertEquals(mrTexId, preparedFace0.resolvedMaterial.mrOrSpecTextureId)
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT, preparedFace0.effectiveShader)
+
+        val preparedFace1 = prepared.first { it.faceIndex == 1 }
+        assertEquals(legacyNormalId, preparedFace1.resolvedMaterial.normalTextureId)
+        assertEquals(legacySpecId, preparedFace1.resolvedMaterial.mrOrSpecTextureId)
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.MASKED_LIT, preparedFace1.effectiveShader)
+
+        // When lit materials are unsupported, faces fall back cleanly to unlit shaders.
+        val unlitPrepared = prepareArInspectorPrimFaces(
+            prim = prim,
+            allowLit = false,
+            allowExtendedPbr = false,
+            allowScreenSpaceRefraction = false,
+            allowLitBlend = false,
+            allowLitRefraction = false,
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+            unlitPrepared.first { it.faceIndex == 0 }.effectiveShader,
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
+            unlitPrepared.first { it.faceIndex == 1 }.effectiveShader,
+        )
+
+        val usages = collectArInspectorSubjectTextureUsages(
+            subject = ArSpatialInspectorSubject.OfflineBuild(
+                title = "PBR + Legacy",
+                prims = listOf(prim),
+                boundsSizeMeters = scale,
+                landImpact = 1,
+            ),
+            deviceTier = DeviceTier.HIGH_END,
+            allowLit = true,
+        )
+        assertTrue(TextureUsage.SRGB_COLOR in usages[baseTexId].orEmpty())
+        assertTrue(TextureUsage.TANGENT_NORMAL in usages[normalTexId].orEmpty())
+        assertTrue(TextureUsage.LINEAR_DATA in usages[mrTexId].orEmpty())
+        assertTrue(TextureUsage.TANGENT_NORMAL in usages[legacyNormalId].orEmpty())
+        assertTrue(TextureUsage.LINEAR_DATA in usages[legacySpecId].orEmpty())
+    }
+
+    @Test
+    fun fromMeshUploadPreservesResolvedFaceTexturesAndDiffuseColors() {
+        val texBytes0 = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3, 4)
+        val tint = floatArrayOf(0.8f, 0.4f, 0.2f, 1.0f)
+        val subject = ArSpatialSubjectAdapter.fromMeshUpload(
+            title = "Textured Crate",
+            llMeshBytes = byteArrayOf(1, 2, 3),
+            boundsSizeMeters = floatArrayOf(1f, 1f, 1f),
+            highTriangles = 12,
+            mediumTriangles = 8,
+            lowTriangles = 4,
+            lowestTriangles = 2,
+            resolvedFaces = listOf(
+                MeshUploadEncoder.ResolvedFaceDescriptor(
+                    materialKey = "wood",
+                    diffuseColor = tint,
+                    textureIndex = 0,
+                ),
+                MeshUploadEncoder.ResolvedFaceDescriptor(
+                    materialKey = "trim",
+                    diffuseColor = floatArrayOf(1f, 1f, 1f, 1f),
+                    textureIndex = -1,
+                ),
+            ),
+            embeddedTextures = listOf(texBytes0),
+        )
+
+        val expectedTexId = ArSpatialSubjectAdapter.syntheticMeshUploadTextureId(0)
+        assertEquals(expectedTexId, subject.faceTextureIds[0])
+        assertNull(subject.faceTextureIds[1])
+        assertArrayEquals(texBytes0, subject.embeddedTextureBytesById[expectedTexId])
+
+        val face0App = resolveArInspectorMeshFaceAppearance(subject, faceIndex = 0)
+        assertEquals(expectedTexId, face0App.textureId)
+        assertArrayEquals(tint, face0App.color, 1e-5f)
+
+        val face1App = resolveArInspectorMeshFaceAppearance(subject, faceIndex = 1)
+        assertEquals(FaceAppearance.NULL_ID, face1App.textureId)
+
+        val usages = collectArInspectorSubjectTextureUsages(
+            subject = subject,
+            deviceTier = DeviceTier.STANDARD,
+            allowLit = true,
+        )
+        assertEquals(setOf(TextureUsage.SRGB_COLOR), usages[expectedTexId])
     }
 }

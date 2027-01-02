@@ -677,4 +677,148 @@ class OfflineOutboxSyncCoordinatorTest {
         assertEquals(1, report.skippedCount)
         assertTrue(store.loadItems(scope).isEmpty())
     }
+
+    @Test
+    fun failedStudioBuildSyncPersistsReturnedProvenanceAndIsolatedProjectIdForRetry() = runTest {
+        val key = newAesKey()
+        val rootDir = File(tempFolder.root, "studio_build_provenance_retry")
+        val store = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+        val scope = "agni_builder"
+        val stagedFile = store.stageStudioBuild(scope, projectId = "proj-orig", enqueueId = "retry-1") { out ->
+            out.write("pfs-bytes".toByteArray())
+        }
+        val item = (
+            store.enqueueStudioBuildSync(
+                accountScope = scope,
+                projectId = "proj-orig",
+                projectName = "Tower",
+                pfsFilePath = stagedFile.absolutePath,
+                targetRegionName = "Sandbox",
+            ) as OfflineOutboxResult.Ok
+            ).value
+
+        val receivedPayloads = mutableListOf<OfflineOutboxPayload.DeferredStudioBuildSync>()
+        var attempt = 0
+        val gateway = object : OfflineOutboxSyncGateway {
+            override fun isConnected() = true
+            override fun currentAccountScope() = scope
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) = SessionActionResult.Executed
+            override suspend fun createNotecard(title: String, description: String, bodyText: String) = Unit
+            override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean) = OutfitActionResult.Success()
+            override suspend fun syncStudioBuild(
+                payload: OfflineOutboxPayload.DeferredStudioBuildSync,
+            ): StudioBuildSyncGatewayResult {
+                receivedPayloads += payload
+                attempt++
+                return when (attempt) {
+                    1 -> StudioBuildSyncGatewayResult.Failed(
+                        code = OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS,
+                        persistedProjectId = "proj-isolated-1",
+                        persistedManifestProvenanceToken = "tok-persisted-1",
+                    )
+
+                    2 -> StudioBuildSyncGatewayResult.Failed(
+                        code = OfflineOutboxSyncFailureCode.BUILD_IN_PLACE_UPDATE_APPROVAL_REQUIRED,
+                        persistedProjectId = "proj-isolated-1",
+                        persistedManifestProvenanceToken = "tok-persisted-1",
+                    )
+
+                    else -> StudioBuildSyncGatewayResult.Completed
+                }
+            }
+        }
+
+        val coordinator = OfflineOutboxSyncCoordinator(store, gateway)
+
+        // Attempt 1: linkset warnings persist isolated projectId + provenance token onto the failed item.
+        val r1 = coordinator.syncApproved(scope, setOf(item.id))
+        assertEquals(1, r1.failedCount)
+        assertEquals(listOf(OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS), r1.failureCodes)
+        val afterFirst = store.loadItems(scope).single()
+        val afterFirstPayload = afterFirst.payload as OfflineOutboxPayload.DeferredStudioBuildSync
+        assertEquals("proj-isolated-1", afterFirstPayload.projectId)
+        assertEquals("tok-persisted-1", afterFirstPayload.manifestProvenanceToken)
+
+        // Attempt 2: retry receives the persisted projectId and provenance token, hits in-place approval blocker.
+        val r2 = coordinator.syncApproved(scope, setOf(item.id))
+        assertEquals(1, r2.failedCount)
+        assertEquals(listOf(OfflineOutboxSyncFailureCode.BUILD_IN_PLACE_UPDATE_APPROVAL_REQUIRED), r2.failureCodes)
+        assertEquals("proj-isolated-1", receivedPayloads[1].projectId)
+        assertEquals("tok-persisted-1", receivedPayloads[1].manifestProvenanceToken)
+        assertFalse(receivedPayloads[1].allowInPlaceUpdates)
+
+        // User approves in-place updates without changing region -> provenance token preserved, retry succeeds.
+        val _ = store.updateStudioBuildSync(
+            accountScope = scope,
+            itemId = item.id,
+            uploadBundledAssets = true,
+            approvedUploadFeeLinden = null,
+            conflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+            targetRegionName = "Sandbox",
+            allowInPlaceUpdates = true,
+        )
+        val r3 = coordinator.syncApproved(scope, setOf(item.id))
+        assertEquals(1, r3.succeededCount)
+        assertEquals(0, r3.failedCount)
+        assertEquals("proj-isolated-1", receivedPayloads[2].projectId)
+        assertEquals("tok-persisted-1", receivedPayloads[2].manifestProvenanceToken)
+        assertTrue(receivedPayloads[2].allowInPlaceUpdates)
+        assertTrue(store.loadItems(scope).isEmpty())
+    }
+
+    @Test
+    fun cancelledStudioBuildSyncPersistsReturnedProvenanceWhileReturningItemToPending() = runTest {
+        val key = newAesKey()
+        val rootDir = File(tempFolder.root, "studio_build_cancel_provenance")
+        val store = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+        val scope = "agni_builder"
+        val stagedFile = store.stageStudioBuild(scope, projectId = "proj-cancel", enqueueId = "cancel-1") { out ->
+            out.write("pfs-bytes".toByteArray())
+        }
+        val item = (
+            store.enqueueStudioBuildSync(
+                accountScope = scope,
+                projectId = "proj-cancel",
+                projectName = "Cancelled Build",
+                pfsFilePath = stagedFile.absolutePath,
+            ) as OfflineOutboxResult.Ok
+            ).value
+
+        val enteredGateway = CompletableDeferred<Unit>()
+        val gateway = object : OfflineOutboxSyncGateway {
+            override fun isConnected() = true
+            override fun currentAccountScope() = scope
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) = SessionActionResult.Executed
+            override suspend fun createNotecard(title: String, description: String, bodyText: String) = Unit
+            override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean) = OutfitActionResult.Success()
+            override suspend fun syncStudioBuild(
+                payload: OfflineOutboxPayload.DeferredStudioBuildSync,
+            ): StudioBuildSyncGatewayResult {
+                val _ = enteredGateway.complete(Unit)
+                return try {
+                    CompletableDeferred<Unit>().await()
+                    StudioBuildSyncGatewayResult.Completed
+                } catch (_: kotlinx.coroutines.CancellationException) {
+                    StudioBuildSyncGatewayResult.Failed(
+                        code = OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED,
+                        persistedProjectId = "proj-cancel-isolated",
+                        persistedManifestProvenanceToken = "tok-cancel-persisted",
+                    )
+                }
+            }
+        }
+
+        val syncJob = async {
+            OfflineOutboxSyncCoordinator(store, gateway).syncApproved(scope, setOf(item.id))
+        }
+        enteredGateway.await()
+        syncJob.cancel()
+        val _ = runCatching { syncJob.await() }
+
+        val remaining = store.loadItems(scope).single()
+        val payload = remaining.payload as OfflineOutboxPayload.DeferredStudioBuildSync
+        assertEquals(OfflineOutboxItemStatus.PENDING, remaining.status)
+        assertEquals("proj-cancel-isolated", payload.projectId)
+        assertEquals("tok-cancel-persisted", payload.manifestProvenanceToken)
+    }
 }

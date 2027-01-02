@@ -33,7 +33,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ResidentVaultApplyOutcome
@@ -622,8 +621,9 @@ fun BackupRestoreResetSection(
                             statusIsError = false
                             val settingsImport = outcome.settingsImport
                             val msg = if (settingsImport != null && outcome.restoredFileCount > 0) {
-                                ctx.getString(
-                                    FeatureSettingsR.string.settings_backup_vault_restore_success,
+                                ctx.resources.getQuantityString(
+                                    FeatureSettingsR.plurals.settings_backup_vault_restore_success,
+                                    settingsImport.appliedEntryCount,
                                     settingsImport.appliedEntryCount,
                                     outcome.restoredFileCount,
                                 )
@@ -634,10 +634,9 @@ fun BackupRestoreResetSection(
                                     settingsImport.appliedEntryCount,
                                 )
                             } else {
-                                ctx.getString(
-                                    FeatureSettingsR.string.settings_backup_vault_restore_stores_only_success,
-                                )
+                                ctx.getString(FeatureSettingsR.string.settings_backup_vault_restore_stores_only_success)
                             }
+
                             statusBanner = msg
                             if (settingsImport != null) {
                                 val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
@@ -658,8 +657,10 @@ fun BackupRestoreResetSection(
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ThemedBottomSheet(
             onDismissRequest = { pendingRestoreDoc = null },
+            title = stringResource(FeatureSettingsR.string.settings_backup_restore_sheet_title),
+            subtitle = stringResource(FeatureSettingsR.string.settings_backup_restore_sheet_meta, doc.appVersion.ifBlank { "—" }, doc.exportedAtUtc.ifBlank { "—" }, doc.schemaVersion),
             sheetState = sheetState,
-            paneTitleText = stringResource(FeatureSettingsR.string.settings_backup_restore_sheet_title),
+            scrollableBody = false,
             compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("settings_backup_restore_preview_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -672,16 +673,6 @@ fun BackupRestoreResetSection(
                     .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Text(
-                    text = stringResource(FeatureSettingsR.string.settings_backup_restore_sheet_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = stringResource(FeatureSettingsR.string.settings_backup_restore_sheet_meta, doc.appVersion.ifBlank { "—" }, doc.exportedAtUtc.ifBlank { "—" }, doc.schemaVersion),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = innerCs.onSurfaceVariant,
-                )
                 Text(
                     text = stringResource(FeatureSettingsR.string.settings_backup_restore_sheet_desc),
                     style = MaterialTheme.typography.bodySmall,
@@ -773,8 +764,9 @@ fun BackupRestoreResetSection(
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ThemedBottomSheet(
             onDismissRequest = { showResetSheet = false },
+            title = stringResource(FeatureSettingsR.string.settings_backup_reset_sheet_title),
             sheetState = sheetState,
-            paneTitleText = stringResource(FeatureSettingsR.string.settings_backup_reset_sheet_title),
+            scrollableBody = false,
             compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("settings_backup_reset_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -787,11 +779,6 @@ fun BackupRestoreResetSection(
                     .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Text(
-                    text = stringResource(FeatureSettingsR.string.settings_backup_reset_sheet_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
                 Text(
                     text = stringResource(FeatureSettingsR.string.settings_backup_reset_sheet_desc),
                     style = MaterialTheme.typography.bodySmall,

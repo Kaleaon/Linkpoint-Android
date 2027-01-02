@@ -553,6 +553,7 @@ fun BlockKeypadDialog(
         ),
         softKeyRight = SoftKeyAction(
             label = viewerStringResource("action_cancel", "Cancel"),
+            // ui-audio-quiet: cancel soft-key delegates dialog close audio to onDismiss
             sound = null,
             allowDuringTextInput = true,
             onInvoke = onDismiss,
@@ -789,6 +790,7 @@ fun BlockKeypadDialog(
         ),
         softKeyRight = SoftKeyAction(
             label = viewerStringResource("action_cancel", "Cancel"),
+            // ui-audio-quiet: cancel soft-key delegates dialog close audio to onDismiss
             sound = null,
             allowDuringTextInput = true,
             onInvoke = onDismiss,

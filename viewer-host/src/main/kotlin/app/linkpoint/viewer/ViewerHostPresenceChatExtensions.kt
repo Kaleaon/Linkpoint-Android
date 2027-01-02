@@ -625,6 +625,24 @@ internal fun ViewerHost.deleteOutfitLookbookEntryImpl(folderId: UUID) {
     scheduleAppSearchOutfitsSync(accountScope)
 }
 
+internal suspend fun ViewerHost.deleteOutfitLookbookEntriesAsyncImpl(folderIds: Collection<UUID>) {
+    val targetIds = if (folderIds is Set<UUID>) folderIds else folderIds.toSet()
+    if (targetIds.isEmpty()) return
+    val accountScope = activeAccountKey()
+    val updatedPinned = withContext(persistenceIoDispatcher) {
+        outfitLookbookStore.deleteOutfits(accountScope, targetIds)
+    }
+    if (activeAccountKey() != accountScope) {
+        return
+    }
+    pinnedOutfitIds.value = updatedPinned
+    outfitTagsByFolder.value = outfitTagsByFolder.value - targetIds
+    outfitColorsByFolder.value = outfitColorsByFolder.value - targetIds
+    outfitWearHistoryByFolder.value = outfitWearHistoryByFolder.value - targetIds
+    outfitThumbnailRevision.value += 1L
+    scheduleAppSearchOutfitsSync(accountScope)
+}
+
 internal fun ViewerHost.scheduleAppSearchLandmarksSync(
     accountScope: String = activeAccountKey(),
     gridKey: String = activeGridAndResident().first,
@@ -675,6 +693,11 @@ internal fun ViewerHost.clearAvatarMarkColorImpl(avatarId: UUID) {
 internal fun ViewerHost.clearAllAvatarMarkColorsImpl() {
     if (avatarMarkColors.value.isEmpty()) return
     avatarMarkColors.value = emptyMap()
+}
+
+internal fun ViewerHost.restoreAvatarMarkColorsImpl(snapshot: Map<UUID, MiniMapMarkColor>) {
+    if (snapshot.isEmpty()) return
+    avatarMarkColors.value = snapshot + avatarMarkColors.value
 }
 
 private class RecentPeopleLifecycleState {

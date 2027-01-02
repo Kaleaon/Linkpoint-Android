@@ -10,6 +10,9 @@ import app.linkpoint.viewer.world.shared.DiffuseTransmissionPackKey
 import app.linkpoint.viewer.world.shared.PackedDiffuseTransmissionResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
+import app.linkpoint.viewer.world.shared.referencesLocalTexture
+import app.linkpoint.viewer.world.shared.referencesSourceTexture
+import java.util.UUID
 
 /**
  * Per-renderer bounded LRU cache of OpenGL ES 3.0 synthetic `GL_SRGB8_ALPHA8` (or `GL_RGBA`
@@ -131,6 +134,20 @@ internal class GlesDiffuseTransmissionCache(
     }
 
     fun peek(key: DiffuseTransmissionPackKey): Entry? = lru.get(key)
+
+    /**
+     * Evicts all cached synthetic GL diffuse-transmission textures whose
+     * [DiffuseTransmissionPackKey] references [sourceId] in either slot, invoking
+     * [onBeforeDestroyTexture], removing from anisotropic tracking, and deleting each GL texture.
+     * Must be called on the GL thread with a current EGL context.
+     */
+    fun evictBySourceTextureId(sourceId: UUID): Int = lru.evictWhere { it.referencesSourceTexture(sourceId) }
+
+    /**
+     * Evicts all cached synthetic GL diffuse-transmission textures referencing any synthetic Local
+     * Texture UUID. Must be called on the GL thread with a current EGL context.
+     */
+    fun evictLocalTextures(): Int = lru.evictWhere { it.referencesLocalTexture() }
 
     fun resize(newMaxEntries: Int, newMaxBytes: Long) {
         lru.resize(newMaxEntries, newMaxBytes)
@@ -331,8 +348,10 @@ internal class GlesDiffuseTransmissionCache(
     }
 
     companion object {
-        const val DEFAULT_MAX_ENTRIES: Int = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES
-        const val DEFAULT_MAX_BYTES: Long = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES
+        const val DEFAULT_MAX_ENTRIES: Int =
+            RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_ENTRIES
+        const val DEFAULT_MAX_BYTES: Long =
+            RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_BYTES
         private const val DEFAULT_MAX_TEXTURE_SIZE = 2048
         private const val MAX_GL_ERROR_DRAIN_COUNT = 8
 

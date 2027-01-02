@@ -501,8 +501,9 @@ class ProjectorGoboAtlasTest {
 
         assertFalse("Unallocated pass must not be ready", pass.isReady)
         assertEquals(0L, pass.allocatedTargetBytes)
-        // Calling releaseTargets() when already unallocated must be a safe no-op.
+        // Calling releaseTargets() or destroy() when already unallocated must be a safe no-op.
         pass.releaseTargets()
+        pass.destroy()
         assertFalse(pass.isReady)
         assertEquals(0L, pass.allocatedTargetBytes)
 

@@ -15,14 +15,14 @@ import java.time.Duration
  * Shared Android library convention plugin for Linkpoint lightweight non-Compose Android library
  * modules.
  *
- * Applies `linkpoint.build-logic`, `linkpoint.lint-limiter`, `linkpoint.verification-dependencies`,
- * `linkpoint.git-hooks`, `linkpoint.spotless`, and `com.android.library` (relying on AGP 9
- * built-in Kotlin; intentionally omitting `linkpoint.kotlin-compile-limiter`,
+ * Applies `linkpoint.build-logic`, `linkpoint.lint-limiter`, `linkpoint.kotlin-compile-limiter`,
+ * `linkpoint.verification-dependencies`, `linkpoint.git-hooks`, `linkpoint.spotless`, and
+ * `com.android.library` (relying on AGP 9 built-in Kotlin; intentionally omitting
  * `linkpoint.robolectric-test-limiter`, `org.jetbrains.kotlin.android`, and
- * `org.jetbrains.kotlin.plugin.compose` so lightweight library modules compile and execute pure-JVM
- * unit tests concurrently without Compose IR or Robolectric overhead), and configures common SDK,
- * Java/Kotlin compiler, strict Android Lint, `import-build` gating, and pure-JVM unit-test
- * defaults.
+ * `org.jetbrains.kotlin.plugin.compose` so lightweight library modules execute pure-JVM unit tests
+ * concurrently without Compose IR or Robolectric overhead while still participating in the shared
+ * Kotlin compile concurrency budget), and configures common SDK, Java/Kotlin compiler, strict
+ * Android Lint, `import-build` gating, and pure-JVM unit-test defaults.
  *
  * Modules whose unit tests require Robolectric should opt in by also applying
  * `linkpoint.android-library-robolectric` ([AndroidLibraryRobolectricConventionPlugin]).
@@ -31,6 +31,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         target.pluginManager.apply("linkpoint.build-logic")
         target.pluginManager.apply("linkpoint.lint-limiter")
+        target.pluginManager.apply("linkpoint.kotlin-compile-limiter")
         target.pluginManager.apply("linkpoint.verification-dependencies")
         target.pluginManager.apply("linkpoint.git-hooks")
         target.pluginManager.apply("linkpoint.spotless")

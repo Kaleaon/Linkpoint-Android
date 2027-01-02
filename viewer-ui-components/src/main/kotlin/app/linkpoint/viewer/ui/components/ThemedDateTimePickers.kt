@@ -847,7 +847,7 @@ private fun DateTimePickerTriggerCard(
     val highContrast = LocalHighContrastEnabled.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val stateTokens = rememberThemedControlStateTokens()
-    val shape = look.inputShape
+    val shape = look.multilineInputShape
     val horizontalPadding = if (compactLayout) density.listSpacing else density.screenPadding
     ThemedSurface(
         onClick = onClick,

@@ -17,7 +17,7 @@ material {
         { type : float2,    name : uSunScreenPos },
         { type : float3,    name : uRayColor },
         { type : float,     name : uRayStrength },
-        { type : float,     name : uTime },
+        { type : float,     name : uTime, precision : high },
         { type : float,     name : uAspect },
         { type : sampler2d, name : uSceneDepthMap },
         { type : float,     name : uUseSceneDepth, default : 0.0 },

@@ -4,6 +4,8 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.mock.MockGrid
+import app.linkpoint.core.model.InventoryCreationKind
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryGuardException
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
@@ -22,10 +24,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -92,7 +97,7 @@ class CreationDestinationValidatorTest {
                 ),
             )
             onUdpPacket = { pkt ->
-                if (pkt.messageId == Msg.CreateInventoryItem) {
+                if (pkt.messageId == Msg.CreateInventoryItem || pkt.messageId == Msg.CreateLandmarkForEvent) {
                     createPackets.update { it + pkt.messageId }
                 }
             }
@@ -276,9 +281,24 @@ class CreationDestinationValidatorTest {
                     val _ = session.createWearableAsync(WearableType.SHIRT, folderId = lockedFolderId, name = "Locked Shirt")
                 }
 
+                // 10. Event landmark creation: explicit locked #RLV folder and symlink-locked default Landmarks folder
+                assertRlvaBlocked("#RLV/Outfits/Locked") {
+                    val _ = session.createLandmarkForEvent(
+                        eventId = 4242L,
+                        name = "Locked Explicit Event LM",
+                        targetFolderId = lockedFolderId,
+                    )
+                }
+                assertRlvaBlocked("#RLV/Outfits/Locked/LandmarksAlias") {
+                    val _ = session.createLandmarkForEvent(
+                        eventId = 4243L,
+                        name = "Locked Default Event LM",
+                    )
+                }
+
                 // Verify zero network traffic and zero synthetic pending creations across all blocked calls
                 assertTrue(
-                    "Expected zero CreateInventoryItem packets for blocked calls, saw ${createPackets.value}",
+                    "Expected zero CreateInventoryItem or CreateLandmarkForEvent packets for blocked calls, saw ${createPackets.value}",
                     createPackets.value.isEmpty(),
                 )
                 assertTrue(
@@ -290,7 +310,7 @@ class CreationDestinationValidatorTest {
                     session.pendingCreations.isEmpty(),
                 )
 
-                // 10. Control: creating a landmark in an unlocked personal folder succeeds while RLVa lock is active
+                // 11. Control: creating landmarks in an unlocked personal folder succeeds while RLVa lock is active
                 val createdLmId = session.createLandmarkHere(
                     customName = "Unlocked Spot",
                     addToFavorites = false,
@@ -301,6 +321,125 @@ class CreationDestinationValidatorTest {
                     "Expected synthetic landmark in unlocked folder",
                     session.inventory.value.items[unlockedFolderId].orEmpty().any { it.name == "Unlocked Spot" },
                 )
+                assertTrue(
+                    "Unlocked personal folder should allow event landmark creation",
+                    session.createLandmarkForEvent(
+                        eventId = 4244L,
+                        name = "Unlocked Event Spot",
+                        targetFolderId = unlockedFolderId,
+                    ),
+                )
+                val observedPackets = withTimeout(5_000L) {
+                    createPackets.first { Msg.CreateLandmarkForEvent in it }
+                }
+                assertTrue(
+                    "Expected CreateLandmarkForEvent packet for unlocked folder",
+                    Msg.CreateLandmarkForEvent in observedPackets,
+                )
+            } finally {
+                noticeJob.cancel()
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `createLandmarkForEvent rejects Library Trash and Current Outfit without sending packets`() = runBlocking {
+        val landmarkPackets = MutableStateFlow<List<Int>>(emptyList())
+        val unlockedFolderId = UUID(0, 7201)
+        val libraryRootId = UUID(0, 7202)
+        val libraryChildId = UUID(0, 7203)
+        val trashFolderId = UUID(0, 7204)
+        val cofFolderId = UUID(0, 7205)
+
+        MockGrid().apply {
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(unlockedFolderId, MockGrid.INV_ROOT, "Event Landmarks", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(trashFolderId, MockGrid.INV_ROOT, "Trash", typeDefault = 14),
+                MockGrid.MockInventoryFolderSpec(cofFolderId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = ViewerSession.FT_CURRENT_OUTFIT),
+            )
+            onUdpPacket = { pkt ->
+                if (pkt.messageId == Msg.CreateLandmarkForEvent) {
+                    landmarkPackets.update { it + pkt.messageId }
+                }
+            }
+        }.start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
+            val notices = mutableListOf<ViewerNotice>()
+            val noticeJob = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+                session.notices.collect { notices += it }
+            }
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(
+                        Grid("mock", "Mock", grid.loginUrl),
+                        "Test Resident",
+                        "pw",
+                        deviceId = "creation-dest-event-protected-test",
+                    ),
+                )
+                session.connect(login)
+
+                // Seed a Library root + child folder in inventory state so Library rejection is exercised.
+                session._inventory.update { inv ->
+                    inv.copy(
+                        libraryRootId = libraryRootId,
+                        folders = inv.folders + mapOf(
+                            libraryRootId to InventoryFolder(libraryRootId, UUID(0, 0), "Library", 8, 1),
+                            libraryChildId to InventoryFolder(libraryChildId, libraryRootId, "Library Landmarks", ViewerSession.FT_LANDMARK, 1),
+                        ),
+                    )
+                }
+
+                // Invalid eventId still returns false without throwing even when targeting a protected folder.
+                assertFalse(session.createLandmarkForEvent(0L, "Invalid Event", trashFolderId))
+
+                fun assertProtectedBlocked(expectedReason: SessionNoticeReason, expectedMessage: String, folderId: UUID) {
+                    val noticeCountBefore = notices.size
+                    try {
+                        val _ = session.createLandmarkForEvent(5150L, "Blocked Event", folderId)
+                        fail("Expected IllegalArgumentException for folder $folderId")
+                    } catch (e: IllegalArgumentException) {
+                        assertEquals(expectedMessage, e.message)
+                    }
+                    val newErrors = notices.drop(noticeCountBefore).filterIsInstance<ViewerNotice.Error>()
+                    assertTrue(
+                        "Expected ViewerNotice.Error with reason $expectedReason, got $newErrors",
+                        newErrors.any { it.typedReason == expectedReason && it.text == expectedMessage },
+                    )
+                }
+
+                assertProtectedBlocked(
+                    expectedReason = SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.LANDMARK),
+                    expectedMessage = "Cannot save landmarks inside the Library.",
+                    folderId = libraryChildId,
+                )
+                assertProtectedBlocked(
+                    expectedReason = SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.LANDMARK),
+                    expectedMessage = "Cannot save landmarks inside Trash.",
+                    folderId = trashFolderId,
+                )
+                assertProtectedBlocked(
+                    expectedReason = SessionNoticeReason.CannotCreateInCurrentOutfit,
+                    expectedMessage = "Cannot save landmarks inside Current Outfit.",
+                    folderId = cofFolderId,
+                )
+
+                assertTrue(
+                    "Expected zero CreateLandmarkForEvent packets for protected destinations, saw ${landmarkPackets.value}",
+                    landmarkPackets.value.isEmpty(),
+                )
+
+                // Control: unlocked personal folder succeeds and sends CreateLandmarkForEvent.
+                assertTrue(session.createLandmarkForEvent(5151L, "Allowed Event", unlockedFolderId))
+                val observed = withTimeout(5_000L) {
+                    landmarkPackets.first { it.isNotEmpty() }
+                }
+                assertEquals(listOf(Msg.CreateLandmarkForEvent), observed)
             } finally {
                 noticeJob.cancel()
                 session.logout()

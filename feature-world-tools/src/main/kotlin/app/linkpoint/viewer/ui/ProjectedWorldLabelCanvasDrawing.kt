@@ -12,7 +12,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.SpatialPinCategory
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
 import app.linkpoint.viewer.ui.components.drawLiquidGlassCanvasFrame
 import app.linkpoint.viewer.ui.components.drawMacAquaPorcelainCanvasFrame
@@ -173,12 +175,33 @@ fun DrawScope.drawProjectedLabelFrame(
                 alphaScale = alphaScale,
             )
             drawRect(color = fillColor, topLeft = topLeft, size = frameSize)
-            drawRect(
-                color = sharpBorderColor,
-                topLeft = topLeft,
-                size = frameSize,
-                style = Stroke(width = borderWidthPx),
-            )
+            if (!frameStyle.surfaceCornerFrame.ownsOuterBorder) {
+                drawRect(
+                    color = sharpBorderColor,
+                    topLeft = topLeft,
+                    size = frameSize,
+                    style = Stroke(width = borderWidthPx),
+                )
+            }
+            if (frameStyle.surfaceCornerFrame == SurfaceCornerFrame.ART_DECO_STEPPED_FRAME) {
+                val clampedScale = alphaScale.coerceIn(0f, 1f)
+                val steppedAccent = if (frameStyle.cornerFrameAccentColor != Color.Unspecified) {
+                    frameStyle.cornerFrameAccentColor.copy(
+                        alpha = (frameStyle.cornerFrameAccentColor.alpha * clampedScale).coerceIn(0f, 1f),
+                    )
+                } else {
+                    sharpBorderColor
+                }
+                drawArtDecoSteppedCornerFrame(
+                    left = left,
+                    top = top,
+                    width = width,
+                    height = height,
+                    borderColor = sharpBorderColor,
+                    accentColor = steppedAccent,
+                    borderWidthPx = borderWidthPx.coerceAtLeast(1.dp.toPx()),
+                )
+            }
         }
 
         HudOverlayCornerStyle.CHAMFER -> {

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -45,7 +45,6 @@ import app.linkpoint.viewer.data.GroupNotificationRule
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -62,11 +61,13 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
+import app.linkpoint.viewer.ui.components.ThemedRemovableTagChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.rememberBevelRaised
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.util.Locale
@@ -107,11 +108,25 @@ fun GroupNotificationRulesSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = stringResource(FeatureSocialR.string.group_notif_rules_title),
+        title = stringResource(FeatureSocialR.string.group_notif_rules_title),
+        subtitle = groupName,
         sheetState = sheetState,
+        headerActions = {
+            GroupNotificationRulesSnoozeAction(
+                activeSilenceRule = activeSilenceRule,
+                onQuickSnooze = { duration ->
+                    onQuickSnooze(duration)
+                    onDismiss()
+                },
+                onUnmute = {
+                    onUnmute()
+                    onDismiss()
+                },
+            )
+        },
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 260.dp * currentEffectiveFontScale().coerceAtLeast(1f),
+        compactBodyHeaderReserve = 180.dp * currentEffectiveFontScale().coerceAtLeast(1f),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("group_notif_rules_sheet"),
     ) {
@@ -132,6 +147,84 @@ fun GroupNotificationRulesSheet(
                 onDismiss()
             },
         )
+    }
+}
+
+@Composable
+private fun GroupNotificationRulesSnoozeAction(
+    activeSilenceRule: GroupSilenceRule?,
+    onQuickSnooze: (GroupSilenceDuration) -> Unit,
+    onUnmute: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val look = LocalLinkpointLook.current
+    var showSnoozeMenu by remember { mutableStateOf(false) }
+
+    Box {
+        Box(
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .clip(look.buttonShape)
+                .themedAudioClickable(role = Role.Button, shape = look.buttonShape) { showSnoozeMenu = true }
+                .padding(horizontal = density.controlHorizontalPadding)
+                .testTag("group_notif_rules_snooze_button"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(FeatureSocialR.string.group_notif_rules_snooze_action),
+                style = MaterialTheme.typography.labelLarge,
+                color = cs.primary,
+            )
+        }
+        ThemedDropdownMenu(
+            expanded = showSnoozeMenu,
+            onDismissRequest = { showSnoozeMenu = false },
+            modifier = Modifier.testTag("group_notif_rules_snooze_menu"),
+        ) {
+            if (activeSilenceRule != null) {
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(ViewerResourceBridge.stringResByName("group_mute_option_unmute", "Unmute"))) },
+                    onClick = {
+                        showSnoozeMenu = false
+                        onUnmute()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_notif_rules_snooze_unmute"),
+                )
+            }
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(FeatureSocialR.string.group_mute_option_15m)) },
+                onClick = {
+                    showSnoozeMenu = false
+                    onQuickSnooze(GroupSilenceDuration.FIFTEEN_MINUTES)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_notif_rules_snooze_15m"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(ViewerResourceBridge.stringResByName("group_mute_option_1h", "Snooze 1 hour"))) },
+                onClick = {
+                    showSnoozeMenu = false
+                    onQuickSnooze(GroupSilenceDuration.ONE_HOUR)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_notif_rules_snooze_1h"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(FeatureSocialR.string.group_mute_option_until_relog)) },
+                onClick = {
+                    showSnoozeMenu = false
+                    onQuickSnooze(GroupSilenceDuration.UNTIL_RELOG)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_notif_rules_snooze_until_relog"),
+            )
+        }
     }
 }
 
@@ -182,7 +275,6 @@ fun GroupNotificationRulesSheetContent(
         mutableStateOf(KeywordAlertMatcher.parseKeywords(initialRule.positiveKeywords))
     }
     var watchedDraft by remember { mutableStateOf("") }
-    var showSnoozeMenu by remember { mutableStateOf(false) }
     var quietHoursExpanded by remember(initialRule) {
         mutableStateOf(isGroupNotificationRuleSectionDefaultExpanded("quietHours"))
     }
@@ -210,114 +302,6 @@ fun GroupNotificationRulesSheetContent(
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // Header: Title, group name, and top-right Snooze button
-        val stackHeader = currentEffectiveFontScale() >= 1.5f
-        val titleBlock: @Composable (Modifier) -> Unit = { titleModifier ->
-            Column(modifier = titleModifier) {
-                Text(
-                    text = stringResource(FeatureSocialR.string.group_notif_rules_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                )
-                Text(
-                    text = groupName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-        val snoozeButtonBlock: @Composable () -> Unit = {
-            Box {
-                Box(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(look.buttonShape)
-                        .themedAudioClickable(role = Role.Button, shape = look.buttonShape) { showSnoozeMenu = true }
-                        .padding(horizontal = density.controlHorizontalPadding)
-                        .testTag("group_notif_rules_snooze_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(FeatureSocialR.string.group_notif_rules_snooze_action),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = cs.primary,
-                    )
-                }
-                ThemedDropdownMenu(
-                    expanded = showSnoozeMenu,
-                    onDismissRequest = { showSnoozeMenu = false },
-                    modifier = Modifier.testTag("group_notif_rules_snooze_menu"),
-                ) {
-                    if (activeSilenceRule != null) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(ViewerResourceBridge.stringResByName("group_mute_option_unmute", "Unmute"))) },
-                            onClick = {
-                                showSnoozeMenu = false
-                                onUnmute()
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("group_notif_rules_snooze_unmute"),
-                        )
-                    }
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(FeatureSocialR.string.group_mute_option_15m)) },
-                        onClick = {
-                            showSnoozeMenu = false
-                            onQuickSnooze(GroupSilenceDuration.FIFTEEN_MINUTES)
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("group_notif_rules_snooze_15m"),
-                    )
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(ViewerResourceBridge.stringResByName("group_mute_option_1h", "Snooze 1 hour"))) },
-                        onClick = {
-                            showSnoozeMenu = false
-                            onQuickSnooze(GroupSilenceDuration.ONE_HOUR)
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("group_notif_rules_snooze_1h"),
-                    )
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(FeatureSocialR.string.group_mute_option_until_relog)) },
-                        onClick = {
-                            showSnoozeMenu = false
-                            onQuickSnooze(GroupSilenceDuration.UNTIL_RELOG)
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("group_notif_rules_snooze_until_relog"),
-                    )
-                }
-            }
-        }
-        if (stackHeader) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.screenPadding, vertical = density.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
-            ) {
-                titleBlock(Modifier.fillMaxWidth())
-                snoozeButtonBlock()
-            }
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.screenPadding, vertical = density.listSpacing),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                titleBlock(Modifier.weight(1f))
-                snoozeButtonBlock()
-            }
-        }
-
         // Scrollable body
         Column(
             modifier = Modifier
@@ -562,10 +546,17 @@ private fun DeliveryModeOptionCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val bevelRaised = rememberBevelRaised(
+        look = look,
+        interactionSource = interactionSource,
+        selectedOrActive = selected,
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = if (selected) cs.secondaryContainer else cs.surfaceContainer,
+        bevelRaised = bevelRaised,
         modifier = Modifier.fillMaxWidth(),
     ) {
         ThemedRadioRow(
@@ -573,6 +564,7 @@ private fun DeliveryModeOptionCard(
             summary = subtitle,
             selected = selected,
             onClick = onClick,
+            interactionSource = interactionSource,
             modifier = Modifier.testTag(testTag),
         )
     }
@@ -641,37 +633,12 @@ private fun KeywordChipEditorSection(
             ) {
                 for (word in chips) {
                     val removeCd = stringResource(FeatureSocialR.string.group_notif_keyword_remove_cd, word)
-                    ThemedSurface(
-                        onClick = { onRemoveChip(word) },
-                        role = ThemedSurfaceRole.BADGE,
-                        shape = look.badgeShape,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .semantics(mergeDescendants = true) { contentDescription = removeCd }
-                            .testTag("$chipTestTagPrefix${word.lowercase(Locale.ROOT)}"),
-                    ) {
-                        val contentCs = MaterialTheme.colorScheme
-                        Row(
-                            modifier = Modifier.padding(
-                                horizontal = density.controlHorizontalPadding,
-                                vertical = density.compactSpacing,
-                            ),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                        ) {
-                            Text(
-                                text = word,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = contentCs.onSurface,
-                            )
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = null,
-                                tint = contentCs.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
+                    ThemedRemovableTagChip(
+                        label = word,
+                        removeContentDescription = removeCd,
+                        onRemove = { onRemoveChip(word) },
+                        modifier = Modifier.testTag("$chipTestTagPrefix${word.lowercase(Locale.ROOT)}"),
+                    )
                 }
             }
         }

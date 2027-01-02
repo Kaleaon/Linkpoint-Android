@@ -7,7 +7,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -39,6 +43,8 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CancellationException
@@ -72,10 +78,16 @@ class EepEditorDialogRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun mountConstrainedEepEditor(heightDp: Int = 480) {
+    private fun mountConstrainedEepEditor(
+        heightDp: Int = 480,
+        layout: LayoutPack = LayoutPacks.DEFAULT,
+    ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = layout,
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -337,6 +349,56 @@ class EepEditorDialogRobolectricTest {
         val _ = composeRule.onNodeWithTag("eep_open_save_dialog_button").assertIsDisplayed().performClick()
         val _ = composeRule.onNodeWithTag("eep_save_target_day_cycle").assertIsSelected()
         val _ = composeRule.onNodeWithTag("eep_save_target_sky").assertIsNotSelected()
+        val _ = composeRule.onNodeWithTag("eep_save_cancel").performClick()
+    }
+
+    @Test
+    fun metroLayoutRendersLowercasePivotHeadersAndRoleSemanticsForTrackAndSaveTargetSelectors() {
+        mountConstrainedEepEditor(heightDp = 560, layout = LayoutPacks.METRO)
+
+        val _ = composeRule.onNodeWithTag("eep_tab_day_cycle")
+            .assertTextEquals("day cycle")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("eep_track_0")
+            .assertIsDisplayed()
+            .assertTextEquals("water")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("eep_track_1")
+            .assertIsDisplayed()
+            .assertTextEquals("ground")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assertHeightIsAtLeast(48.dp)
+
+        val _ = composeRule.onNodeWithTag("eep_open_save_dialog_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("eep_save_target_day_cycle")
+            .assertIsDisplayed()
+            .assertIsSelected()
+            .assertTextEquals("day cycle")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("eep_save_target_sky")
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+            .assertTextEquals("sky")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("eep_save_target_water")
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+            .assertTextEquals("water")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assertHeightIsAtLeast(48.dp)
+
+        val _ = composeRule.onNodeWithTag("eep_save_target_water").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("eep_save_target_water").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("eep_save_target_day_cycle").assertIsNotSelected()
         val _ = composeRule.onNodeWithTag("eep_save_cancel").performClick()
     }
 

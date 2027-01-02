@@ -505,12 +505,12 @@ class SharedRenderResourcePool(
             newMaxBytes = profile.splitSheenPackCacheBytes,
         )
         clearcoatIridescencePackCache.resize(
-            newMaxEntries = profile.ormRepackPackCacheEntries,
-            newMaxBytes = profile.ormRepackPackCacheBytes,
+            newMaxEntries = profile.clearcoatIridescencePackCacheEntries,
+            newMaxBytes = profile.clearcoatIridescencePackCacheBytes,
         )
         diffuseTransmissionPackCache.resize(
-            newMaxEntries = profile.splitSpecularPackCacheEntries,
-            newMaxBytes = profile.splitSpecularPackCacheBytes,
+            newMaxEntries = profile.diffuseTransmissionPackCacheEntries,
+            newMaxBytes = profile.diffuseTransmissionPackCacheBytes,
         )
         synchronized(workerConcurrencyLock) {
             val tierWorkers = SharedFramePacingCoordinator.workerCountForDeviceTier(profile.deviceTier)

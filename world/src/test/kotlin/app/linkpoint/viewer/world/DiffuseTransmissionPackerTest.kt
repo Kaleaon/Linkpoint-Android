@@ -8,9 +8,13 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.world.shared.ClearcoatIridescencePackCache
 import app.linkpoint.viewer.world.shared.DiffuseTransmissionChannelMask
 import app.linkpoint.viewer.world.shared.DiffuseTransmissionPackCache
 import app.linkpoint.viewer.world.shared.DiffuseTransmissionPackKey
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.canPackDiffuseTransmissionTransforms
 import app.linkpoint.viewer.world.shared.packDiffuseTransmissionRgba
@@ -510,6 +514,73 @@ class DiffuseTransmissionPackerTest {
             assertNull(cache.get(key))
         } finally {
             cache.close()
+        }
+    }
+
+    @Test
+    fun `clearcoatIridescence and diffuseTransmission caches use dedicated defaults and SharedRenderResourcePool budget fields`() {
+        assertEquals(
+            RenderMemoryBudget.DEFAULT_MAX_CLEARCOAT_IRIDESCENCE_PACK_ENTRIES,
+            ClearcoatIridescencePackCache.DEFAULT_MAX_ENTRIES,
+        )
+        assertEquals(
+            RenderMemoryBudget.DEFAULT_MAX_CLEARCOAT_IRIDESCENCE_PACK_BYTES,
+            ClearcoatIridescencePackCache.DEFAULT_MAX_BYTES,
+        )
+        assertEquals(
+            RenderMemoryBudget.DEFAULT_MAX_DIFFUSE_TRANSMISSION_PACK_ENTRIES,
+            DiffuseTransmissionPackCache.DEFAULT_MAX_ENTRIES,
+        )
+        assertEquals(
+            RenderMemoryBudget.DEFAULT_MAX_DIFFUSE_TRANSMISSION_PACK_BYTES,
+            DiffuseTransmissionPackCache.DEFAULT_MAX_BYTES,
+        )
+        assertEquals(
+            RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_ENTRIES,
+            FilamentClearcoatIridescenceCache.DEFAULT_MAX_ENTRIES,
+        )
+        assertEquals(
+            RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_BYTES,
+            FilamentClearcoatIridescenceCache.DEFAULT_MAX_BYTES,
+        )
+        assertEquals(
+            RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_ENTRIES,
+            FilamentDiffuseTransmissionCache.DEFAULT_MAX_ENTRIES,
+        )
+        assertEquals(
+            RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_BYTES,
+            FilamentDiffuseTransmissionCache.DEFAULT_MAX_BYTES,
+        )
+
+        val baseProfile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * 1024L * 1024L,
+            totalDeviceRamBytes = 8L * 1024L * 1024L * 1024L,
+            vramBudgetMb = 256,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val distinctProfile = baseProfile.copy(
+            ormRepackPackCacheEntries = 14,
+            ormRepackPackCacheBytes = 7L * 1024L * 1024L,
+            splitSpecularPackCacheEntries = 28,
+            splitSpecularPackCacheBytes = 14L * 1024L * 1024L,
+            clearcoatIridescencePackCacheEntries = 9,
+            clearcoatIridescencePackCacheBytes = 3L * 1024L * 1024L,
+            diffuseTransmissionPackCacheEntries = 13,
+            diffuseTransmissionPackCacheBytes = 5L * 1024L * 1024L,
+        )
+        val pool = SharedRenderResourcePool()
+        try {
+            pool.applyBudgetProfile(distinctProfile)
+            assertEquals(14, pool.ormRepackPackCache.maxEntries)
+            assertEquals(7L * 1024L * 1024L, pool.ormRepackPackCache.maxBytes)
+            assertEquals(28, pool.splitSpecularPackCache.maxEntries)
+            assertEquals(14L * 1024L * 1024L, pool.splitSpecularPackCache.maxBytes)
+            assertEquals(9, pool.clearcoatIridescencePackCache.maxEntries)
+            assertEquals(3L * 1024L * 1024L, pool.clearcoatIridescencePackCache.maxBytes)
+            assertEquals(13, pool.diffuseTransmissionPackCache.maxEntries)
+            assertEquals(5L * 1024L * 1024L, pool.diffuseTransmissionPackCache.maxBytes)
+        } finally {
+            pool.shutdown()
         }
     }
 }

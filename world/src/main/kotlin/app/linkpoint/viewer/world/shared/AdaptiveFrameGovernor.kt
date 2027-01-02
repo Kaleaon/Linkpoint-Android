@@ -124,6 +124,13 @@ class AdaptiveFrameGovernor(
         val degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.DEFAULT,
         val avatarLodScaleMultiplier: Float = lodScaleMultiplier,
         val avatarDrawDistanceScale: Float = drawDistanceScale,
+        val safetyConserveActive: Boolean = false,
+        val allowAvatarSecondaryMaterialMaps: Boolean = allowSecondaryMaterialMaps,
+        val worldAnimeshCapScale: Float = when (tier) {
+            BudgetTier.FULL -> 1.0f
+            BudgetTier.BALANCED -> 0.75f
+            BudgetTier.CONSERVE -> 0.50f
+        },
     ) {
         /**
          * Combine this governor snapshot's budget tier with live Battery Saver, thermal throttling,
@@ -133,11 +140,13 @@ class AdaptiveFrameGovernor(
             batterySaverEnabled: Boolean = false,
             thermalThrottling: Boolean = false,
             gpuOverloaded: Boolean = false,
+            thermalPreThrottle: Boolean = false,
         ): FilamentPowerLoadPolicy = FilamentRenderPolicy.resolvePowerLoadPolicy(
             batterySaverEnabled = batterySaverEnabled,
             gpuOverloaded = gpuOverloaded,
             thermalThrottling = thermalThrottling,
             conserveMode = tier == BudgetTier.CONSERVE,
+            thermalPreThrottle = thermalPreThrottle,
         )
     }
 
@@ -149,6 +158,9 @@ class AdaptiveFrameGovernor(
 
     @Volatile
     private var latestThermalPressure: ThermalPressure = ThermalPressure.NONE
+
+    @Volatile
+    private var latestBatterySaverEnabled: Boolean = false
 
     private val initialTier: BudgetTier
         get() = if (activeDeviceTier == DeviceTier.CONSTRAINED) {
@@ -168,6 +180,7 @@ class AdaptiveFrameGovernor(
     fun reset() {
         val startTier = initialTier
         latestThermalPressure = ThermalPressure.NONE
+        latestBatterySaverEnabled = false
         currentTier = startTier
         emaFrameMs = 16.0f
         overloadedFrames = 0
@@ -217,6 +230,7 @@ class AdaptiveFrameGovernor(
         frameSkipped: Boolean = false,
     ): BudgetSnapshot {
         latestThermalPressure = thermalPressure
+        latestBatterySaverEnabled = batterySaverEnabled
         val safeTargetFps = targetFps.coerceIn(24f, 144f)
         val targetMs = 1000f / safeTargetFps
         val severeStall = !frameSkipped && frameDurationNanos > MAX_FRAME_SAMPLE_NANOS
@@ -293,6 +307,7 @@ class AdaptiveFrameGovernor(
         targetMs = targetMs,
         deviceTier = activeDeviceTier,
         thermalPressure = latestThermalPressure,
+        batterySaverEnabled = latestBatterySaverEnabled,
         degradationPriority = activeDegradationPriority,
     )
 
@@ -304,12 +319,14 @@ class AdaptiveFrameGovernor(
             thermalPressure: ThermalPressure = ThermalPressure.NONE,
             emaMs: Float = 16.0f,
             targetMs: Float = 16.67f,
+            batterySaverEnabled: Boolean = false,
         ): BudgetSnapshot = buildSnapshot(
             tier = tier,
             emaMs = emaMs,
             targetMs = targetMs,
             deviceTier = deviceTier,
             thermalPressure = thermalPressure,
+            batterySaverEnabled = batterySaverEnabled,
             degradationPriority = degradationPriority,
         )
 
@@ -319,6 +336,7 @@ class AdaptiveFrameGovernor(
             targetMs: Float,
             deviceTier: DeviceTier,
             thermalPressure: ThermalPressure,
+            batterySaverEnabled: Boolean,
             degradationPriority: GovernorDegradationPriority,
         ): BudgetSnapshot = when (tier) {
             BudgetTier.FULL -> BudgetSnapshot(
@@ -354,11 +372,14 @@ class AdaptiveFrameGovernor(
                 allowDynamicIblRebuilds = true,
                 flexiStepDivisor = SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR,
                 allowSecondaryMaterialMaps = true,
+                allowAvatarSecondaryMaterialMaps = true,
+                safetyConserveActive = false,
                 secondaryMapDimensionDivisor = RenderTierPolicy.STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR,
                 secondaryMapMaxDimension = RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
                 drawnObjectsScale = 1.0f,
                 avatarComplexityScale = 1.0f,
                 crowdCapScale = 1.0f,
+                worldAnimeshCapScale = 1.0f,
                 maxNonImpostorAvatarsCeiling = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
                 maxActiveWorldAnimeshCeiling = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
                 minWorldGeometryShareFloor = RenderTierPolicy.UNRESTRICTED_MIN_WORLD_GEOMETRY_SHARE,
@@ -368,6 +389,10 @@ class AdaptiveFrameGovernor(
             BudgetTier.BALANCED -> {
                 val allowPredictivePreloads =
                     deviceTier != DeviceTier.CONSTRAINED && thermalPressure == ThermalPressure.NONE
+                val useProtectWorldBalancedCeilings =
+                    degradationPriority == GovernorDegradationPriority.PROTECT_WORLD &&
+                        deviceTier != DeviceTier.CONSTRAINED &&
+                        thermalPressure == ThermalPressure.NONE
                 val drawDistanceScale = when (degradationPriority) {
                     GovernorDegradationPriority.BALANCED -> 0.80f
                     GovernorDegradationPriority.PROTECT_AVATARS -> 0.65f
@@ -403,6 +428,11 @@ class AdaptiveFrameGovernor(
                     GovernorDegradationPriority.PROTECT_AVATARS -> 1.0f
                     GovernorDegradationPriority.PROTECT_WORLD -> 0.60f
                 }
+                val worldAnimeshCapScale = when (degradationPriority) {
+                    GovernorDegradationPriority.BALANCED -> 0.75f
+                    GovernorDegradationPriority.PROTECT_AVATARS -> 0.60f
+                    GovernorDegradationPriority.PROTECT_WORLD -> 1.0f
+                }
                 BudgetSnapshot(
                     tier = tier,
                     emaFrameTimeMs = emaMs,
@@ -414,7 +444,7 @@ class AdaptiveFrameGovernor(
                     maxCreatePerSync = 14,
                     lodScaleMultiplier = lodScaleMultiplier,
                     avatarLodScaleMultiplier = avatarLodScaleMultiplier,
-                    maxParticles = 768,
+                    maxParticles = if (useProtectWorldBalancedCeilings) 1152 else 768,
                     particleStepDivisor = 2,
                     distantDiscardBoost = 1,
                     preferCompactOpaqueRgb565 = deviceTier == DeviceTier.CONSTRAINED,
@@ -423,12 +453,12 @@ class AdaptiveFrameGovernor(
                     dynamicResMinScale = 0.60f,
                     drawDistanceScale = drawDistanceScale,
                     avatarDrawDistanceScale = avatarDrawDistanceScale,
-                    sunCascadeReduction = 1,
+                    sunCascadeReduction = if (useProtectWorldBalancedCeilings) 0 else 1,
                     allowSpotShadows = false,
-                    allowWaterRefraction = false,
+                    allowWaterRefraction = useProtectWorldBalancedCeilings,
                     allowLocalProbeCapture = false,
                     allowPlanarMirrors = false,
-                    localLightScale = 0.5f,
+                    localLightScale = if (useProtectWorldBalancedCeilings) 0.75f else 0.5f,
                     allowProjectorPrefetch = true,
                     weatherDropScale = 0.5f,
                     weatherShelterCheckIntervalScale = 2.0f,
@@ -436,11 +466,14 @@ class AdaptiveFrameGovernor(
                     allowDynamicIblRebuilds = true,
                     flexiStepDivisor = SharedFlexiblePrimPolicy.BALANCED_STEP_DIVISOR,
                     allowSecondaryMaterialMaps = true,
+                    allowAvatarSecondaryMaterialMaps = true,
+                    safetyConserveActive = false,
                     secondaryMapDimensionDivisor = RenderTierPolicy.STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR,
                     secondaryMapMaxDimension = RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
                     drawnObjectsScale = drawnObjectsScale,
                     avatarComplexityScale = avatarComplexityScale,
                     crowdCapScale = crowdCapScale,
+                    worldAnimeshCapScale = worldAnimeshCapScale,
                     maxNonImpostorAvatarsCeiling = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
                     maxActiveWorldAnimeshCeiling = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
                     minWorldGeometryShareFloor = RenderTierPolicy.UNRESTRICTED_MIN_WORLD_GEOMETRY_SHARE,
@@ -449,6 +482,16 @@ class AdaptiveFrameGovernor(
             }
 
             BudgetTier.CONSERVE -> {
+                val safetyConserveActive =
+                    batterySaverEnabled || thermalPressure == ThermalPressure.THROTTLING
+                val useProtectAvatarsConserveCeilings =
+                    degradationPriority == GovernorDegradationPriority.PROTECT_AVATARS &&
+                        !safetyConserveActive &&
+                        deviceTier != DeviceTier.CONSTRAINED
+                val useProtectWorldConserveCeilings =
+                    degradationPriority == GovernorDegradationPriority.PROTECT_WORLD &&
+                        !safetyConserveActive &&
+                        deviceTier != DeviceTier.CONSTRAINED
                 val drawDistanceScale = when (degradationPriority) {
                     GovernorDegradationPriority.BALANCED -> 0.60f
                     GovernorDegradationPriority.PROTECT_AVATARS -> 0.48f
@@ -484,12 +527,54 @@ class AdaptiveFrameGovernor(
                     GovernorDegradationPriority.PROTECT_AVATARS -> 0.75f
                     GovernorDegradationPriority.PROTECT_WORLD -> 0.40f
                 }
-                val minWorldGeometryShareFloor = when (degradationPriority) {
-                    GovernorDegradationPriority.PROTECT_AVATARS -> RenderTierPolicy.PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE
+                val worldAnimeshCapScale = when (degradationPriority) {
+                    GovernorDegradationPriority.BALANCED -> 0.50f
+                    GovernorDegradationPriority.PROTECT_AVATARS -> 0.40f
+                    GovernorDegradationPriority.PROTECT_WORLD -> 0.75f
+                }
+                val minWorldGeometryShareFloor = when {
+                    degradationPriority == GovernorDegradationPriority.PROTECT_AVATARS ->
+                        RenderTierPolicy.PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE
 
-                    GovernorDegradationPriority.BALANCED,
-                    GovernorDegradationPriority.PROTECT_WORLD,
-                    -> RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE
+                    useProtectWorldConserveCeilings ->
+                        RenderTierPolicy.PROTECT_WORLD_MIN_WORLD_GEOMETRY_SHARE
+
+                    else -> RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE
+                }
+                val maxNonImpostorAvatarsCeiling = if (useProtectAvatarsConserveCeilings) {
+                    RenderTierPolicy.PROTECT_AVATARS_CONSERVE_MAX_NON_IMPOSTOR_AVATARS
+                } else {
+                    RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS
+                }
+                val maxActiveWorldAnimeshCeiling = if (useProtectWorldConserveCeilings) {
+                    RenderTierPolicy.PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH
+                } else {
+                    RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH
+                }
+                val exemptMaxAvatarComplexityCeiling = if (useProtectAvatarsConserveCeilings) {
+                    RenderTierPolicy.PROTECT_AVATARS_CONSERVE_EXEMPT_MAX_AVATAR_COMPLEXITY
+                } else {
+                    RenderTierPolicy.CONSERVE_EXEMPT_MAX_AVATAR_COMPLEXITY
+                }
+                val maxMorphedRemoteAvatarsCeiling = if (useProtectAvatarsConserveCeilings) {
+                    RenderTierPolicy.PROTECT_AVATARS_CONSERVE_MAX_MORPHED_REMOTE_AVATARS
+                } else {
+                    RenderTierPolicy.CONSERVE_MAX_MORPHED_REMOTE_AVATARS
+                }
+                val avatarMorphMaxDistanceCeilingMeters = if (useProtectAvatarsConserveCeilings) {
+                    RenderTierPolicy.PROTECT_AVATARS_CONSERVE_AVATAR_MORPH_MAX_DISTANCE_METERS
+                } else {
+                    RenderTierPolicy.CONSERVE_AVATAR_MORPH_MAX_DISTANCE_METERS
+                }
+                val maxAvatarLodFactorCeiling = if (useProtectAvatarsConserveCeilings) {
+                    RenderTierPolicy.PROTECT_AVATARS_CONSERVE_MAX_AVATAR_LOD_FACTOR
+                } else {
+                    RenderTierPolicy.CONSERVE_MAX_AVATAR_LOD_FACTOR
+                }
+                val maxAttachmentsPerAvatarCeiling = if (useProtectAvatarsConserveCeilings) {
+                    RenderTierPolicy.PROTECT_AVATARS_CONSERVE_MAX_ATTACHMENTS_PER_AVATAR
+                } else {
+                    RenderTierPolicy.CONSERVE_MAX_ATTACHMENTS_PER_AVATAR
                 }
                 BudgetSnapshot(
                     tier = tier,
@@ -502,8 +587,8 @@ class AdaptiveFrameGovernor(
                     maxCreatePerSync = 8,
                     lodScaleMultiplier = lodScaleMultiplier,
                     avatarLodScaleMultiplier = avatarLodScaleMultiplier,
-                    maxParticles = 384,
-                    particleStepDivisor = 3,
+                    maxParticles = if (useProtectWorldConserveCeilings) 768 else 384,
+                    particleStepDivisor = if (useProtectWorldConserveCeilings) 2 else 3,
                     distantDiscardBoost = 2,
                     preferCompactOpaqueRgb565 = true,
                     predictivePreloadsAllowed = false,
@@ -511,27 +596,35 @@ class AdaptiveFrameGovernor(
                     dynamicResMinScale = 0.50f,
                     drawDistanceScale = drawDistanceScale,
                     avatarDrawDistanceScale = avatarDrawDistanceScale,
-                    sunCascadeReduction = 2,
+                    sunCascadeReduction = if (useProtectWorldConserveCeilings) 1 else 2,
                     allowSpotShadows = false,
                     allowWaterRefraction = false,
                     allowLocalProbeCapture = false,
                     allowPlanarMirrors = false,
-                    localLightScale = 0.25f,
+                    localLightScale = if (useProtectWorldConserveCeilings) 0.50f else 0.25f,
                     allowProjectorPrefetch = false,
                     weatherDropScale = 0.0f,
                     weatherShelterCheckIntervalScale = 4.0f,
                     allowOptionalPostFx = false,
                     allowDynamicIblRebuilds = false,
                     flexiStepDivisor = SharedFlexiblePrimPolicy.CONSERVE_STEP_DIVISOR,
-                    allowSecondaryMaterialMaps = false,
+                    allowSecondaryMaterialMaps = useProtectWorldConserveCeilings,
+                    allowAvatarSecondaryMaterialMaps = useProtectAvatarsConserveCeilings,
+                    safetyConserveActive = safetyConserveActive,
                     secondaryMapDimensionDivisor = RenderTierPolicy.CONSTRAINED_SECONDARY_MAP_DIMENSION_DIVISOR,
                     secondaryMapMaxDimension = RenderTierPolicy.CONSTRAINED_SECONDARY_MAP_MAX_DIMENSION,
                     drawnObjectsScale = drawnObjectsScale,
                     avatarComplexityScale = avatarComplexityScale,
                     crowdCapScale = crowdCapScale,
-                    maxNonImpostorAvatarsCeiling = RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS,
-                    maxActiveWorldAnimeshCeiling = RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+                    worldAnimeshCapScale = worldAnimeshCapScale,
+                    maxNonImpostorAvatarsCeiling = maxNonImpostorAvatarsCeiling,
+                    maxActiveWorldAnimeshCeiling = maxActiveWorldAnimeshCeiling,
                     minWorldGeometryShareFloor = minWorldGeometryShareFloor,
+                    exemptMaxAvatarComplexityCeiling = exemptMaxAvatarComplexityCeiling,
+                    maxMorphedRemoteAvatarsCeiling = maxMorphedRemoteAvatarsCeiling,
+                    avatarMorphMaxDistanceCeilingMeters = avatarMorphMaxDistanceCeilingMeters,
+                    maxAvatarLodFactorCeiling = maxAvatarLodFactorCeiling,
+                    maxAttachmentsPerAvatarCeiling = maxAttachmentsPerAvatarCeiling,
                     degradationPriority = degradationPriority,
                 )
             }

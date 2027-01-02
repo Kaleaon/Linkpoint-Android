@@ -629,4 +629,35 @@ class EnvironmentPerFrameAnimationTest {
         assertEquals(frozenDeltaX + 0.5 * scrollRate[0] / 100.0, state.cloudScrollDelta[0], 1e-9)
         assertEquals(frozenDeltaY + 0.5 * scrollRate[1] / 100.0, state.cloudScrollDelta[1], 1e-9)
     }
+
+    @Test
+    fun `resolveHorizonAttenuatedSunIntensity fades smoothly to zero across horizon handoff`() {
+        val sky = Env.DEFAULT_SKY
+        val baseSun = 100_000f
+        val steps = (10 downTo -10).map { it * 0.01 }
+        var prevIntensity: Float? = null
+
+        for (z in steps) {
+            val horiz = kotlin.math.sqrt(1.0 - z * z)
+            val state = Env.skyState(sky, doubleArrayOf(horiz, 0.0, z), doubleArrayOf(-horiz, 0.0, -z))
+            val intensity = resolveHorizonAttenuatedSunIntensity(
+                sky = sky,
+                baseSunIntensity = baseSun,
+                lightningBoost = 0f,
+                horizonIntensityFactor = state.horizonLightIntensityFactor.toFloat(),
+            )
+
+            if (kotlin.math.abs(z) < 1e-9) {
+                assertEquals("directional sun intensity must reach 0 at horizon swap", 0f, intensity, 1e-3f)
+            } else if (kotlin.math.abs(z) >= Env.HORIZON_TWILIGHT_BAND) {
+                assertEquals("outside horizon band intensity must stay full", baseSun, intensity, 1e-2f)
+            }
+
+            prevIntensity?.let { prev ->
+                val delta = kotlin.math.abs(intensity - prev)
+                assertTrue("directional intensity jumped by $delta at z=$z", delta < baseSun * 0.25f)
+            }
+            prevIntensity = intensity
+        }
+    }
 }

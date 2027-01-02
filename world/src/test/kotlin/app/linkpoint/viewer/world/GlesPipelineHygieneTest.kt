@@ -28,9 +28,11 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
+import app.linkpoint.viewer.world.gles.GlesDrawShadowState
 import app.linkpoint.viewer.world.gles.GlesEglErrorPolicy
 import app.linkpoint.viewer.world.gles.GlesEglStatus
 import app.linkpoint.viewer.world.gles.GlesLegacyBumpCache
+import app.linkpoint.viewer.world.gles.GlesMeshBuffer
 import app.linkpoint.viewer.world.gles.GlesOffscreenFormatPolicy
 import app.linkpoint.viewer.world.gles.GlesPostBloomPass
 import app.linkpoint.viewer.world.gles.GlesProgram
@@ -45,6 +47,7 @@ import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.gles.MAX_GL_ERROR_DRAIN_ITERATIONS
 import app.linkpoint.viewer.world.gles.allocateShadowDepthTextureWithFallback
+import app.linkpoint.viewer.world.gles.bindBucketItemMaterial
 import app.linkpoint.viewer.world.gles.syncVSyncAndDisplayInfo
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -739,6 +742,85 @@ class GlesPipelineHygieneTest {
         val mapped = floatArrayOf(0.7f, 0.6f, 0.5f)
         assertSame(lin, GlesSkyColorPolicy.selectHorizonZenith(lin, mapped, directToneMap = false))
         assertSame(mapped, GlesSkyColorPolicy.selectHorizonZenith(lin, mapped, directToneMap = true))
+    }
+
+    @Test
+    fun skyColorPolicyAttenuatesSceneLightAcrossHorizonTwilightHandoff() {
+        val baseSample = RegionEnvironment(cycle = null, dayLength = 14400.0, dayOffset = 0.0).sample(0.0)
+        val lightDiffuse = doubleArrayOf(0.40, 0.50, 0.80)
+        val sunDiffuse = doubleArrayOf(1.0, 0.85, 0.60)
+
+        fun stateAtSunZ(sunZ: Double): SkyState = SkyState(
+            sunDirection = doubleArrayOf(1.0, 0.0, sunZ),
+            moonDirection = doubleArrayOf(0.0, 0.3, 0.95),
+            sunUp = sunZ >= 0.0,
+            moonUp = true,
+            lightDirection = if (sunZ >= 0.0) doubleArrayOf(1.0, 0.0, sunZ) else doubleArrayOf(0.0, 0.3, 0.95),
+            lightDiffuse = lightDiffuse,
+            sunMoonGlowFactor = 0.5,
+            sunDiffuse = sunDiffuse,
+            sunAmbient = baseSample.state.sunAmbient,
+            moonDiffuse = lightDiffuse,
+            moonAmbient = baseSample.state.moonAmbient,
+        )
+
+        // Exact horizon (sunDirection[2] == 0.0) fades directional sceneLightColor to zero
+        // while keeping sunColor derived from unattenuated sunDiffuse.
+        val horizonState = stateAtSunZ(0.0)
+        val horizonSample = EnvSample(baseSample.sky, baseSample.water, horizonState, estimated = false)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f), GlesSkyColorPolicy.resolveSceneLightColor(horizonState), 1e-6f)
+        val horizonOffscreen = GlesSkyColorPolicy.resolve(horizonSample, directToneMap = false)
+        val horizonDirect = GlesSkyColorPolicy.resolve(horizonSample, directToneMap = true)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f), horizonOffscreen.sceneLightColor, 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f), horizonDirect.sceneLightColor, 1e-6f)
+        assertArrayEquals(floatArrayOf(1.0f, 0.85f, 0.60f), horizonOffscreen.sunColor, 1e-5f)
+        val expectedMappedSun = Env.toneMapSky(sunDiffuse)
+        assertArrayEquals(
+            floatArrayOf(
+                expectedMappedSun[0].toFloat(),
+                expectedMappedSun[1].toFloat(),
+                expectedMappedSun[2].toFloat(),
+            ),
+            horizonDirect.sunColor,
+            1e-5f,
+        )
+
+        // Mid-twilight (|sunDirection[2]| == 0.04, half of HORIZON_TWILIGHT_BAND = 0.08) scales by 0.5f.
+        for (midZ in listOf(0.04, -0.04)) {
+            val midState = stateAtSunZ(midZ)
+            val midSample = EnvSample(baseSample.sky, baseSample.water, midState, estimated = false)
+            val expectedFactor = Env.horizonLightHandoffIntensityFactor(midZ).toFloat()
+            assertEquals(0.5f, expectedFactor, 1e-6f)
+            val expectedScaled = floatArrayOf(
+                lightDiffuse[0].toFloat() * expectedFactor,
+                lightDiffuse[1].toFloat() * expectedFactor,
+                lightDiffuse[2].toFloat() * expectedFactor,
+            )
+            assertArrayEquals(expectedScaled, GlesSkyColorPolicy.resolveSceneLightColor(midState), 1e-6f)
+            assertArrayEquals(expectedScaled, GlesSkyColorPolicy.resolve(midSample, directToneMap = false).sceneLightColor, 1e-6f)
+            assertArrayEquals(expectedScaled, GlesSkyColorPolicy.resolve(midSample, directToneMap = true).sceneLightColor, 1e-6f)
+        }
+
+        // Full day and full night (|sunDirection[2]| >= 0.08) preserve lightDiffuse identically.
+        val expectedIdentity = floatArrayOf(
+            lightDiffuse[0].toFloat(),
+            lightDiffuse[1].toFloat(),
+            lightDiffuse[2].toFloat(),
+        )
+        for (outsideBandZ in listOf(0.08, 0.6, -0.08, -0.5)) {
+            val state = stateAtSunZ(outsideBandZ)
+            val sample = EnvSample(baseSample.sky, baseSample.water, state, estimated = false)
+            assertArrayEquals(expectedIdentity, GlesSkyColorPolicy.resolveSceneLightColor(state), 1e-6f)
+            assertArrayEquals(expectedIdentity, GlesSkyColorPolicy.resolve(sample, directToneMap = false).sceneLightColor, 1e-6f)
+        }
+
+        // Non-finite sunDirection[2] falls back to factor 1f (unattenuated finite lightDiffuse).
+        for (nonFiniteZ in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY)) {
+            val nonFiniteState = stateAtSunZ(nonFiniteZ)
+            val resolved = GlesSkyColorPolicy.resolveSceneLightColor(nonFiniteState)
+            assertTrue(resolved.all { it.isFinite() })
+            assertArrayEquals(expectedIdentity, resolved, 1e-6f)
+        }
     }
 
     @Test
@@ -1753,6 +1835,256 @@ class GlesWorldRendererTeardownHygieneTest {
             activeRenderer.drainPendingDeviceTier()
             assertEquals(1, sharedPool.textureStreamer.currentWorkerPoolMaxSize())
             assertEquals(1, sharedPool.splitPackWorkerPermitLimiter.maxConcurrentWorkers)
+        } finally {
+            renderer?.destroy()
+            EGL14.EGL_NO_DISPLAY = prevNoDisplay
+            EGL14.EGL_NO_CONTEXT = prevNoContext
+            EGL14.EGL_NO_SURFACE = prevNoSurface
+            sharedPool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun es2BindBucketItemMaterialUploadsBaseKhrForNullNonNullAndSkipsNegativeLocations() {
+        val stubHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val sharedPool = SharedRenderResourcePool()
+        val prevNoDisplay = EGL14.EGL_NO_DISPLAY
+        val prevNoContext = EGL14.EGL_NO_CONTEXT
+        val prevNoSurface = EGL14.EGL_NO_SURFACE
+        var renderer: GlesWorldRenderer? = null
+        try {
+            if (EGL14.EGL_NO_DISPLAY == null) {
+                val ctor = EGLDisplay::class.java.getDeclaredConstructor(Long::class.javaPrimitiveType).apply {
+                    isAccessible = true
+                }
+                EGL14.EGL_NO_DISPLAY = ctor.newInstance(0L)
+            }
+            if (EGL14.EGL_NO_CONTEXT == null) {
+                val ctor = EGLContext::class.java.getDeclaredConstructor(Long::class.javaPrimitiveType).apply {
+                    isAccessible = true
+                }
+                EGL14.EGL_NO_CONTEXT = ctor.newInstance(0L)
+            }
+            if (EGL14.EGL_NO_SURFACE == null) {
+                val ctor = EGLSurface::class.java.getDeclaredConstructor(Long::class.javaPrimitiveType).apply {
+                    isAccessible = true
+                }
+                EGL14.EGL_NO_SURFACE = ctor.newInstance(0L)
+            }
+            val session = ViewerSession(stubHttp, scope)
+            val meshes = MeshFetcher(stubHttp, scope, { null })
+            val textureFetcher = TextureFetcher(stubHttp, scope, { null })
+            val sculpts = SculptFetcher(stubHttp, scope, { null })
+            val activeRenderer = GlesWorldRenderer(
+                context = ApplicationProvider.getApplicationContext(),
+                session = session,
+                meshes = meshes,
+                textureFetcher = textureFetcher,
+                sculpts = sculpts,
+                sharedPool = sharedPool,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            renderer = activeRenderer
+            val textureCache = GlesTextureCache(
+                fetcher = textureFetcher,
+                isEs3 = false,
+                uploadOverride = { _, data ->
+                    GlesTexture(
+                        glId = 1,
+                        width = data.width,
+                        height = data.height,
+                        hasAlpha = data.hasAlpha,
+                        isFullyTransparent = data.isFullyTransparent,
+                        isPreviewMip = data.isPreviewMip,
+                        targetMaxDimension = data.targetMaxDimension,
+                    )
+                },
+                deleteOverride = { _ -> },
+            )
+            val dummyMesh = GlesMeshBuffer(
+                vbo = 1,
+                ibo = 2,
+                indexCount = 3,
+                indexType = GLES20.GL_UNSIGNED_SHORT,
+                vertexCount = 3,
+                faceIndex = 0,
+                isRigged = false,
+                boundsCenter = Vec3(0f, 0f, 0f),
+                boundsHalfExtents = Vec3(1f, 1f, 1f),
+            )
+            val es2LitProg = GlesProgram(
+                id = GlesShaderProgramId.PRIM_LIT,
+                handle = 0,
+                glslVersionLabel = "glsl_100",
+                maxBones = GlesShaderCatalog.MAX_GPU_BONES_ES2,
+                usesFrameUbo = false,
+                usesBoneUbo = false,
+            ).apply {
+                resolveDrawLocations(
+                    uniformLookup = { name ->
+                        when (name) {
+                            "uKhrBaseXform" -> 11
+                            "uKhrBaseRot" -> 12
+                            "uKhrNormalXform" -> 21
+                            "uKhrNormalRot" -> 22
+                            else -> -1
+                        }
+                    },
+                    attribLookup = { -1 },
+                )
+            }
+            val es2UnlitProg = GlesProgram(
+                id = GlesShaderProgramId.PRIM_UNLIT,
+                handle = 0,
+                glslVersionLabel = "glsl_100",
+                maxBones = GlesShaderCatalog.MAX_GPU_BONES_ES2,
+                usesFrameUbo = false,
+                usesBoneUbo = false,
+            ).apply {
+                resolveDrawLocations(
+                    uniformLookup = { -1 },
+                    attribLookup = { -1 },
+                )
+            }
+
+            // 1. ES 2.0 lit item with null baseKhr must upload identity KHR_SLOT_BASE (0, 0, 1, 1) / rot 0,
+            //    while ES 3.0-only KHR_SLOT_NORMAL remains untouched.
+            activeRenderer.drawShadowState.beginPass()
+            val nullKhrItem = GlesDrawItem(
+                localId = 1L,
+                mesh = dummyMesh,
+                modelMatrix = FloatArray(16),
+                textureGlId = 1,
+                colorR = 1f,
+                colorG = 1f,
+                colorB = 1f,
+                colorA = 1f,
+                baseKhr = null,
+            )
+            activeRenderer.bindBucketItemMaterial(
+                prog = es2LitProg,
+                item = nullKhrItem,
+                isEs3 = false,
+                isLitProg = true,
+                tex = textureCache,
+                uploadModel = false,
+            )
+            assertFalse(
+                "ES 2.0 bindBucketItemMaterial must upload identity uKhrBaseXform for null baseKhr",
+                activeRenderer.drawShadowState.shouldUploadKhrXform(
+                    GlesDrawShadowState.KHR_SLOT_BASE,
+                    11,
+                    0f,
+                    0f,
+                    1f,
+                    1f,
+                ),
+            )
+            assertFalse(
+                "ES 2.0 bindBucketItemMaterial must upload identity uKhrBaseRot for null baseKhr",
+                activeRenderer.drawShadowState.shouldUploadKhrRot(
+                    GlesDrawShadowState.KHR_SLOT_BASE,
+                    12,
+                    0f,
+                ),
+            )
+            assertTrue(
+                "ES 2.0 bindBucketItemMaterial must not upload ES 3.0-only KHR_SLOT_NORMAL",
+                activeRenderer.drawShadowState.shouldUploadKhrXform(
+                    GlesDrawShadowState.KHR_SLOT_NORMAL,
+                    21,
+                    0f,
+                    0f,
+                    1f,
+                    1f,
+                ),
+            )
+
+            // 2. ES 2.0 lit item with non-null baseKhr must upload its transform & rotation.
+            val customKhr = TextureTransform(
+                offsetU = 0.25f,
+                offsetV = -0.5f,
+                scaleU = 2f,
+                scaleV = 3f,
+                rotation = 0.75f,
+            )
+            val customKhrItem = nullKhrItem.copy(localId = 2L, baseKhr = customKhr)
+            activeRenderer.bindBucketItemMaterial(
+                prog = es2LitProg,
+                item = customKhrItem,
+                isEs3 = false,
+                isLitProg = true,
+                tex = textureCache,
+                uploadModel = false,
+            )
+            assertFalse(
+                "ES 2.0 bindBucketItemMaterial must upload custom uKhrBaseXform",
+                activeRenderer.drawShadowState.shouldUploadKhrXform(
+                    GlesDrawShadowState.KHR_SLOT_BASE,
+                    11,
+                    0.25f,
+                    -0.5f,
+                    2f,
+                    3f,
+                ),
+            )
+            assertFalse(
+                "ES 2.0 bindBucketItemMaterial must upload custom uKhrBaseRot",
+                activeRenderer.drawShadowState.shouldUploadKhrRot(
+                    GlesDrawShadowState.KHR_SLOT_BASE,
+                    12,
+                    0.75f,
+                ),
+            )
+
+            // 3. Program switch resets cached KHR_SLOT_BASE, and unlit program with -1 locations
+            //    skips GL calls without mutating shadow state.
+            activeRenderer.drawShadowState.reset()
+            activeRenderer.bindBucketItemMaterial(
+                prog = es2UnlitProg,
+                item = customKhrItem,
+                isEs3 = false,
+                isLitProg = false,
+                tex = textureCache,
+                uploadModel = false,
+            )
+            assertTrue(
+                "Negative uKhrBaseXformLoc must skip upload without poisoning shadow state",
+                activeRenderer.drawShadowState.shouldUploadKhrXform(
+                    GlesDrawShadowState.KHR_SLOT_BASE,
+                    11,
+                    0.25f,
+                    -0.5f,
+                    2f,
+                    3f,
+                ),
+            )
+            assertTrue(
+                "Negative uKhrBaseRotLoc must skip upload without poisoning shadow state",
+                activeRenderer.drawShadowState.shouldUploadKhrRot(
+                    GlesDrawShadowState.KHR_SLOT_BASE,
+                    12,
+                    0.75f,
+                ),
+            )
         } finally {
             renderer?.destroy()
             EGL14.EGL_NO_DISPLAY = prevNoDisplay

@@ -409,9 +409,8 @@ class CatalogOverlayVisualSnapshotTest {
             }
             advanceDeterministicFrames()
             if (entry.surfaceId == "parcel_budget_inspector_sheet") {
-                val deadlineMs = System.currentTimeMillis() + 2_000L
-                while (!app.host.parcelBudgetSnapshotState.value.initialized && System.currentTimeMillis() < deadlineMs) {
-                    Thread.sleep(10L)
+                composeRule.waitUntil(timeoutMillis = 2_000L) {
+                    app.host.parcelBudgetSnapshotState.value.initialized
                 }
                 advanceDeterministicFrames(initialFrames = 2, settleTimeMs = 0L, finalFrames = 2)
             }

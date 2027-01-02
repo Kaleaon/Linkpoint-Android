@@ -140,6 +140,7 @@ fun ThemedHoldActionButton(
             contentColor = contentColor,
             border = if (useDualRingBorder) null else border,
             useDefaultBorder = false,
+            allowBorderlessInBrutalist = useDualRingBorder,
             tonalElevation = resolvedTonalElevation,
             shadowElevation = resolvedShadowElevation,
             bevelRaised = !(active || pointerHeld || keyboardHeld),

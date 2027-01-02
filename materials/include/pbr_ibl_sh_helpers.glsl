@@ -29,11 +29,11 @@
     // Intersects a world-space reflection ray against an oriented local probe box and returns
     // the box-projected cubemap lookup direction from the probe center.
     vec3 pbrBoxProjectDir(
-        vec3 fragPos,
+        highp vec3 fragPos,
         vec3 rayDir,
-        vec3 localPos,
+        highp vec3 localPos,
         vec3 halfExt,
-        vec3 center,
+        highp vec3 center,
         vec3 axisX,
         vec3 axisY,
         vec3 axisZ

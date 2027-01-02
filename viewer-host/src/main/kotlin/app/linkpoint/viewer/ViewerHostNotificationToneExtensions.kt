@@ -1,8 +1,11 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.accountNotificationChannelRevision
 import app.linkpoint.viewer.data.dndOverrideLostChannelIds
 import app.linkpoint.viewer.data.lindenSalesMinThreshold
+import app.linkpoint.viewer.data.loadSavedAccounts
 import app.linkpoint.viewer.data.notificationChannelRevision
 import app.linkpoint.viewer.data.notifyLindenSales
 import app.linkpoint.viewer.data.setDndOverrideLostChannelIds
@@ -39,13 +42,87 @@ internal fun ViewerHost.recordDndOverrideLostChannelIdsImpl(newlyLostChannelIds:
     }
 }
 
-internal fun ViewerHost.activeChannelCanBypassDndImpl(channel: BackgroundNotificationChannel): Boolean {
-    val revision = (
+/**
+ * Returns the saved account profile matching [accountScope] (by canonical scope or normalized
+ * identity), or `null` if no saved account matches.
+ */
+fun ViewerHost.activeAccountNotificationProfile(accountScope: String = activeAccountKey()): SavedAccountProfile? {
+    val cleanScope = accountScope.trim()
+    if (cleanScope.isEmpty()) return null
+    val profiles = savedAccounts.value.ifEmpty { prefs.loadSavedAccounts() }
+    return profiles.firstOrNull { profile ->
+        prefs.canonicalAccountScope(profile.gridKey, profile.residentName) == cleanScope ||
+            profile.normalizedIdentity().equals(cleanScope, ignoreCase = true)
+    }
+}
+
+/**
+ * Resolves a sanitized account scope token (from an `acct_<scope>_<channelId>` logical key) back
+ * to its matching [SavedAccountProfile] and canonical account scope, or `null` if no saved account
+ * matches.
+ */
+fun ViewerHost.resolveSavedAccountByScopeToken(sanitizedScopeToken: String): Pair<SavedAccountProfile, String>? {
+    val cleanToken = sanitizedScopeToken.trim()
+    if (cleanToken.isEmpty()) return null
+    val profiles = savedAccounts.value.ifEmpty { prefs.loadSavedAccounts() }
+    for (profile in profiles) {
+        val canonicalScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
+        if (BackgroundNotificationChannel.sanitizeAccountScopeToken(canonicalScope) == cleanToken) {
+            return profile to canonicalScope
+        }
+    }
+    return null
+}
+
+/**
+ * Returns the canonical account scope to target for [channel] on the active primary account when
+ * [channel] is account-scoped and the active account enables a distinct notification group, or
+ * `null` when [channel] routes to the global channel.
+ */
+fun ViewerHost.activeDeliveryChannelAccountScope(channel: BackgroundNotificationChannel): String? {
+    if (!channel.isAccountScopedHighSignal) return null
+    val scope = activeAccountKey().trim().takeIf { it.isNotEmpty() } ?: return null
+    val profile = activeAccountNotificationProfile(scope) ?: return null
+    return scope.takeIf { profile.useDistinctNotificationGroup }
+}
+
+/**
+ * Returns the active OS channel revision for [channel], reading the per-account revision when
+ * [accountScope] is non-blank and [channel] is account-scoped, or the global revision otherwise.
+ */
+fun ViewerHost.activeDeliveryChannelRevision(
+    channel: BackgroundNotificationChannel,
+    accountScope: String? = activeDeliveryChannelAccountScope(channel),
+): Int {
+    val cleanScope = accountScope?.trim()?.takeIf { it.isNotEmpty() }
+    if (cleanScope != null && channel.isAccountScopedHighSignal) {
+        return prefs.accountNotificationChannelRevision(cleanScope, channel.channelId).coerceAtLeast(1)
+    }
+    return (
         notificationChannelRevisions.value[channel]
             ?: prefs.notificationChannelRevision(channel.channelId)
         ).coerceAtLeast(1)
-    return queryVersionedChannelCanBypassDnd(channel.versionedChannelId(revision))
 }
+
+/**
+ * Returns the active versioned Android `NotificationChannel` ID for [channel] (either
+ * `acct_<scope>_<channelId>_v<rev>` when [accountScope] is active for an account-scoped channel,
+ * or `<channelId>_v<rev>`).
+ */
+fun ViewerHost.activeDeliveryChannelId(
+    channel: BackgroundNotificationChannel,
+    accountScope: String? = activeDeliveryChannelAccountScope(channel),
+): String {
+    val cleanScope = accountScope?.trim()?.takeIf { it.isNotEmpty() }
+    val revision = activeDeliveryChannelRevision(channel, cleanScope)
+    return if (cleanScope != null && channel.isAccountScopedHighSignal) {
+        channel.accountScopedChannelId(cleanScope, revision)
+    } else {
+        channel.versionedChannelId(revision)
+    }
+}
+
+internal fun ViewerHost.activeChannelCanBypassDndImpl(channel: BackgroundNotificationChannel): Boolean = queryVersionedChannelCanBypassDnd(activeDeliveryChannelId(channel))
 
 internal fun ViewerHost.activeIncomingVoiceCallChannelCanBypassDndImpl(): Boolean {
     val revision = incomingVoiceCallChannelRevision.value
@@ -98,11 +175,25 @@ internal fun ViewerHost.activeChannelKeyCanBypassDndImpl(channelKey: String): Bo
 
     Prefs.APP_UPDATES_TONE_CHANNEL_ID -> activeAppUpdatesChannelCanBypassDnd()
 
-    else ->
-        BackgroundNotificationChannel.entries
-            .firstOrNull { it.channelId == channelKey }
-            ?.let(::activeChannelCanBypassDnd)
-            ?: false
+    else -> {
+        val parsedAccountKey = BackgroundNotificationChannel.parseAccountScopedLogicalKey(channelKey)
+        if (parsedAccountKey != null) {
+            val resolvedScope = resolveSavedAccountByScopeToken(parsedAccountKey.sanitizedScopeToken)?.second
+                ?: parsedAccountKey.sanitizedScopeToken
+            val revision = prefs.accountNotificationChannelRevision(
+                resolvedScope,
+                parsedAccountKey.channel.channelId,
+            ).coerceAtLeast(1)
+            queryVersionedChannelCanBypassDnd(
+                parsedAccountKey.channel.accountScopedChannelId(resolvedScope, revision),
+            )
+        } else {
+            BackgroundNotificationChannel.entries
+                .firstOrNull { it.channelId == channelKey }
+                ?.let(::activeChannelCanBypassDnd)
+                ?: false
+        }
+    }
 }
 
 private fun ViewerHost.activeSpecificChannelKeyCanBypassDnd(channelKey: String): Boolean = when (channelKey) {

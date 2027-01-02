@@ -23,6 +23,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 @OptIn(UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -256,5 +259,45 @@ class MediaPlayerFactoryRobolectricTest {
             factory.releasePlayer(player)
         }
         assertEquals(0, registry.activeCount())
+    }
+
+    @Test
+    fun `releasePlayer marshals off-looper calls onto player applicationLooper`() {
+        val registry = ActiveExoPlayerRegistry(runOnMainThread = { it.run() })
+        val factory = MediaPlayerFactory(
+            deviceTierProvider = { DeviceTier.STANDARD },
+            memoryBudgetProvider = { MemoryBudgetProfile.forDevice(512L * MIB, 6L * GIB) },
+            registry = registry,
+        )
+        val player = factory.createPlayer(
+            context = context,
+            role = MediaPlayerRole.VIDEO_OVERLAY,
+            dataSourceFactory = DefaultDataSource.Factory(context),
+        )
+        assertEquals(1, registry.activeCount())
+        assertEquals(Looper.getMainLooper(), player.applicationLooper)
+
+        val latch = CountDownLatch(1)
+        val failure = AtomicReference<Throwable?>(null)
+        val worker = Thread(
+            {
+                try {
+                    factory.releasePlayer(player)
+                } catch (err: Throwable) {
+                    failure.set(err)
+                } finally {
+                    latch.countDown()
+                }
+            },
+            "MediaPlayerFactoryOffLooperReleaseWorker",
+        )
+        worker.start()
+        assertTrue("Background releasePlayer call timed out", latch.await(5, TimeUnit.SECONDS))
+        assertNull("Off-looper releasePlayer must not throw", failure.get())
+        assertEquals("Player must unregister immediately", 0, registry.activeCount())
+        assertFalse("Player release should be posted to applicationLooper", player.isReleased)
+
+        Shadows.shadowOf(player.applicationLooper).idle()
+        assertTrue("Player must be released after applicationLooper drains", player.isReleased)
     }
 }

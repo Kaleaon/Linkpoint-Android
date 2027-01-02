@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,14 +22,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedDropdownSelector
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
 @Composable
 internal fun ParcelMediaConfigCard(
@@ -53,19 +53,20 @@ internal fun ParcelMediaConfigCard(
     val mimeAutoLabel = stringResource(R.string.settings_parcel_admin_media_mime_none)
     val selectedMimeLabel = draft.mediaType.trim().ifBlank { mimeAutoLabel }
 
-    ThemedSurface(
+    ThemedAccordionBodyContainer(
         containerColor = cs.surfaceContainerLow,
+        boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.cardPadding),
         modifier =
         Modifier
             .fillMaxWidth()
             .testTag("parcel_media_config_card"),
-    ) {
+    ) { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_media_config_title))
@@ -127,7 +128,6 @@ internal fun ParcelMediaConfigCard(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
                     .testTag("parcel_media_desc_input"),
             )
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -169,7 +169,6 @@ internal fun ParcelMediaConfigCard(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
                         .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
                         .testTag("parcel_media_width_input"),
                 )
                 ThemedTextField(
@@ -182,7 +181,6 @@ internal fun ParcelMediaConfigCard(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
                         .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
                         .testTag("parcel_media_height_input"),
                 )
             }

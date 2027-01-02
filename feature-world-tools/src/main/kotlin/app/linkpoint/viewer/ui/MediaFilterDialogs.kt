@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
@@ -275,11 +276,8 @@ fun ManageMediaSitesDialog(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                verticalAlignment = Alignment.Top,
-            ) {
+            val stackDomainInput = currentEffectiveFontScale() >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+            val domainInputField = rememberMovableSlot(transitionKey = stackDomainInput) { fieldModifier ->
                 ThemedTextField(
                     value = domainInput,
                     onValueChange = {
@@ -301,15 +299,14 @@ fun ManageMediaSitesDialog(
                         imeAction = ImeAction.Done,
                     ),
                     keyboardActions = KeyboardActions(onDone = { submitDomain() }),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("media_filter_domain_input"),
+                    modifier = fieldModifier.testTag("media_filter_domain_input"),
                 )
+            }
+            val addDomainButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 ThemedButton(
                     onClick = { submitDomain() },
                     variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier
-                        .padding(top = LocalLinkpointDensity.current.microSpacing)
+                    modifier = buttonModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("media_filter_add_domain_button"),
                 ) {
@@ -320,6 +317,24 @@ fun ManageMediaSitesDialog(
                     )
                     Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(FeatureWorldToolsR.string.world_media_filter_action_add))
+                }
+            }
+            if (stackDomainInput) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                ) {
+                    domainInputField(Modifier.fillMaxWidth())
+                    addDomainButton(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    domainInputField(Modifier.weight(1f))
+                    addDomainButton(Modifier.padding(top = LocalLinkpointDensity.current.microSpacing))
                 }
             }
 

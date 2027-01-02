@@ -236,6 +236,11 @@ internal fun ViewerHost.createViewerUriRouter(): ViewerUriRouter = ViewerUriRout
 )
 
 internal fun ViewerHost.handleNotificationDeepLinkImpl(deepLink: NotificationDeepLink) {
+    val currentAccountScope = activeAccountKey().trim().takeIf { it.isNotEmpty() }
+    val targetAccountScope = deepLink.accountScope?.trim()?.takeIf { it.isNotEmpty() }
+    val isCrossAccount = targetAccountScope != null &&
+        currentAccountScope != null &&
+        !targetAccountScope.equals(currentAccountScope, ignoreCase = true)
     applyNotificationDeepLink(
         deepLink = deepLink,
         knownName = session::knownName,
@@ -281,8 +286,10 @@ internal fun ViewerHost.handleNotificationDeepLinkImpl(deepLink: NotificationDee
         residentFallback = ViewerHostBridge.getString(LocalizedContextProvider.wrap(app), ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT),
         conferenceFallback = ViewerHostBridge.getString(LocalizedContextProvider.wrap(app), ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE),
         groupFallback = ViewerHostBridge.getString(LocalizedContextProvider.wrap(app), ViewerHostStringKey.NOTIF_FALLBACK_GROUP),
+        activeAccountScope = currentAccountScope,
+        openAccountSwitcher = { targetScope -> openAltMonitorSheet(targetScope) },
     )
-    if (deepLink.reconnect) {
+    if (deepLink.reconnect && !isCrossAccount) {
         when (session.state.value) {
             ConnectionState.RECONNECTING -> retryActiveRecovery()
 

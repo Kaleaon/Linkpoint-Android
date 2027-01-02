@@ -14,7 +14,7 @@ material {
     parameters : [
         { type : float,  name : uAuroraStrength },
         { type : float,  name : uAuroraPhase },
-        { type : float,  name : uTime },
+        { type : float,  name : uTime, precision : high },
         { type : float3, name : uAuroraPrimary },
         { type : float3, name : uAuroraSecondary }
     ]

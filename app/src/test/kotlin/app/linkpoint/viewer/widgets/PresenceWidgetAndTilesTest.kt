@@ -15,7 +15,11 @@ import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.SessionPresenceThrottler
 import app.linkpoint.viewer.ViewerService
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ColorVisionMode
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.tiles.handleAwayTileClick
 import app.linkpoint.viewer.tiles.handleVoiceMuteTileClick
 import app.linkpoint.viewer.tiles.mapAwayTileState
@@ -594,38 +598,116 @@ class PresenceWidgetAndTilesTest {
     }
 
     @Test
-    fun `PresenceWidgetColors meets WCAG AA 4_5 to 1 contrast for every widget foreground and background pair`() {
+    fun `PresenceWidgetColors meets WCAG contrast across all 64 palettes for standard, High Contrast, OLED Void, and CVD modes`() {
+        val lightPalette = PresenceWidgetColors.resolve(paletteKey = "paper", systemDarkTheme = false)
+        val darkPalette = PresenceWidgetColors.resolve(paletteKey = "cobalt", systemDarkTheme = true)
         assertTrue(
-            "Day surface luminance must exceed night surface luminance so widget adapts to system light/dark mode",
-            ColorContrast.relativeLuminance(PresenceWidgetColors.day.surface) >
-                ColorContrast.relativeLuminance(PresenceWidgetColors.night.surface),
+            "Light palette surface luminance must exceed dark palette surface luminance",
+            ColorContrast.relativeLuminance(lightPalette.surface) >
+                ColorContrast.relativeLuminance(darkPalette.surface),
         )
-        for ((mode, palette) in listOf("Day" to PresenceWidgetColors.day, "Night" to PresenceWidgetColors.night)) {
-            val pairNames = palette.contrastPairs.map { it.first }.toSet()
-            assertTrue(
-                "$mode: Voice live badge/toggle pair must be registered in contrastPairs",
-                "Voice live badge/toggle text on voice live accent" in pairNames,
-            )
-            assertTrue(
-                "$mode: Voice muted badge/toggle pair must be registered in contrastPairs",
-                "Voice muted badge/toggle text on voice muted accent" in pairNames,
-            )
-            assertTrue(
-                "$mode: Disabled voice toggle pair must be registered in contrastPairs",
-                "Disabled voice toggle text on disabled toggle background" in pairNames,
-            )
-        }
-        assertEquals(
-            PresenceWidgetColors.day.contrastPairs.size + PresenceWidgetColors.night.contrastPairs.size,
-            PresenceWidgetColors.contrastPairs.size,
+        assertTrue(
+            "Widget minimum touch target height must remain >= 48.dp",
+            PresenceGlanceWidget.MIN_TOUCH_TARGET_HEIGHT >= 48.dp,
         )
-        for ((pairName, foreground, background) in PresenceWidgetColors.contrastPairs) {
-            val ratio = ColorContrast.contrastRatio(foreground, background)
-            assertTrue(
-                "$pairName contrast ratio $ratio must be >= ${ColorContrast.WCAG_AA_TEXT}",
-                ratio >= ColorContrast.WCAG_AA_TEXT,
-            )
+
+        val keys = Palettes.ALL.map { it.key } + listOf("dynamic")
+        for (paletteKey in keys) {
+            for (highContrast in listOf(false, true)) {
+                val textFloor = ColorContrast.textFloor(highContrast)
+                val chromeFloor = ColorContrast.chromeFloor(highContrast)
+
+                for (oledVoid in listOf(false, true)) {
+                    val palette = PresenceWidgetColors.resolve(
+                        paletteKey = paletteKey,
+                        oledVoid = oledVoid,
+                        highContrast = highContrast,
+                        colorVisionMode = ColorVisionMode.OFF,
+                        systemDarkTheme = oledVoid,
+                    )
+                    val pairNames = palette.textContrastPairs.map { it.first }.toSet()
+                    assertTrue(
+                        "$paletteKey: Voice live badge/toggle pair must be registered",
+                        "Voice live badge/toggle text on voice live accent" in pairNames,
+                    )
+                    assertTrue(
+                        "$paletteKey: Voice muted badge/toggle pair must be registered",
+                        "Voice muted badge/toggle text on voice muted accent" in pairNames,
+                    )
+                    assertTrue(
+                        "$paletteKey: Disabled voice toggle pair must be registered",
+                        "Disabled voice toggle text on disabled toggle background" in pairNames,
+                    )
+                    assertEquals(
+                        palette.textContrastPairs.size + palette.boundaryContrastPairs.size,
+                        palette.contrastPairs.size,
+                    )
+                    for ((pairName, foreground, background) in palette.textContrastPairs) {
+                        val ratio = ColorContrast.contrastRatio(foreground, background)
+                        assertTrue(
+                            "[$paletteKey hc=$highContrast void=$oledVoid] $pairName contrast $ratio must be >= $textFloor",
+                            ratio >= textFloor,
+                        )
+                    }
+                    for ((pairName, border, surface) in palette.boundaryContrastPairs) {
+                        val ratio = ColorContrast.contrastRatio(border, surface)
+                        assertTrue(
+                            "[$paletteKey hc=$highContrast void=$oledVoid] $pairName contrast $ratio must be >= $chromeFloor",
+                            ratio >= chromeFloor,
+                        )
+                    }
+                }
+
+                for (cvdMode in ColorVisionMode.entries) {
+                    if (cvdMode == ColorVisionMode.OFF) continue
+                    val palette = PresenceWidgetColors.resolve(
+                        paletteKey = paletteKey,
+                        oledVoid = false,
+                        highContrast = highContrast,
+                        colorVisionMode = cvdMode,
+                    )
+                    for ((pairName, foreground, background) in palette.textContrastPairs) {
+                        val ratio = ColorContrast.contrastRatio(foreground, background)
+                        assertTrue(
+                            "[$paletteKey hc=$highContrast cvd=$cvdMode] $pairName contrast $ratio must be >= $textFloor",
+                            ratio >= textFloor,
+                        )
+                    }
+                    for ((pairName, border, surface) in palette.boundaryContrastPairs) {
+                        val ratio = ColorContrast.contrastRatio(border, surface)
+                        assertTrue(
+                            "[$paletteKey hc=$highContrast cvd=$cvdMode] $pairName contrast $ratio must be >= $chromeFloor",
+                            ratio >= chromeFloor,
+                        )
+                    }
+                }
+            }
         }
+    }
+
+    @Test
+    fun `PresenceWidgetColors resolveForContext reads persisted paletteKey, OLED Void layout, and colorVisionMode`() {
+        val context = StubContext()
+        val voidLayoutKey = LayoutPacks.ALL.first { it.useVoidBackground }.key
+        context.getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putString(PresenceWidgetColors.KEY_PALETTE, "amber")
+            .putString(PresenceWidgetColors.KEY_LAYOUT, voidLayoutKey)
+            .putString(PresenceWidgetColors.KEY_COLOR_VISION_MODE, ColorVisionMode.DEUTERANOPIA.storageKey)
+            .apply()
+
+        val fromContext = PresenceWidgetColors.resolveForContext(context)
+        val expected = PresenceWidgetColors.resolve(
+            paletteKey = "amber",
+            oledVoid = true,
+            highContrast = false,
+            colorVisionMode = ColorVisionMode.DEUTERANOPIA,
+            systemDarkTheme = false,
+        )
+        assertEquals(expected, fromContext)
+        assertTrue(
+            "OLED Void layout should produce a dark widget surface",
+            ColorContrast.relativeLuminance(fromContext.surface) < 0.02f,
+        )
     }
 
     @Test

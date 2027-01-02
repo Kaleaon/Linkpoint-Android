@@ -164,28 +164,27 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             clusterId = Hud2dClusterId.MOVEMENT_PAD,
                             defaultAlignment = bottomSlots.movementPadAlignment,
                             defaultModeModifierProvider = { overlayMetrics ->
-                                val baseHorizontalPad = LocalLinkpointDensity.current.screenPadding + extraHudPadH
-                                val isBookConstrained = overlayMetrics.isConstrained &&
-                                    overlayMetrics.postureKind == DevicePostureKind.BOOK
-                                val startPad = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) {
-                                    maxOf(baseHorizontalPad, sideToolbarStartClearance)
-                                } else {
-                                    baseHorizontalPad
-                                }
-                                val endPad = if (bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
-                                    if (isBookConstrained) {
-                                        maxOf(baseHorizontalPad, sideToolbarEndClearance)
+                                computeDefaultBottomSlotPaddingModifier(
+                                    baseHorizontalPad = LocalLinkpointDensity.current.screenPadding + extraHudPadH,
+                                    cardPadding = LocalLinkpointDensity.current.cardPadding,
+                                    horizontalAlignment = bottomSlots.movementPadHorizontalAlignment,
+                                    isBookConstrained = overlayMetrics.isConstrained &&
+                                        overlayMetrics.postureKind == DevicePostureKind.BOOK,
+                                    sideToolbarStartClearance = sideToolbarStartClearance,
+                                    sideToolbarEndClearance = sideToolbarEndClearance,
+                                    trailingDrawerClearance = trailingDrawerClearance,
+                                    hudBottomClearance = hudBottomClearance,
+                                    topClearanceOverride = if (
+                                        resolveVehicleCockpitCapabilities(
+                                            isSeated = isSeated,
+                                            scriptControls = scriptControls,
+                                            preferStandardPad = vehicleCockpitState.preferStandardPad,
+                                        ).cockpitActive
+                                    ) {
+                                        vehicleCockpitBudget?.topClearanceDp
                                     } else {
-                                        maxOf(baseHorizontalPad, trailingDrawerClearance, sideToolbarEndClearance)
-                                    }
-                                } else {
-                                    baseHorizontalPad
-                                }
-                                Modifier.padding(
-                                    start = startPad,
-                                    end = endPad,
-                                    top = LocalLinkpointDensity.current.cardPadding,
-                                    bottom = hudBottomClearance,
+                                        null
+                                    },
                                 )
                             },
                         ) { _ ->
@@ -205,28 +204,16 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             clusterId = Hud2dClusterId.ACTION_CLUSTER,
                             defaultAlignment = bottomSlots.camFlyAlignment,
                             defaultModeModifierProvider = { overlayMetrics ->
-                                val baseHorizontalPad = LocalLinkpointDensity.current.screenPadding + extraHudPadH
-                                val isBookConstrained = overlayMetrics.isConstrained &&
-                                    overlayMetrics.postureKind == DevicePostureKind.BOOK
-                                val startPad = if (bottomSlots.camFlyHorizontalAlignment == Alignment.Start) {
-                                    maxOf(baseHorizontalPad, sideToolbarStartClearance)
-                                } else {
-                                    baseHorizontalPad
-                                }
-                                val endPad = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
-                                    if (isBookConstrained) {
-                                        maxOf(baseHorizontalPad, sideToolbarEndClearance)
-                                    } else {
-                                        maxOf(baseHorizontalPad, trailingDrawerClearance, sideToolbarEndClearance)
-                                    }
-                                } else {
-                                    baseHorizontalPad
-                                }
-                                Modifier.padding(
-                                    start = startPad,
-                                    end = endPad,
-                                    top = LocalLinkpointDensity.current.cardPadding,
-                                    bottom = hudBottomClearance,
+                                computeDefaultBottomSlotPaddingModifier(
+                                    baseHorizontalPad = LocalLinkpointDensity.current.screenPadding + extraHudPadH,
+                                    cardPadding = LocalLinkpointDensity.current.cardPadding,
+                                    horizontalAlignment = bottomSlots.camFlyHorizontalAlignment,
+                                    isBookConstrained = overlayMetrics.isConstrained &&
+                                        overlayMetrics.postureKind == DevicePostureKind.BOOK,
+                                    sideToolbarStartClearance = sideToolbarStartClearance,
+                                    sideToolbarEndClearance = sideToolbarEndClearance,
+                                    trailingDrawerClearance = trailingDrawerClearance,
+                                    hudBottomClearance = hudBottomClearance,
                                 )
                             },
                         ) { _ ->
@@ -417,7 +404,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 }
             }
 
-            if (!zenMode) {
+            if (viewportOverlayIsolationState.allows(ViewportOverlayTier.MODAL_SHEET)) {
                 sharedMediaTarget?.let { target ->
                     SharedMediaSheet(
                         host = host,
@@ -610,15 +597,9 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
             // Voice live captions are hosted in their own unified VOICE_CAPTIONS 2D HUD cluster slot.
             val liveCaptionState by host.voiceLiveCaptions.state.collectAsStateWithLifecycle()
             val liveVoiceState by host.session.voice.state.collectAsStateWithLifecycle()
-            val showLiveCaptionsOverlay = shouldShowLiveCaptionsOverlay(
-                supported = liveCaptionState.supported,
-                enabled = liveCaptionState.enabled,
-                voiceConnected = liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED,
-                hasTranscript = liveCaptionState.hasTranscript,
-                zenMode = zenMode,
-                camControlsExpanded = camControlsExpanded,
-                hud2dEditLayoutMode = hud2dEditLayoutMode,
-                activeToolPresentationMode = activeTool.presentationMode,
+            val showLiveCaptionsOverlay = shouldShowLiveCaptionsOverlayFor(
+                liveCaptionState = liveCaptionState,
+                liveVoiceState = liveVoiceState,
             )
             val showLiveCaptionsPlaceholder = !showLiveCaptionsOverlay && shouldShowLiveCaptionsPlaceholder(
                 supported = liveCaptionState.supported,
@@ -811,10 +792,9 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                 },
                                 compactLayout = isCompactChatBar,
                                 barMinHeight = chatBarMinHeight,
+                                hudScale = chatBarScale,
                                 feedExpanded = chatMiniFeedExpanded,
-                                onFeedExpandedChange = { expanded ->
-                                    applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
-                                },
+                                onFeedExpandedChange = { applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(it)) },
                                 onInputBarHeightChanged = { chatInputBarHeightPxState.intValue = it },
                                 onOpenCommandPaletteVoice = {
                                     commandPaletteStartVoice = true
@@ -973,6 +953,7 @@ private fun WorldScreenState.WorldHudMovementPadContent(
                 dpadButtonSize = dpadButtonSize,
                 movementButtonSize = movementButtonSize,
                 movementSpacing = movementSpacing,
+                movementPadScale = hudOverlayLayout.movementPadScale,
                 onTouchJoystickStateChange = { touchJoystickState = it },
                 onPulseForwardStep = ::pulseForwardStep,
                 onPulseTurnStep = ::pulseTurnStep,
@@ -999,7 +980,46 @@ private fun WorldScreenState.WorldHudMovementPadContent(
                 onToggleVehicleAutoSlow = ::toggleVehicleAutoSlow,
                 onSetVehiclePreferStandardPad = ::setVehiclePreferStandardPad,
                 onReleaseVehicleScriptControls = ::releaseScriptControlsWithHaptic,
+                vehicleCockpitBudget = vehicleCockpitBudget,
             )
         }
     }
+}
+
+private fun computeDefaultBottomSlotPaddingModifier(
+    baseHorizontalPad: Dp,
+    cardPadding: Dp,
+    horizontalAlignment: Alignment.Horizontal,
+    isBookConstrained: Boolean,
+    sideToolbarStartClearance: Dp,
+    sideToolbarEndClearance: Dp,
+    trailingDrawerClearance: Dp,
+    hudBottomClearance: Dp,
+    topClearanceOverride: Dp? = null,
+): Modifier {
+    val startPad = if (horizontalAlignment == Alignment.Start) {
+        maxOf(baseHorizontalPad, sideToolbarStartClearance)
+    } else {
+        baseHorizontalPad
+    }
+    val endPad = if (horizontalAlignment == Alignment.End) {
+        if (isBookConstrained) {
+            maxOf(baseHorizontalPad, sideToolbarEndClearance)
+        } else {
+            maxOf(baseHorizontalPad, trailingDrawerClearance, sideToolbarEndClearance)
+        }
+    } else {
+        baseHorizontalPad
+    }
+    val topPad = if (topClearanceOverride != null) {
+        maxOf(cardPadding, topClearanceOverride)
+    } else {
+        cardPadding
+    }
+    return Modifier.padding(
+        start = startPad,
+        end = endPad,
+        top = topPad,
+        bottom = hudBottomClearance,
+    )
 }

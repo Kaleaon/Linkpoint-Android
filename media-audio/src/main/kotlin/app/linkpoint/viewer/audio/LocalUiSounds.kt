@@ -55,6 +55,7 @@ class LocalUiSounds constructor(
     private val interactionSink: ((ShortArray, Float) -> Unit)? = null,
     private val eventSink: ((UiSoundEffect, Float) -> Unit)? = null,
     private val notificationToneProvider: (BackgroundNotificationChannel) -> String? = { null },
+    private val scopedNotificationToneProvider: ((BackgroundNotificationChannel, String?) -> String?)? = null,
     internal val customTonePlayerFactory: (() -> UiCustomTonePlayer)? = null,
     internal val soundAssetPlayer: UiSoundAssetPlayer? = null,
 ) {
@@ -68,6 +69,7 @@ class LocalUiSounds constructor(
         policyGate: SystemAudioPolicyGate = SystemAudioPolicyGate(context),
         audioFocusCoordinator: AppAudioFocusCoordinator = AppAudioFocusCoordinator(context),
         notificationToneProvider: (BackgroundNotificationChannel) -> String? = { null },
+        scopedNotificationToneProvider: ((BackgroundNotificationChannel, String?) -> String?)? = null,
         soundFetcher: SoundFetcher? = null,
         stagedSoundDirProvider: (() -> File)? = null,
     ) : this(
@@ -86,6 +88,7 @@ class LocalUiSounds constructor(
         ioDispatcher = Dispatchers.IO,
         synthesizer = ::synthesize,
         notificationToneProvider = notificationToneProvider,
+        scopedNotificationToneProvider = scopedNotificationToneProvider,
         customTonePlayerFactory = { AndroidUiCustomTonePlayer(context.applicationContext) },
         soundAssetPlayer = soundFetcher?.let { fetcher ->
             AndroidUiSoundAssetPlayer(
@@ -148,6 +151,7 @@ class LocalUiSounds constructor(
             val channel: BackgroundNotificationChannel?,
             val cooldownBucket: UiSoundCooldownBucket,
             val bypassDnd: Boolean,
+            val accountScope: String? = null,
         ) : DeferredColdStartCue
 
         data class Interaction(
@@ -249,7 +253,8 @@ class LocalUiSounds constructor(
         channel: BackgroundNotificationChannel? = null,
         cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
         bypassDnd: Boolean = false,
-    ): Boolean = playInternal(effect, userInitiated, channel, cooldownBucket, bypassDnd, replay = null)
+        accountScope: String? = null,
+    ): Boolean = playInternal(effect, userInitiated, channel, cooldownBucket, bypassDnd, accountScope, replay = null)
 
     private fun playInternal(
         effect: UiSoundEffect,
@@ -257,10 +262,13 @@ class LocalUiSounds constructor(
         channel: BackgroundNotificationChannel?,
         cooldownBucket: UiSoundCooldownBucket,
         bypassDnd: Boolean,
+        accountScope: String?,
         replay: DeferredReplay?,
     ): Boolean {
         val effectiveChannel = channel ?: notificationChannelFor(effect)
-        val rawTone = effectiveChannel?.let { notificationToneProvider(it) }
+        val rawTone = effectiveChannel?.let { ch ->
+            scopedNotificationToneProvider?.invoke(ch, accountScope) ?: notificationToneProvider(ch)
+        }
         val effectiveState = UiSoundRowEffectiveState.resolve(
             effect = effect,
             settings = settings.value,
@@ -280,6 +288,7 @@ class LocalUiSounds constructor(
                         channel = channel,
                         cooldownBucket = cooldownBucket,
                         bypassDnd = bypassDnd,
+                        accountScope = accountScope,
                     ),
                 )
             }
@@ -632,6 +641,7 @@ class LocalUiSounds constructor(
                         channel = cue.channel,
                         cooldownBucket = cue.cooldownBucket,
                         bypassDnd = cue.bypassDnd,
+                        accountScope = cue.accountScope,
                         replay = replay,
                     )
                 }

@@ -37,6 +37,19 @@ enum class ParcelVideoBackendState {
     ENDED,
 }
 
+/** Outcome of a single offscreen frame-capture poll from [ParcelVideoPlayerBackend]. */
+sealed interface ParcelVideoCaptureOutcome {
+    data object NoFrame : ParcelVideoCaptureOutcome
+
+    data class Frame(
+        val frame: ObjectMediaPlayback.MediaFrame,
+    ) : ParcelVideoCaptureOutcome
+
+    data class Error(
+        val code: String,
+    ) : ParcelVideoCaptureOutcome
+}
+
 /**
  * Abstract video decoder + RGBA8 frame-capture backend for [ParcelVideoPlaybackController].
  *
@@ -67,7 +80,7 @@ interface ParcelVideoPlayerBackend {
 
     fun resizeSurface(width: Int, height: Int)
 
-    fun captureFrame(): ObjectMediaPlayback.MediaFrame?
+    fun captureFrame(): ParcelVideoCaptureOutcome
 
     /** Clear idle pooled RGBA buffers and scratch arrays (e.g., on MODERATE/NORMAL memory trim). */
     fun clearIdleBuffers() = Unit
@@ -352,41 +365,33 @@ internal class Media3ParcelVideoPlayerBackend(
         resizeErrorCallback?.invoke("VIDEO_SURFACE_RESIZE_FAILED")
     }
 
-    override fun captureFrame(): ObjectMediaPlayback.MediaFrame? {
-        var escalatedErrorCode: String? = null
-        var errorCallback: ((String) -> Unit)? = null
-        val frame = synchronized(captureLock) {
-            val bridge = surfaceBridge ?: return@synchronized null
-            when (val result = bridge.captureLatestFrame()) {
-                ParcelVideoFrameCaptureResult.NoNewFrame -> null
+    override fun captureFrame(): ParcelVideoCaptureOutcome = synchronized(captureLock) {
+        val bridge = surfaceBridge ?: return@synchronized ParcelVideoCaptureOutcome.NoFrame
+        when (val result = bridge.captureLatestFrame()) {
+            ParcelVideoFrameCaptureResult.NoNewFrame -> ParcelVideoCaptureOutcome.NoFrame
 
-                is ParcelVideoFrameCaptureResult.Frame -> {
-                    consecutiveCaptureFailures = 0
-                    captureErrorEscalated = false
-                    result.frame
-                }
+            is ParcelVideoFrameCaptureResult.Frame -> {
+                consecutiveCaptureFailures = 0
+                captureErrorEscalated = false
+                ParcelVideoCaptureOutcome.Frame(result.frame)
+            }
 
-                is ParcelVideoFrameCaptureResult.Error -> {
-                    consecutiveCaptureFailures++
-                    val threshold = maxConsecutiveCaptureFailures.coerceAtLeast(1)
-                    logWarning(
-                        "Parcel video frame capture failed ($consecutiveCaptureFailures/$threshold) " +
-                            "[${result.code}]: ${result.detail}",
-                        result.cause,
-                    )
-                    if (consecutiveCaptureFailures >= threshold && !captureErrorEscalated) {
-                        captureErrorEscalated = true
-                        escalatedErrorCode = result.code
-                        errorCallback = onErrorCallback
-                    }
-                    null
+            is ParcelVideoFrameCaptureResult.Error -> {
+                consecutiveCaptureFailures++
+                val threshold = maxConsecutiveCaptureFailures.coerceAtLeast(1)
+                logWarning(
+                    "Parcel video frame capture failed ($consecutiveCaptureFailures/$threshold) " +
+                        "[${result.code}]: ${result.detail}",
+                    result.cause,
+                )
+                if (consecutiveCaptureFailures >= threshold && !captureErrorEscalated) {
+                    captureErrorEscalated = true
+                    ParcelVideoCaptureOutcome.Error("VIDEO_FRAME_CAPTURE_FAILED:${result.code}")
+                } else {
+                    ParcelVideoCaptureOutcome.NoFrame
                 }
             }
         }
-        if (escalatedErrorCode != null) {
-            errorCallback?.invoke("VIDEO_FRAME_CAPTURE_FAILED:$escalatedErrorCode")
-        }
-        return frame
     }
 
     override fun clearIdleBuffers() {
@@ -782,8 +787,16 @@ class ParcelVideoPlaybackController(
      */
     fun pollAndSubmitFrame(nowMs: Long = clockMs()): Boolean {
         val candidate = prepareFrameCaptureCandidate(nowMs) ?: return false
-        val frame = candidate.backend.captureFrame() ?: return false
-        return submitCapturedFrame(candidate, frame, nowMs)
+        return when (val outcome = candidate.backend.captureFrame()) {
+            ParcelVideoCaptureOutcome.NoFrame -> false
+
+            is ParcelVideoCaptureOutcome.Frame -> submitCapturedFrame(candidate, outcome.frame, nowMs)
+
+            is ParcelVideoCaptureOutcome.Error -> {
+                handleBackendError(candidate.backend, outcome.code)
+                false
+            }
+        }
     }
 
     /**
@@ -795,14 +808,25 @@ class ParcelVideoPlaybackController(
         nowMs: Long = clockMs(),
     ): Boolean {
         val candidate = prepareFrameCaptureCandidate(nowMs) ?: return false
-        val frame = withContext(captureDispatcher) {
+        val outcome = withContext(captureDispatcher) {
             candidate.backend.captureFrame()
-        } ?: return false
-        return try {
-            submitCapturedFrame(candidate, frame, nowMs)
-        } catch (ce: CancellationException) {
-            frame.release()
-            throw ce
+        }
+        return when (outcome) {
+            ParcelVideoCaptureOutcome.NoFrame -> false
+
+            is ParcelVideoCaptureOutcome.Frame -> {
+                try {
+                    submitCapturedFrame(candidate, outcome.frame, nowMs)
+                } catch (ce: CancellationException) {
+                    outcome.frame.release()
+                    throw ce
+                }
+            }
+
+            is ParcelVideoCaptureOutcome.Error -> {
+                handleBackendError(candidate.backend, outcome.code)
+                false
+            }
         }
     }
 
@@ -1039,13 +1063,20 @@ class ParcelVideoPlaybackController(
                 }
             },
             onError = { code ->
-                if (disposed || backend !== created) return@prepare
-                wantsPlayback = false
-                releaseBackendOnly()
-                publishState(status = ParcelVideoStatus.ERROR, errorMessage = code)
+                handleBackendError(created, code)
             },
         )
         return true
+    }
+
+    private fun handleBackendError(
+        sourceBackend: ParcelVideoPlayerBackend,
+        code: String,
+    ) {
+        if (disposed || backend !== sourceBackend) return
+        wantsPlayback = false
+        releaseBackendOnly()
+        publishState(status = ParcelVideoStatus.ERROR, errorMessage = code)
     }
 
     private fun effectiveMaxMediaDimension(

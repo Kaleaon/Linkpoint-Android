@@ -27,6 +27,8 @@ import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.WorldMapRoutePlanner
+import app.linkpoint.viewer.data.LinkpointBackupAgent
+import app.linkpoint.viewer.data.ResidentVaultCodec
 import app.linkpoint.viewer.data.autoAcceptFriendTpForAccount
 import app.linkpoint.viewer.data.autoAwayOnBackgroundForAccount
 import app.linkpoint.viewer.data.autoAwayTimeoutSecondsForAccount
@@ -99,6 +101,16 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
     val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
         releaseResources()
     }
+    wireRegionAndAudioPolicyCollectors()
+    val initialAccountScope = wireUploadSpoolingCollectors()
+    wireNetworkAndThermalTelemetryCollectors()
+    wireDisplayMcpAndPowerLockCollectors()
+    wireAppearanceAndGroupReadinessCollectors()
+    wireConnectionStateTransitionCollectors()
+    wireHoverAutopilotAndAoSchedulers(initialAccountScope)
+}
+
+private fun ViewerHost.wireRegionAndAudioPolicyCollectors() {
     val _ = scope.launch {
         var previousRegionHandle: Long? = null
         session.region
@@ -208,6 +220,9 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
     systemAudioPolicyGate.startObserving()
     systemAudioPolicyGate.warmUpAsync()
     dndPresenceSyncController.start()
+}
+
+private fun ViewerHost.wireUploadSpoolingCollectors(): String {
     val _ = scope.launch(Dispatchers.IO) {
         savedPasswordCount.value = prefs.savedPasswordCount()
     }
@@ -235,6 +250,8 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
         )
         val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
         val _ = offlineOutboxStore.sweepOrphanedStagedBuilds()
+        val _ = ResidentVaultCodec.cleanupStaleFiles(stagingParentDir = app.cacheDir)
+        val _ = LinkpointBackupAgent.cleanupStaleFiles(filesDir = app.filesDir)
     }
     McpRuntime.quickRoutineRunner = quickRoutineRunner
     McpRuntime.routinesProvider = { allRoutinesState.value }
@@ -340,6 +357,10 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             gpuTextureEvictedBytes = telemetry.gpuTextureEvictedBytes,
         )
     }
+    return initialAccountScope
+}
+
+private fun ViewerHost.wireNetworkAndThermalTelemetryCollectors() {
     // Automatically capture breadcrumbs, flush on login & connectivity recovery, and rebind active UDP/Caps transport.
     scope.launch {
         var wasOnline = networkMonitor.isOnline.value
@@ -396,7 +417,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             )
         },
         isOnlineProvider = { networkMonitor.isOnline.value },
-        isOfflineAudioActiveProvider = { parcelAudio.state.value.isAnyStreamActive },
+        isOfflineAudioActiveProvider = { parcelAudio.hasRecoverableStream() },
         onEvictHttpConnections = { evictAllHttpIdleConnections() },
         onVoiceHandover = {
             if (isPrimarySessionRecoveryEligible(session.state.value)) {
@@ -404,7 +425,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             }
         },
         onParcelAudioReconnect = {
-            if (isPrimarySessionRecoveryEligible(session.state.value) || parcelAudio.state.value.isAnyStreamActive) {
+            if (isPrimarySessionRecoveryEligible(session.state.value) || parcelAudio.hasRecoverableStream()) {
                 withContext(Dispatchers.Main) {
                     parcelAudio.reconnectActiveStreams()
                 }
@@ -482,7 +503,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                 companionState = companionSessionManager.effectiveConnectionState(),
             )
         },
-        isOfflineAudioActiveProvider = { parcelAudio.state.value.isAnyStreamActive },
+        isOfflineAudioActiveProvider = { parcelAudio.hasRecoverableStream() },
         onHandoverBreadcrumb = { gen, st ->
             if (st == ConnectionState.CONNECTED) {
                 bugReporter.recordBreadcrumb(
@@ -515,7 +536,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             }
         },
         onParcelAudioReconnect = {
-            if (isPrimarySessionRecoveryEligible(session.state.value) || parcelAudio.state.value.isAnyStreamActive) {
+            if (isPrimarySessionRecoveryEligible(session.state.value) || parcelAudio.hasRecoverableStream()) {
                 withContext(Dispatchers.Main) {
                     parcelAudio.reconnectActiveStreams()
                 }
@@ -793,6 +814,9 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             performanceDeckController.onParcelAudioStateChanged(audioState)
         }
     }
+}
+
+private fun ViewerHost.wireDisplayMcpAndPowerLockCollectors() {
     scope.launch {
         displayPowerMonitor.externalDisplays.collect { displays ->
             _externalPresentationState.update { current ->
@@ -825,6 +849,9 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             syncPowerWifiLock(voiceContinuityActive = active)
         }
     }
+}
+
+private fun ViewerHost.wireAppearanceAndGroupReadinessCollectors() {
     scope.launch {
         session.appearanceDraftResetRevision.drop(1).collect {
             val sid = session.selfId
@@ -963,6 +990,9 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             )
         }
     }
+}
+
+private fun ViewerHost.wireConnectionStateTransitionCollectors() {
     scope.launch {
         var seenNonDisconnectedState = false
         session.state.collect { st ->
@@ -1068,7 +1098,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     val _ = flushOutboundChatQueueOnConnect()
                     loadPendingOutboxOnConnect(accountKey)
                     val _ = scope.launch(Dispatchers.IO) {
-                        ViewerHostBridge.registerScheduledGroupNoticeHost(this@wireSessionAndRegionCollectors)
+                        ViewerHostBridge.registerScheduledGroupNoticeHost(this@wireConnectionStateTransitionCollectors)
                         ViewerHostBridge.processDueScheduledGroupNotices(app)
                     }
                     chatHydrationJob?.cancel()
@@ -1090,6 +1120,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     } else {
                         null
                     }
+                    resetGriefProtectionIfDisconnected()
                     clearConnectedOutboxUiState()
                     safeArrivalOverrideController.reset()
                     progressiveDrawDistanceController.reset()
@@ -1185,6 +1216,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                         groupInspectorState.value = null
                         parcelInspectorJob?.cancel()
                         parcelInspectorState.value = null
+                        aboutLandTargetParcel.value = null
                         pendingAgentActionPrompt.value = null
                         pendingObjectImInfo.value = null
                         experienceInspectorJob?.cancel()
@@ -1290,6 +1322,9 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             _sessionStateCollectorProcessedCount.value += 1L
         }
     }
+}
+
+private fun ViewerHost.wireHoverAutopilotAndAoSchedulers(initialAccountScope: String) {
     // Synchronize UI hover sliders and persisted preference to authoritative server
     // AvatarAppearance.hoverHeight.z whenever no local hover override is pending.
     scope.launch {
@@ -1651,5 +1686,12 @@ internal fun diffStackableLayerOrders(
         if (prevOrder != nextOrder) {
             put(slot, nextOrder)
         }
+    }
+}
+
+internal fun ViewerHost.resetGriefProtectionIfDisconnected() {
+    if (session.state.value == ConnectionState.DISCONNECTED) {
+        griefGuard.onSessionOrRegionReset()
+        griefPanicShieldController.reset()
     }
 }

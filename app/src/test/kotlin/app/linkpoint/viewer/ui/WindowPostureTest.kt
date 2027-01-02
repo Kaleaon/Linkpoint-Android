@@ -204,11 +204,13 @@ class WindowPostureTest {
                 foldState = FoldingFeature.State.FLAT,
             )
 
-        // Flat viewports use the unified 720dp wide rail threshold.
+        // Flat viewports defer the wide rail below 840dp (matching book posture) so 600-839dp
+        // flat foldables keep full horizontal width for two-pane splits.
         assertFalse(shouldUseWideNavChrome(599.9f, WindowPostureState.FLAT))
         assertFalse(shouldUseWideNavChrome(600f, WindowPostureState.FLAT))
         assertFalse(shouldUseWideNavChrome(719.9f, WindowPostureState.FLAT))
-        assertTrue(shouldUseWideNavChrome(720f, WindowPostureState.FLAT))
+        assertFalse(shouldUseWideNavChrome(720f, WindowPostureState.FLAT))
+        assertFalse(shouldUseWideNavChrome(839.9f, WindowPostureState.FLAT))
         assertTrue(shouldUseWideNavChrome(840f, WindowPostureState.FLAT))
 
         // Separating tabletop foldables always suppress the wide rail regardless of viewport width.
@@ -223,7 +225,8 @@ class WindowPostureTest {
 
         // Non-separating tabletop features are not active tabletop postures and keep flat thresholds.
         assertFalse(nonSeparatingTabletopPosture.isTabletop)
-        assertTrue(shouldUseWideNavChrome(720f, nonSeparatingTabletopPosture))
+        assertFalse(shouldUseWideNavChrome(720f, nonSeparatingTabletopPosture))
+        assertTrue(shouldUseWideNavChrome(840f, nonSeparatingTabletopPosture))
 
         // Book-posture foldables below 840dp defer the wide rail to compact bottom navigation.
         assertFalse(shouldUseWideNavChrome(600f, bookPosture))
@@ -266,8 +269,10 @@ class WindowPostureTest {
     fun resolveSplitCockpitMode_usesOrientationAwareRulesForFlatAndEnablesPosturesBelow840dp() {
         assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(412f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(599.9f, WindowPostureState.FLAT))
-        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(600f, WindowPostureState.FLAT))
-        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(720f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(600f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(673f, WindowPostureState.FLAT, availHeightDp = 841f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(720f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(800f, WindowPostureState.FLAT, availHeightDp = 800f))
         assertEquals(
             SplitCockpitMode.PORTRAIT_STACKED,
             resolveSplitCockpitMode(768f, WindowPostureState.FLAT, availHeightDp = 1024f),
@@ -332,11 +337,11 @@ class WindowPostureTest {
         assertEquals(AdaptiveSheetTier.COMPACT, phone.adaptiveSheetTier)
         assertEquals(SplitCockpitMode.NONE, phone.splitMode)
 
-        // Landscape phone (800x360dp): wide rail, but compact height (< 480dp) blocks tablet HUD and split
+        // Landscape phone (800x360dp): wide rail deferred below 840dp; compact height (< 480dp) blocks tablet HUD and split
         val landscapePhone = classifyLinkpointWindowClass(widthDp = 800f, heightDp = 360f)
         assertEquals(WindowOrientation.LANDSCAPE, landscapePhone.orientation)
         assertFalse(landscapePhone.isCompactPhone)
-        assertTrue(landscapePhone.useWideRail)
+        assertFalse(landscapePhone.useWideRail)
         assertFalse(landscapePhone.useTabletHud)
         assertFalse(landscapePhone.allowSplitCockpit)
         assertFalse(landscapePhone.allowNonWorldSplit)
@@ -345,25 +350,43 @@ class WindowPostureTest {
         assertEquals(AdaptiveSheetTier.TABLET, landscapePhone.adaptiveSheetTier)
         assertEquals(SplitCockpitMode.NONE, landscapePhone.splitMode)
 
-        // Foldable open (720x900dp flat): wide rail + uncollapsed headers, below 768dp portrait split
+        // Flat unfolded foldables (673x841dp, 720x900dp, 800x800dp): wide rail deferred below 840dp,
+        // horizontal two-pane split active across World, non-world hosts, and login.
+        val foldable673 = classifyLinkpointWindowClass(widthDp = 673f, heightDp = 841f)
+        assertEquals(WindowOrientation.PORTRAIT, foldable673.orientation)
+        assertFalse(foldable673.isCompactPhone)
+        assertFalse(foldable673.useWideRail)
+        assertTrue(foldable673.allowSplitCockpit)
+        assertTrue(foldable673.allowNonWorldSplit)
+        assertTrue(foldable673.allowLoginSplit)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, foldable673.splitMode)
+
         val foldableOpen = classifyLinkpointWindowClass(widthDp = 720f, heightDp = 900f)
         assertEquals(WindowOrientation.PORTRAIT, foldableOpen.orientation)
         assertFalse(foldableOpen.isCompactPhone)
-        assertTrue(foldableOpen.useWideRail)
+        assertFalse(foldableOpen.useWideRail)
         assertFalse(foldableOpen.useTabletHud)
-        assertFalse(foldableOpen.allowSplitCockpit)
-        assertFalse(foldableOpen.allowNonWorldSplit)
-        assertFalse(foldableOpen.allowLoginSplit)
+        assertTrue(foldableOpen.allowSplitCockpit)
+        assertTrue(foldableOpen.allowNonWorldSplit)
+        assertTrue(foldableOpen.allowLoginSplit)
         assertFalse(foldableOpen.collapseHeaderActions)
         assertEquals(AdaptiveSheetTier.TABLET, foldableOpen.adaptiveSheetTier)
-        assertEquals(SplitCockpitMode.NONE, foldableOpen.splitMode)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, foldableOpen.splitMode)
 
-        // Portrait tablets (768x1024dp and 800x1280dp): wide rail, uncollapsed headers, portrait stacked split
+        val foldable800Square = classifyLinkpointWindowClass(widthDp = 800f, heightDp = 800f)
+        assertEquals(WindowOrientation.SQUARE, foldable800Square.orientation)
+        assertFalse(foldable800Square.useWideRail)
+        assertTrue(foldable800Square.allowSplitCockpit)
+        assertTrue(foldable800Square.allowNonWorldSplit)
+        assertTrue(foldable800Square.allowLoginSplit)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, foldable800Square.splitMode)
+
+        // Portrait tablets (768x1024dp and 800x1280dp): wide rail deferred below 840dp, uncollapsed headers, portrait stacked split
         val portraitTablet768 = classifyLinkpointWindowClass(widthDp = 768f, heightDp = 1024f)
         assertEquals(WindowOrientation.PORTRAIT, portraitTablet768.orientation)
         assertTrue(portraitTablet768.isPortraitTablet)
         assertFalse(portraitTablet768.isCompactPhone)
-        assertTrue(portraitTablet768.useWideRail)
+        assertFalse(portraitTablet768.useWideRail)
         assertFalse(portraitTablet768.useTabletHud)
         assertTrue(portraitTablet768.allowSplitCockpit)
         assertTrue(portraitTablet768.allowNonWorldSplit)
@@ -375,7 +398,7 @@ class WindowPostureTest {
         val portraitTablet800 = classifyLinkpointWindowClass(widthDp = 800f, heightDp = 1280f)
         assertEquals(WindowOrientation.PORTRAIT, portraitTablet800.orientation)
         assertTrue(portraitTablet800.isPortraitTablet)
-        assertTrue(portraitTablet800.useWideRail)
+        assertFalse(portraitTablet800.useWideRail)
         assertTrue(portraitTablet800.useTabletHud)
         assertTrue(portraitTablet800.allowSplitCockpit)
         assertTrue(portraitTablet800.allowNonWorldSplit)
@@ -454,9 +477,29 @@ class WindowPostureTest {
         assertEquals(SplitCockpitMode.PORTRAIT_STACKED, resolveSplitCockpitMode(portrait900, containerWidthDp = 792f))
         assertEquals(SplitCockpitMode.PORTRAIT_STACKED, resolveNonWorldSplitMode(portrait900, containerWidthDp = 740f))
 
-        // Medium landscape window (920x600dp) with wide Metro rail (160dp -> 760dp post-rail < 840dp) stays single-pane
-        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(landscape920, containerWidthDp = 760f))
-        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(landscape920, containerWidthDp = 760f))
+        // 840x840dp and 919x720dp flat foldables with standard (108dp) or Metro (160dp) rails
+        // retain WIDE_HORIZONTAL when post-rail width stays >= 600dp.
+        val square840 = classifyLinkpointWindowClass(widthDp = 840f, heightDp = 840f)
+        assertTrue(square840.useWideRail)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(square840, containerWidthDp = 732f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(square840, containerWidthDp = 732f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(square840, containerWidthDp = 680f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(square840, containerWidthDp = 680f))
+
+        val landscape919 = classifyLinkpointWindowClass(widthDp = 919f, heightDp = 720f)
+        assertTrue(landscape919.useWideRail)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(landscape919, containerWidthDp = 811f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(landscape919, containerWidthDp = 811f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(landscape919, containerWidthDp = 759f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(landscape919, containerWidthDp = 759f))
+
+        // Medium landscape window (920x600dp) with wide Metro rail (160dp -> 760dp post-rail >= 600dp) keeps WIDE_HORIZONTAL
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(landscape920, containerWidthDp = 760f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(landscape920, containerWidthDp = 760f))
+
+        // Post-rail width below 600dp drops to single-pane NONE
+        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(landscape920, containerWidthDp = 599f))
+        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(landscape920, containerWidthDp = 599f))
 
         // Flat landscape tablet (1024x768dp) with >= 840dp post-rail width keeps WIDE_HORIZONTAL
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(landscape1024, containerWidthDp = 916f))
@@ -499,7 +542,7 @@ class WindowPostureTest {
             SplitCockpitMode.WIDE_HORIZONTAL,
             resolveSplitCockpitMode(1440f, WindowPostureState.FLAT, desktopFloatersEnabled = false),
         )
-        // Below 1440dp stays WIDE_HORIZONTAL down to 840dp even when desktopFloatersEnabled is true.
+        // Below 1440dp stays WIDE_HORIZONTAL down to 600dp even when desktopFloatersEnabled is true.
         assertEquals(
             SplitCockpitMode.WIDE_HORIZONTAL,
             resolveSplitCockpitMode(1439.9f, WindowPostureState.FLAT, desktopFloatersEnabled = true),
@@ -509,8 +552,12 @@ class WindowPostureTest {
             resolveSplitCockpitMode(840f, WindowPostureState.FLAT, desktopFloatersEnabled = true),
         )
         assertEquals(
-            SplitCockpitMode.NONE,
+            SplitCockpitMode.WIDE_HORIZONTAL,
             resolveSplitCockpitMode(839.9f, WindowPostureState.FLAT, desktopFloatersEnabled = true),
+        )
+        assertEquals(
+            SplitCockpitMode.WIDE_HORIZONTAL,
+            resolveSplitCockpitMode(600f, WindowPostureState.FLAT, desktopFloatersEnabled = true),
         )
         assertEquals(
             SplitCockpitMode.NONE,
@@ -1144,14 +1191,48 @@ class WindowPostureTest {
         assertEquals(SplitCockpitMode.PORTRAIT_STACKED, portraitState.worldSplitMode)
         assertEquals(SplitCockpitMode.PORTRAIT_STACKED, portraitState.nonWorldSplitMode)
 
+        val square840 = classifyLinkpointWindowClass(widthDp = 840f, heightDp = 840f)
+        val square840StandardRail = resolveRootPostRailSplitState(
+            windowClass = square840,
+            containerWidthDp = 732f,
+            desktopFloatersEnabled = false,
+        )
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, square840StandardRail.worldSplitMode)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, square840StandardRail.nonWorldSplitMode)
+
+        val square840MetroRail = resolveRootPostRailSplitState(
+            windowClass = square840,
+            containerWidthDp = 680f,
+            desktopFloatersEnabled = false,
+        )
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, square840MetroRail.worldSplitMode)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, square840MetroRail.nonWorldSplitMode)
+
+        val landscape919 = classifyLinkpointWindowClass(widthDp = 919f, heightDp = 720f)
+        val landscape919MetroRail = resolveRootPostRailSplitState(
+            windowClass = landscape919,
+            containerWidthDp = 759f,
+            desktopFloatersEnabled = false,
+        )
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, landscape919MetroRail.worldSplitMode)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, landscape919MetroRail.nonWorldSplitMode)
+
         val landscape920 = classifyLinkpointWindowClass(widthDp = 920f, heightDp = 600f)
         val landscape920State = resolveRootPostRailSplitState(
             windowClass = landscape920,
             containerWidthDp = 760f,
             desktopFloatersEnabled = false,
         )
-        assertEquals(SplitCockpitMode.NONE, landscape920State.worldSplitMode)
-        assertEquals(SplitCockpitMode.NONE, landscape920State.nonWorldSplitMode)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, landscape920State.worldSplitMode)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, landscape920State.nonWorldSplitMode)
+
+        val sub600PostRailState = resolveRootPostRailSplitState(
+            windowClass = landscape920,
+            containerWidthDp = 599f,
+            desktopFloatersEnabled = false,
+        )
+        assertEquals(SplitCockpitMode.NONE, sub600PostRailState.worldSplitMode)
+        assertEquals(SplitCockpitMode.NONE, sub600PostRailState.nonWorldSplitMode)
 
         val landscape1024 = classifyLinkpointWindowClass(widthDp = 1024f, heightDp = 768f)
         val landscape1024State = resolveRootPostRailSplitState(
@@ -2034,30 +2115,60 @@ class WindowPostureTest {
         assertEquals(0.dp, wideHorizontal.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
         assertEquals(0.dp, wideHorizontal.secondaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
 
-        // TABLETOP collapsed without trailing bar still clears primary bottom inset above hinge.
-        val tabletopCollapsedNoBar = resolveFoldableSplitOverlayInsets(
+        // TABLETOP collapsed without trailing bar on occluding hinge keeps 0.dp bottom inset above hinge.
+        val tabletopCollapsedOccludingNoBar = resolveFoldableSplitOverlayInsets(
             overlayInsets = overlay,
             layoutDirection = LayoutDirection.Ltr,
             splitMode = SplitCockpitMode.TABLETOP,
             showSecondary = false,
             hasTrailingTabletopBar = false,
+            isOccludingHinge = true,
         )
-        assertEquals(0.dp, tabletopCollapsedNoBar.primaryOverlayInsets.calculateBottomPadding())
-        assertEquals(24.dp, tabletopCollapsedNoBar.primaryOverlayInsets.calculateTopPadding())
-        assertEquals(0.dp, tabletopCollapsedNoBar.trailingTabletopBarBottomPadding)
+        assertEquals(0.dp, tabletopCollapsedOccludingNoBar.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(24.dp, tabletopCollapsedOccludingNoBar.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(0.dp, tabletopCollapsedOccludingNoBar.trailingTabletopBarBottomPadding)
 
-        // BOOK collapsed preserves leading-pane seam (end = 0.dp) so content stays pinned to the hinge.
-        val bookCollapsed = resolveFoldableSplitOverlayInsets(
+        // TABLETOP collapsed without trailing bar on non-occluding hinge expands full height and receives overlayBottom.
+        val tabletopCollapsedFlexibleNoBar = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.TABLETOP,
+            showSecondary = false,
+            hasTrailingTabletopBar = false,
+            isOccludingHinge = false,
+        )
+        assertEquals(92.dp, tabletopCollapsedFlexibleNoBar.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(24.dp, tabletopCollapsedFlexibleNoBar.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(0.dp, tabletopCollapsedFlexibleNoBar.trailingTabletopBarBottomPadding)
+
+        // BOOK collapsed on occluding hinge preserves leading-pane seam (end = 0.dp) so content stays pinned to the hinge.
+        val bookCollapsedOccluding = resolveFoldableSplitOverlayInsets(
             overlayInsets = overlay,
             layoutDirection = LayoutDirection.Ltr,
             splitMode = SplitCockpitMode.BOOK,
             showSecondary = false,
             leadingPaneBottomDockOnly = true,
+            isOccludingHinge = true,
         )
-        assertEquals(16.dp, bookCollapsed.primaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
-        assertEquals(0.dp, bookCollapsed.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
-        assertEquals(92.dp, bookCollapsed.primaryOverlayInsets.calculateBottomPadding())
-        assertEquals(0.dp, bookCollapsed.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(16.dp, bookCollapsedOccluding.primaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(0.dp, bookCollapsedOccluding.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(92.dp, bookCollapsedOccluding.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, bookCollapsedOccluding.secondaryOverlayInsets.calculateBottomPadding())
+
+        // BOOK collapsed on non-occluding hinge expands full width and preserves all overlay insets.
+        val bookCollapsedFlexible = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.BOOK,
+            showSecondary = false,
+            leadingPaneBottomDockOnly = true,
+            isOccludingHinge = false,
+        )
+        assertEquals(16.dp, bookCollapsedFlexible.primaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(24.dp, bookCollapsedFlexible.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(8.dp, bookCollapsedFlexible.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(92.dp, bookCollapsedFlexible.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, bookCollapsedFlexible.secondaryOverlayInsets.calculateBottomPadding())
 
         // Single-pane (showSecondary = false without trailing bar): primary keeps all overlay insets.
         val singlePane = resolveFoldableSplitOverlayInsets(
@@ -2075,6 +2186,117 @@ class WindowPostureTest {
     }
 
     @Test
+    fun resolveBookLeadingPaneWidthDp_respectsOcclusionPolicyWhenBookSplitCollapsed() {
+        val density = Density(1f)
+        val flexibleBook = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 312, top = 0, right = 328, bottom = 900),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.NONE,
+        )
+        val occludingBook = flexibleBook.copy(occlusionType = FoldingFeature.OcclusionType.FULL)
+
+        assertEquals(
+            312.dp,
+            resolveBookLeadingPaneWidthDp(
+                posture = flexibleBook,
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+                isBookSplitCollapsed = false,
+            ),
+        )
+        assertNull(
+            "Non-occluding collapsed BOOK split must unclamp shell chrome",
+            resolveBookLeadingPaneWidthDp(
+                posture = flexibleBook,
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+                isBookSplitCollapsed = true,
+            ),
+        )
+        assertEquals(
+            312.dp,
+            resolveBookLeadingPaneWidthDp(
+                posture = occludingBook,
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+                isBookSplitCollapsed = false,
+            ),
+        )
+        assertEquals(
+            312.dp,
+            resolveBookLeadingPaneWidthDp(
+                posture = occludingBook,
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+                isBookSplitCollapsed = true,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveRootBookSplitCollapsed_tracksWorldAndNonWorldCollapseStates() {
+        assertFalse(
+            resolveRootBookSplitCollapsed(
+                destination = NavDestination.WORLD,
+                splitCockpitEnabled = true,
+                sidePaneVisible = false,
+                pocketModeEnabled = false,
+                zenMode = false,
+            ),
+        )
+        assertTrue(
+            resolveRootBookSplitCollapsed(
+                destination = NavDestination.WORLD,
+                splitCockpitEnabled = false,
+                sidePaneVisible = true,
+                pocketModeEnabled = false,
+                zenMode = false,
+            ),
+        )
+        assertTrue(
+            resolveRootBookSplitCollapsed(
+                destination = NavDestination.WORLD,
+                splitCockpitEnabled = true,
+                sidePaneVisible = true,
+                pocketModeEnabled = true,
+                zenMode = false,
+            ),
+        )
+        assertTrue(
+            resolveRootBookSplitCollapsed(
+                destination = NavDestination.WORLD,
+                splitCockpitEnabled = true,
+                sidePaneVisible = true,
+                pocketModeEnabled = false,
+                zenMode = true,
+            ),
+        )
+        assertFalse(
+            resolveRootBookSplitCollapsed(
+                destination = NavDestination.CHAT,
+                splitCockpitEnabled = false,
+                sidePaneVisible = true,
+                pocketModeEnabled = false,
+                zenMode = false,
+            ),
+        )
+        assertTrue(
+            resolveRootBookSplitCollapsed(
+                destination = NavDestination.CHAT,
+                splitCockpitEnabled = true,
+                sidePaneVisible = false,
+                pocketModeEnabled = false,
+                zenMode = false,
+            ),
+        )
+    }
+
+    @Test
     fun resolveTabletopSplitLayout_accountsForBottomOverlayHeightInHingeAndImeChecks() {
         val centeredHinge = WindowPostureState(
             kind = DevicePostureKind.TABLETOP,
@@ -2083,7 +2305,8 @@ class WindowPostureTest {
         )
 
         // Pre-IME with 92dp floating dock: live height is still 800dp, hinge stays at 390..410,
-        // usable trailing space above dock is 298dp, and trailing bar remains visible.
+        // physical trailing space below hinge is 390dp (decoupled from floating dock height),
+        // and trailing bar remains visible.
         val floatingPreIme = resolveTabletopSplitLayout(
             posture = centeredHinge,
             density = 1f,
@@ -2098,11 +2321,13 @@ class WindowPostureTest {
         val preImeGeometry = requireNotNull(floatingPreIme.structuralGeometry)
         assertEquals(390f, preImeGeometry.leadingSizePx, 0.01f)
         assertEquals(20f, preImeGeometry.hingeGapPx, 0.01f)
-        assertEquals(298f, preImeGeometry.trailingSizePx, 0.01f)
+        assertEquals(390f, preImeGeometry.trailingSizePx, 0.01f)
         assertTrue(floatingPreIme.showTrailingTabletopBar)
+        assertFalse(floatingPreIme.relocateFocusedPaneAboveHinge)
 
         // IME shrinks container from 800 -> 630 (220dp below hinge). Without bottom overlay,
-        // 220dp >= 169dp would keep the bar; with 92dp bottom overlay, 220dp < 261dp suppresses it.
+        // 220dp >= 169dp would keep the bar and 220dp >= 200dp would avoid relocation; with 92dp
+        // bottom overlay, 220dp < 261dp suppresses the bar and 220dp < 292dp relocates above hinge.
         val floatingImeShrunk = resolveTabletopSplitLayout(
             posture = centeredHinge,
             density = 1f,
@@ -2116,6 +2341,8 @@ class WindowPostureTest {
         )
         assertEquals(preImeGeometry, floatingImeShrunk.structuralGeometry)
         assertFalse(floatingImeShrunk.showTrailingTabletopBar)
+        assertTrue(floatingImeShrunk.relocateFocusedPaneAboveHinge)
+        assertEquals(390f, requireNotNull(floatingImeShrunk.relocatedUpperPaneHeightPx), 0.01f)
 
         // Floating overlay and keyboard clipping must compose without moving the physical fold.
         for ((liveHeight, expectedLeading, expectedGap) in listOf(
@@ -2137,10 +2364,12 @@ class WindowPostureTest {
             assertEquals(expectedLeading, requireNotNull(clipped.effectiveLeadingSizePx), 0.01f)
             assertEquals(expectedGap, clipped.effectiveHingeGapPx, 0.01f)
             assertFalse(clipped.showTrailingTabletopBar)
+            assertTrue(clipped.relocateFocusedPaneAboveHinge)
         }
 
-        // Low hinge where raw space below hinge is 180dp (>= 120dp) but subtracting 92dp overlay
-        // leaves 88dp (< 120dp) rejects structural hinge geometry.
+        // Compact tabletop / low hinge where raw physical space below hinge is 180dp (>= 120dp)
+        // keeps physical hinge geometry active even when a 92dp floating dock overlays the bottom,
+        // and enables IME relocation when the keyboard shrinks the container.
         val lowHinge = WindowPostureState(
             kind = DevicePostureKind.TABLETOP,
             hingeBoundsPx = HingeBoundsPx(left = 0, top = 600, right = 600, bottom = 620),
@@ -2157,7 +2386,46 @@ class WindowPostureTest {
             showSecondary = true,
             hasTrailingTabletopBar = true,
         )
-        assertNull(lowHingeWithDock.structuralGeometry)
+        val lowHingeGeometry = requireNotNull(lowHingeWithDock.structuralGeometry)
+        assertEquals(600f, lowHingeGeometry.leadingSizePx, 0.01f)
+        assertEquals(20f, lowHingeGeometry.hingeGapPx, 0.01f)
+        assertEquals(180f, lowHingeGeometry.trailingSizePx, 0.01f)
+        assertFalse(lowHingeWithDock.relocateFocusedPaneAboveHinge)
+
+        val lowHingeWithDockIme = resolveTabletopSplitLayout(
+            posture = lowHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 700f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomOverlayHeightDp = 92f,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertEquals(lowHingeGeometry, lowHingeWithDockIme.structuralGeometry)
+        assertTrue(lowHingeWithDockIme.relocateFocusedPaneAboveHinge)
+        assertEquals(600f, requireNotNull(lowHingeWithDockIme.relocatedUpperPaneHeightPx), 0.01f)
+        assertFalse(lowHingeWithDockIme.showTrailingTabletopBar)
+
+        // Truly invalid physical hinge (< 120dp raw space below hinge) still returns null geometry.
+        val tooLowHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 690, right = 600, bottom = 710),
+            isSeparating = true,
+        )
+        val tooLowHingeWithDock = resolveTabletopSplitLayout(
+            posture = tooLowHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 800f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomOverlayHeightDp = 92f,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertNull(tooLowHingeWithDock.structuralGeometry)
     }
 
     @Test

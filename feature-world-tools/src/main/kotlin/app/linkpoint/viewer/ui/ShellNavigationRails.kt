@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusGroup
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -91,6 +93,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ThemedNavigationRailItem
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -414,6 +417,7 @@ fun DecoratedScrollableShellRail(
     pinnedPrimaryItemCount: Int = 0,
     labelLineHeight: Dp = currentRailLabelLineHeight(),
     overflowFadeColor: Color = color,
+    fillMaxHeight: Boolean = true,
     content: @Composable AdaptiveShellRailScope.() -> Unit,
 ) {
     DecoratedChromeSurface(
@@ -426,10 +430,22 @@ fun DecoratedScrollableShellRail(
         shadowElevation = shadowElevation,
         applySurfaceTreatment = applySurfaceTreatment,
         glassAlpha = glassAlpha,
-        modifier = modifier.fillMaxHeight(),
+        modifier = modifier.then(
+            if (fillMaxHeight) {
+                Modifier.fillMaxHeight()
+            } else {
+                Modifier.wrapContentHeight()
+            },
+        ),
     ) {
         ScrollableShellRail(
-            modifier = railModifier.fillMaxHeight(),
+            modifier = railModifier.then(
+                if (fillMaxHeight) {
+                    Modifier.fillMaxHeight()
+                } else {
+                    Modifier
+                },
+            ),
             baseWidth = baseWidth,
             packGeometry = packGeometry,
             applySystemBarPadding = applySystemBarPadding,
@@ -451,6 +467,7 @@ fun DecoratedScrollableShellRail(
             pinnedPrimaryItemCount = pinnedPrimaryItemCount,
             labelLineHeight = labelLineHeight,
             overflowFadeColor = overflowFadeColor,
+            fillMaxHeight = fillMaxHeight,
             content = content,
         )
     }
@@ -1010,6 +1027,7 @@ fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
             label = label,
             colors = colors,
             interactionSource = interactionSource,
+            // ui-audio-quiet: destination switch audio is dispatched centrally on route change
             playInteractionSound = false,
             modifier = modifier.railItemModifier(
                 selected = selected,
@@ -1018,12 +1036,35 @@ fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
             ),
         )
     } else {
-        val resolvedContentColor = if (selected) selectedIndicatorContentColor else unselectedTextColor
+        val motion = rememberEffectiveLinkpointMotion()
+        val toggleColorSpec = remember(motion) { motion.toggleSlideSpec<Color>() }
+        val targetContainerColor = if (selected) indicatorColor else Color.Transparent
+        val animatedContainerColor by animateColorAsState(
+            targetValue = targetContainerColor,
+            animationSpec = toggleColorSpec,
+            label = "adaptive_m3_compressed_rail_container",
+        )
+        val resolvedContainerColor = if (motion.isMotionCollapsed) {
+            targetContainerColor
+        } else {
+            animatedContainerColor
+        }
+        val targetContentColor = if (selected) selectedIndicatorContentColor else unselectedTextColor
+        val animatedContentColor by animateColorAsState(
+            targetValue = targetContentColor,
+            animationSpec = toggleColorSpec,
+            label = "adaptive_m3_compressed_rail_content",
+        )
+        val resolvedContentColor = if (motion.isMotionCollapsed) {
+            targetContentColor
+        } else {
+            animatedContentColor
+        }
         ShellTabSurface(
             selected = selected,
             onClick = onClick,
             shape = indicatorShape,
-            color = if (selected) indicatorColor else Color.Transparent,
+            color = resolvedContainerColor,
             contentColor = resolvedContentColor,
             modifier = modifier
                 .fillMaxWidth()

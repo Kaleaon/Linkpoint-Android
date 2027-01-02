@@ -479,15 +479,18 @@ class GlesSoftwareOcclusionCullingTest {
                 renderer.scratchDrawItems.any { it.localId == 101L },
             )
             val occludedKey = RegionObjectKey(0L, 101L)
-            val committed = mutableMapOf<RegionObjectKey, Int>()
+            var committedKeys: Set<RegionObjectKey> = emptySet()
+            var committedItemCount = -1
             renderer.rebuildAffectedObjects(
                 tex = texCache,
                 affectedKeys = setOf(occludedKey),
                 abortWhenCacheDirty = false,
-            ) { key, items ->
-                committed[key] = items.size
+            ) { keys, items ->
+                committedKeys = keys.toSet()
+                committedItemCount = items.size
             }
-            assertEquals(0, committed[occludedKey])
+            assertEquals(setOf(occludedKey), committedKeys)
+            assertEquals(0, committedItemCount)
 
             // Retaining past OCCLUSION_BUFFER_RETENTION_FRAMES evicts the entry.
             hiddenDrawn.occludedFramesRetained = WorldRenderer.OCCLUSION_BUFFER_RETENTION_FRAMES

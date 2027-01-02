@@ -59,6 +59,8 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import app.linkpoint.viewer.world.shared.WorldLabelProjector
@@ -78,6 +80,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.IOException
 import java.nio.file.Files
 import java.util.Locale
@@ -85,6 +88,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ParcelBudgetInspectorComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -313,6 +317,41 @@ class ParcelBudgetInspectorComposeRobolectricTest {
 
         composeRule.onNodeWithTag("world_object_budget_xray_off_button").assertIsDisplayed().performClick()
         assertTrue(disabled)
+    }
+
+    @Test
+    fun worldObjectBudgetXRayHudChipEmitsSelectionTickOnCycleAndButtonTapOnDisable() {
+        var metric by mutableStateOf(ParcelBudgetMetric.LAND_IMPACT)
+        var disabled = false
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("amber")) {
+                CompositionLocalProvider(
+                    LocalUiAudioFeedback provides { sound -> capturedSounds += sound },
+                ) {
+                    WorldObjectBudgetXRayHudChip(
+                        metric = metric,
+                        minHeight = HUD_MIN_TOUCH_TARGET,
+                        onCycleMetric = { metric = ParcelBudgetMetric.SCRIPT_KB },
+                        onDisable = { disabled = true },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        composeRule.onNodeWithTag("world_object_budget_xray_chip").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(ParcelBudgetMetric.SCRIPT_KB, metric)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), capturedSounds)
+
+        capturedSounds.clear()
+        composeRule.onNodeWithTag("world_object_budget_xray_off_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(disabled)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), capturedSounds)
     }
 
     @Test

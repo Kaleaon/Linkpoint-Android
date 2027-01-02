@@ -1091,4 +1091,62 @@ class FramePacingTelemetryTest {
         assertEquals(0, resetSnap.offscreenTriangleCount)
         assertEquals(FramePerformanceTelemetry.DRAW_SCOPE_CULLED_CPU_ESTIMATE, resetSnap.drawTelemetryScope)
     }
+
+    @Test
+    fun `recordDrawLoad updates snapshot draw counters without mutating frame pacing samples`() {
+        val telemetry = FramePacingTelemetry(
+            windowSize = 16,
+            drawTelemetryScope = FramePerformanceTelemetry.DRAW_SCOPE_CULLED_CPU_ESTIMATE,
+        )
+        telemetry.recordRenderLoopFrame(
+            frameDurationNanos = 16_000_000L,
+            deadlineMissed = false,
+            syncNanos = 1_000_000L,
+            avatarSkinNanos = 500_000L,
+            uiNanos = 250_000L,
+            swapNanos = 1_500_000L,
+            drawCalls = 40,
+            triangleCount = 12_000,
+            textureBytes = 4L * 1024L * 1024L,
+            geometryBytes = 2L * 1024L * 1024L,
+            shadowBufferBytes = 1L * 1024L * 1024L,
+            offscreenDrawCalls = 10,
+            offscreenTriangleCount = 3_000,
+        )
+
+        // Updating draw load at rollover or diagnostics snapshot updates counters without adding a frame sample.
+        telemetry.recordDrawLoad(
+            drawCalls = 125,
+            triangleCount = 48_000,
+            offscreenDrawCalls = 35,
+            offscreenTriangleCount = 14_000,
+        )
+        val snap = telemetry.snapshot(nowNanos = 1_000_000_000L)
+        assertEquals(1, snap.sampleCount)
+        assertEquals(0, snap.jankFrames)
+        assertEquals(16.0f, snap.p50FrameMs, 0.01f)
+        assertEquals(125, snap.mainPassDrawCalls)
+        assertEquals(48_000, snap.mainPassTriangleCount)
+        assertEquals(35, snap.offscreenDrawCalls)
+        assertEquals(14_000, snap.offscreenTriangleCount)
+        assertEquals(160, snap.drawCalls)
+        assertEquals(62_000, snap.triangleCount)
+        assertEquals(FramePerformanceTelemetry.DRAW_SCOPE_CULLED_CPU_ESTIMATE, snap.drawTelemetryScope)
+
+        // Negative values clamp to zero.
+        telemetry.recordDrawLoad(
+            drawCalls = -5,
+            triangleCount = -100,
+            offscreenDrawCalls = -2,
+            offscreenTriangleCount = -50,
+        )
+        val clampedSnap = telemetry.snapshot(nowNanos = 2_000_000_000L)
+        assertEquals(1, clampedSnap.sampleCount)
+        assertEquals(0, clampedSnap.mainPassDrawCalls)
+        assertEquals(0, clampedSnap.mainPassTriangleCount)
+        assertEquals(0, clampedSnap.offscreenDrawCalls)
+        assertEquals(0, clampedSnap.offscreenTriangleCount)
+        assertEquals(0, clampedSnap.drawCalls)
+        assertEquals(0, clampedSnap.triangleCount)
+    }
 }

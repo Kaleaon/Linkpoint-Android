@@ -269,28 +269,7 @@ internal class WorldScreenState(
     var activeRegionSpatialPins by mutableStateOf<List<SpatialPin>>(emptyList())
     var inspectedSpatialPinId by mutableStateOf<UUID?>(null)
     var editorSpatialPinDraft by mutableStateOf<SpatialPinEditorDraft?>(null)
-
-    fun openInspectSpatialPin(pinId: UUID) {
-        selectedPick = null
-        editorSpatialPinDraft = null
-        inspectedSpatialPinId = pinId
-    }
-
-    fun openDropSpatialPinAt(x: Float, y: Float, z: Float) {
-        val regionName = host.session.region.value?.name?.trim()?.takeIf { it.isNotEmpty() } ?: return
-        selectedPick = null
-        inspectedSpatialPinId = null
-        activeTool = ActiveWorldTool.NONE
-        editorSpatialPinDraft = SpatialPinEditorDraft(
-            existingPin = null,
-            regionName = regionName,
-            x = x,
-            y = y,
-            z = z,
-            gridKey = host.activeSpatialPinGridKey(),
-        )
-    }
-
+    var showTextureConsoleSheet by mutableStateOf(false)
     var quickBuyTarget by mutableStateOf<PickHit?>(null)
     var buildStudioTarget by buildStudioTargetState
     var selectedScriptDebugObjectId by mutableStateOf<UUID?>(null)
@@ -503,6 +482,10 @@ internal class WorldScreenState(
             hud2dClusterSizesDp[clusterId] = clampedW to clampedH
         }
     }
+
+    fun clearHud2dClusterSize(clusterId: Hud2dClusterId) {
+        val _ = hud2dClusterSizesDp.remove(clusterId)
+    }
     var hudPanExpanded by mutableStateOf(false)
     var hudLowerOffsetActive by mutableStateOf(false)
     var isSuppressingHudForSnapshot by mutableStateOf(false)
@@ -521,6 +504,7 @@ internal class WorldScreenState(
     var desktopCameraHudOverlayBridge: DesktopCameraHudOverlayBridge? = null
     var desktopDockedToolOverlayBridge: DesktopDockedToolOverlayBridge? = null
     var onHud2dEditLayoutModeChanged: ((Boolean) -> Unit)? = null
+    var onSuppressWorldFloatingOverlaysChanged: ((Boolean) -> Unit)? = null
     var dockedDragDeltaPx by mutableFloatStateOf(0f)
     var isDockedDragging by mutableStateOf(false)
     var movementPadRevealed by mutableStateOf(false)
@@ -662,6 +646,7 @@ internal class WorldScreenState(
     var lovenseConfig by mutableStateOf(host.lovenseConfig.value)
     var lovenseStatus by mutableStateOf(host.lovenseStatus.value)
     var pendingTeleportPrompt by mutableStateOf(host.pendingTeleportPrompt.value)
+    var pendingLeasePrompt by mutableStateOf(host.landWatchdog.pendingLeasePrompt.value)
     var pendingChatCommandPrompt by mutableStateOf(host.pendingChatCommandPrompt.value)
     var pendingRoutineTrigger by mutableStateOf(host.pendingRoutineTrigger.value)
     var groupInspectorState by mutableStateOf(host.groupInspectorState.value)
@@ -756,16 +741,9 @@ internal class WorldScreenState(
         measuredTopEndWidth = with(density) { topEndHudWidthPx.toDp() },
     )
     val anyNon2dEditOverlayOpen: Boolean get() = selectedPick != null ||
-        sharedMediaTarget != null ||
-        visualLensTarget != null ||
-        inspectAvatarAttachmentsTarget != null ||
-        arSpatialInspectorSubject != null ||
-        inspectedSpatialPinId != null ||
-        editorSpatialPinDraft != null ||
-        quickBuyTarget != null ||
+        hasVisibleViewportModalSheet ||
         activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
         hudMenuOpen ||
-        toolbarButtonsPickerEdge != null ||
         hudLoupeActive ||
         hudEditLayoutMode ||
         chatMiniFeedExpanded ||
@@ -930,6 +908,7 @@ internal class WorldScreenState(
 
     fun enterHud2dEditLayoutMode() {
         clearHudLoupeSession()
+        dismissTransientViewportModalSheets()
         applyOverlayState(currentOverlayState().enterHud2dEditLayoutMode(), nextPick = null)
     }
 

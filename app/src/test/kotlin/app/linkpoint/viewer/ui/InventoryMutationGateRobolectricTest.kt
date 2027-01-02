@@ -49,6 +49,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -193,7 +194,7 @@ class InventoryMutationGateRobolectricTest {
                     clearActiveSelection = {},
                     clearSearchAndFilters = {},
                     applyFindOriginalResolution = {},
-                    runMutation = { _, _ -> },
+                    runMutation = { _, _ -> null },
                     onPasteClipboard = {},
                     onPasteClipboardAsLink = {},
                     runBulkOperation = { _, _, _, _, _ -> },
@@ -267,7 +268,7 @@ class InventoryMutationGateRobolectricTest {
                     clearActiveSelection = {},
                     clearSearchAndFilters = {},
                     applyFindOriginalResolution = {},
-                    runMutation = { _, _ -> },
+                    runMutation = { _, _ -> null },
                     onPasteClipboard = {},
                     onPasteClipboardAsLink = {},
                     runBulkOperation = { _, _, _, _, _ -> },
@@ -364,7 +365,10 @@ class InventoryMutationGateRobolectricTest {
                     clearActiveSelection = {},
                     clearSearchAndFilters = {},
                     applyFindOriginalResolution = {},
-                    runMutation = { label, _ -> recordedLabels += label },
+                    runMutation = { label, _ ->
+                        recordedLabels += label
+                        null
+                    },
                     onPasteClipboard = {},
                     onPasteClipboardAsLink = {},
                     runBulkOperation = { _, _, _, _, _ -> },
@@ -673,7 +677,7 @@ class InventoryMutationGateRobolectricTest {
                     clearActiveSelection = {},
                     clearSearchAndFilters = {},
                     applyFindOriginalResolution = {},
-                    runMutation = { _, _ -> },
+                    runMutation = { _, _ -> null },
                     onPasteClipboard = {},
                     onPasteClipboardAsLink = {},
                     runBulkOperation = { _, _, _, _, _ -> },
@@ -992,7 +996,7 @@ class InventoryMutationGateRobolectricTest {
                     clearActiveSelection = {},
                     clearSearchAndFilters = {},
                     applyFindOriginalResolution = {},
-                    runMutation = { _, _ -> },
+                    runMutation = { _, _ -> null },
                     onPasteClipboard = {},
                     onPasteClipboardAsLink = {},
                     runBulkOperation = { _, _, _, _, _ -> },
@@ -1119,7 +1123,6 @@ class InventoryMutationGateRobolectricTest {
         val offlineNotice = app.getString(R.string.inventory_mutation_offline_notice)
         val busyNotice = app.getString(R.string.inventory_mutation_busy_notice)
         val newFolderLabel = app.getString(R.string.social_info_new_folder)
-        val renameLabel = app.getString(FeatureInventoryR.string.social_info_rename)
         val moveLabel = app.getString(FeatureInventoryR.string.social_info_move_to_folder)
         var mutationBusy by mutableStateOf(false)
 
@@ -1158,6 +1161,10 @@ class InventoryMutationGateRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_organize").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_share_and_links").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_grid_and_dual_pane").performScrollTo().performClick()
+        composeRule.waitForIdle()
 
         // Disconnected -> notice visible, mutating rows disabled, Properties read-only row stays enabled.
         val _ = composeRule.onNodeWithTag("inventory_mutation_gate_notice")
@@ -1168,7 +1175,7 @@ class InventoryMutationGateRobolectricTest {
         val _ = composeRule.onNodeWithTag("inventory_sheet_move_to_suitcase").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("inventory_sheet_create_link").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithText(newFolderLabel).performScrollTo().assertIsNotEnabled()
-        val _ = composeRule.onNodeWithText(renameLabel).performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_rename").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithText(moveLabel).performScrollTo().assertIsNotEnabled()
 
         // Connected + busy -> busy notice visible, mutating rows disabled, Properties stays enabled.
@@ -1183,7 +1190,7 @@ class InventoryMutationGateRobolectricTest {
         val _ = composeRule.onNodeWithTag("inventory_sheet_move_to_suitcase").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("inventory_sheet_create_link").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithText(newFolderLabel).performScrollTo().assertIsNotEnabled()
-        val _ = composeRule.onNodeWithText(renameLabel).performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_rename").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithText(moveLabel).performScrollTo().assertIsNotEnabled()
 
         // Connected + idle -> notice clears, all mutating rows re-enable.
@@ -1194,7 +1201,7 @@ class InventoryMutationGateRobolectricTest {
         val _ = composeRule.onNodeWithTag("inventory_sheet_move_to_suitcase").performScrollTo().assertIsEnabled()
         val _ = composeRule.onNodeWithTag("inventory_sheet_create_link").performScrollTo().assertIsEnabled()
         val _ = composeRule.onNodeWithText(newFolderLabel).performScrollTo().assertIsEnabled()
-        val _ = composeRule.onNodeWithText(renameLabel).performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_rename").performScrollTo().assertIsEnabled()
         val _ = composeRule.onNodeWithText(moveLabel).performScrollTo().assertIsEnabled()
     }
 
@@ -1264,6 +1271,8 @@ class InventoryMutationGateRobolectricTest {
         target = InventoryTarget.Folder(subFolder)
         setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_organize").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("inventory_sheet_toggle_protection").performScrollTo().assertIsNotEnabled()
         setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
         mutationBusy = true
@@ -1328,6 +1337,8 @@ class InventoryMutationGateRobolectricTest {
                 )
             }
         }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_create").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         // Disconnected -> all 7 create rows disabled.
@@ -1470,6 +1481,8 @@ class InventoryMutationGateRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_create").performScrollTo().performClick()
+        composeRule.waitForIdle()
 
         // Offline: New Script is disabled, sheet remains open, runMutation not invoked.
         val _ = composeRule.onNodeWithTag("inventory_sheet_new_script").performScrollTo().assertIsNotEnabled()
@@ -1509,5 +1522,261 @@ class InventoryMutationGateRobolectricTest {
         composeRule.waitForIdle()
         assertNull(uiState.activeSheetTarget)
         assertEquals(listOf("restore from Trash"), mutationCalls)
+    }
+
+    @Test
+    fun launchInventoryMutationReturnsCancellableJobAndNullWhenSkipped() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val uiState = createUiState()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val gate = CompletableDeferred<Unit>()
+        var blockStarted = false
+
+        // Disconnected -> returns null synchronously.
+        val offlineJob = launchInventoryMutation(
+            ctx = app,
+            uiScope = scope,
+            uiState = uiState,
+            actionLabel = "share item",
+            isConnected = { false },
+        ) {
+            blockStarted = true
+        }
+        assertNull(offlineJob)
+        assertFalse(uiState.mutationBusy)
+
+        // Connected + idle -> returns active Job; cancelling before entry still resets mutationBusy.
+        val cancelledBeforeStart = launchInventoryMutation(
+            ctx = app,
+            uiScope = scope,
+            uiState = uiState,
+            actionLabel = "share item",
+            isConnected = { true },
+        ) {
+            blockStarted = true
+        }
+        assertNotNull(cancelledBeforeStart)
+        assertTrue(uiState.mutationBusy)
+        cancelledBeforeStart!!.cancel()
+        scope.advanceUntilIdle()
+        assertFalse(blockStarted)
+        assertFalse(uiState.mutationBusy)
+
+        // Connected + idle -> starts and suspends; concurrent call returns null; cancel releases mutationBusy.
+        val activeJob = launchInventoryMutation(
+            ctx = app,
+            uiScope = scope,
+            uiState = uiState,
+            actionLabel = "share item",
+            isConnected = { true },
+        ) {
+            blockStarted = true
+            gate.await()
+        }
+        assertNotNull(activeJob)
+        assertTrue(uiState.mutationBusy)
+
+        val skippedWhileBusy = launchInventoryMutation(
+            ctx = app,
+            uiScope = scope,
+            uiState = uiState,
+            actionLabel = "share folder",
+            isConnected = { true },
+        ) {
+            error("Should not run while busy")
+        }
+        assertNull(skippedWhileBusy)
+
+        testScheduler.runCurrent()
+        assertTrue(blockStarted)
+        activeJob!!.cancel()
+        scope.advanceUntilIdle()
+        assertTrue(activeJob.isCancelled)
+        assertFalse(uiState.mutationBusy)
+
+        // Inactive scope -> returns null without flipping mutationBusy.
+        val cancelledScope = CoroutineScope(Job())
+        cancelledScope.cancel()
+        val inactiveScopeJob = launchInventoryMutation(
+            ctx = app,
+            uiScope = cancelledScope,
+            uiState = uiState,
+            actionLabel = "share item",
+            isConnected = { true },
+        ) {
+            error("Should not run on cancelled scope")
+        }
+        assertNull(inactiveScopeJob)
+        assertFalse(uiState.mutationBusy)
+    }
+
+    @Test
+    fun giftBundleComposerThroughModalsHostLocksSheetHidesBusyNoticeAndCancelsRunMutation() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost("inventory_gate_gift_bundle_cancel_test", ConnectionState.CONNECTED)
+        val inv = sampleInventory()
+        val uiState = createUiState().apply {
+            sharingTarget = InventoryTarget.Item(sampleItem)
+        }
+        setSessionFlow(
+            host.session,
+            "_friends",
+            listOf(Friend(id = friendId, name = "Alex Resident", online = true, rightsGiven = 0, rightsHas = 0)),
+        )
+        val deliveryGate = CompletableDeferred<Unit>()
+        var launchedJob: Job? = null
+
+        composeRule.setContent {
+            val uiScope = rememberCoroutineScope()
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryScreenModalsHost(
+                    host = host,
+                    ctx = app,
+                    uiState = uiState,
+                    inv = inv,
+                    isOutfitSwapBusy = false,
+                    crawlProgress = InventoryCrawlProgress(),
+                    uiScope = uiScope,
+                    snack = remember { SnackbarHostState() },
+                    filterState = InventoryFilterState(),
+                    hasPersistedLastLogoff = false,
+                    trashId = trashFolderId,
+                    lostAndFoundId = lostAndFoundFolderId,
+                    selectedTargets = emptyList(),
+                    bulkCaps = InventoryBulkCapabilities(),
+                    clearActiveSelection = {},
+                    clearSearchAndFilters = {},
+                    applyFindOriginalResolution = {},
+                    runMutation = { label, block ->
+                        launchInventoryMutation(
+                            ctx = app,
+                            uiScope = uiScope,
+                            uiState = uiState,
+                            actionLabel = label,
+                            isConnected = { host.session.state.value == ConnectionState.CONNECTED },
+                        ) {
+                            deliveryGate.await()
+                            block()
+                        }.also { launchedJob = it }
+                    },
+                    onPasteClipboard = {},
+                    onPasteClipboardAsLink = {},
+                    runBulkOperation = { _, _, _, _, _ -> },
+                    folders = inv.folders.values.toList(),
+                    items = listOf(sampleItem),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gift_bundle_recipient_row_$friendId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gift_bundle_send").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        // Active runMutation-backed delivery sets mutationBusy, shows progress, hides busy notice, and disables inputs.
+        assertNotNull(launchedJob)
+        assertTrue(launchedJob!!.isActive)
+        assertTrue(uiState.mutationBusy)
+        val _ = composeRule.onNodeWithTag("gift_bundle_delivery_progress").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_mutation_gate_notice").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("gift_bundle_folder_name").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("gift_bundle_send").assertIsNotEnabled()
+
+        // Tapping Cancel stops the active Job, releases mutationBusy, shows cancelled notice, and keeps sheet open.
+        val _ = composeRule.onNodeWithTag("gift_bundle_cancel").performClick()
+        composeRule.waitForIdle()
+        assertTrue(launchedJob!!.isCancelled)
+        assertFalse(uiState.mutationBusy)
+        assertNotNull(uiState.sharingTarget)
+        composeRule.onNodeWithTag("gift_bundle_delivery_progress").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("gift_bundle_delivery_cancelled").performScrollTo().assertIsDisplayed()
+
+        // Second Cancel tap dismisses the sheet now that delivery is idle.
+        val _ = composeRule.onNodeWithTag("gift_bundle_cancel").performClick()
+        composeRule.waitForIdle()
+        assertNull(uiState.sharingTarget)
+    }
+
+    @Test
+    fun bulkShareGiftBundleComposerRoutesThroughRunMutationAndCancelsCleanly() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost("inventory_gate_bulk_gift_bundle_cancel_test", ConnectionState.CONNECTED)
+        val inv = sampleInventory()
+        val uiState = createUiState().apply {
+            showBulkSharePicker = true
+        }
+        setSessionFlow(
+            host.session,
+            "_friends",
+            listOf(Friend(id = friendId, name = "Alex Resident", online = true, rightsGiven = 0, rightsHas = 0)),
+        )
+        val deliveryGate = CompletableDeferred<Unit>()
+        var launchedJob: Job? = null
+        val recordedLabels = mutableListOf<String>()
+
+        composeRule.setContent {
+            val uiScope = rememberCoroutineScope()
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryScreenModalsHost(
+                    host = host,
+                    ctx = app,
+                    uiState = uiState,
+                    inv = inv,
+                    isOutfitSwapBusy = false,
+                    crawlProgress = InventoryCrawlProgress(),
+                    uiScope = uiScope,
+                    snack = remember { SnackbarHostState() },
+                    filterState = InventoryFilterState(),
+                    hasPersistedLastLogoff = false,
+                    trashId = trashFolderId,
+                    lostAndFoundId = lostAndFoundFolderId,
+                    selectedTargets = listOf(InventoryTarget.Item(sampleItem), InventoryTarget.Item(settingsItem)),
+                    bulkCaps = InventoryBulkCapabilities(),
+                    clearActiveSelection = {},
+                    clearSearchAndFilters = {},
+                    applyFindOriginalResolution = {},
+                    runMutation = { label, block ->
+                        recordedLabels += label
+                        launchInventoryMutation(
+                            ctx = app,
+                            uiScope = uiScope,
+                            uiState = uiState,
+                            actionLabel = label,
+                            isConnected = { host.session.state.value == ConnectionState.CONNECTED },
+                        ) {
+                            deliveryGate.await()
+                            block()
+                        }.also { launchedJob = it }
+                    },
+                    onPasteClipboard = {},
+                    onPasteClipboardAsLink = {},
+                    runBulkOperation = { _, _, _, _, _ -> },
+                    folders = inv.folders.values.toList(),
+                    items = listOf(sampleItem, settingsItem),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gift_bundle_recipient_row_$friendId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gift_bundle_send").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("share gift bundle"), recordedLabels)
+        assertNotNull(launchedJob)
+        assertTrue(launchedJob!!.isActive)
+        assertTrue(uiState.mutationBusy)
+        val _ = composeRule.onNodeWithTag("gift_bundle_delivery_progress").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_mutation_gate_notice").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("gift_bundle_cancel").performClick()
+        composeRule.waitForIdle()
+        assertTrue(launchedJob!!.isCancelled)
+        assertFalse(uiState.mutationBusy)
+        assertTrue(uiState.showBulkSharePicker)
+        val _ = composeRule.onNodeWithTag("gift_bundle_delivery_cancelled").performScrollTo().assertIsDisplayed()
     }
 }

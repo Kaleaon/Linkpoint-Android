@@ -108,11 +108,19 @@
     <string name="enum_video_resolution_vertical_9_16">9:16 竖屏短视频</string>
     <string name="enum_weather_preset_blizzard">暴风雪</string>
     <string name="hud_layout_cluster_perf_lag">性能与延迟</string>
+    <string name="hud_layout_edit_2d_banner_hint_freeform">拖动任意手柄以在安全区内自由放置</string>
     <string name="hud_layout_edit_2d_button">编辑 2D HUD 布局</string>
     <string name="hud_layout_edit_2d_nudge_blocked_left">无法将 %1$s 再向左移动</string>
     <string name="hud_layout_edit_2d_nudge_moved">已将 %1$s 移至网格第 %2$d 列、第 %3$d 行</string>
     <string name="hud_layout_edit_2d_reset_button">重置%1$s位置</string>
     <string name="hud_layout_edit_2d_reset_undo">已将%1$s 2D HUD 位置重置为默认值</string>
+    <string name="hud_layout_grid_density_cd">网格密度 %1$d × %2$d</string>
+    <string name="hud_layout_grid_density_coarse">4×4</string>
+    <string name="hud_layout_grid_density_fine">8×8</string>
+    <string name="hud_layout_grid_density_label">网格密度</string>
+    <string name="hud_layout_grid_density_standard">6×6</string>
+    <string name="hud_layout_grid_density_ultra_fine">12×12</string>
+    <string name="hud_layout_grid_section_label">2D HUD 吸附网格</string>
     <string name="hud_layout_one_handed_custom_positions_paused">单手模式开启时，已保存的竖屏自定义位置将暂时停用，关闭后自动恢复。</string>
     <string name="hud_layout_one_handed_label">单手拇指弧</string>
     <string name="hud_layout_one_handed_off">关闭</string>
@@ -124,6 +132,8 @@
     <string name="hud_layout_reset_button">重置所有缩放、边距和位置</string>
     <string name="hud_layout_reset_undo">已将所有 HUD 缩放、边距以及竖屏和横屏位置重置为默认值</string>
     <string name="hud_layout_section_title">HUD 叠加层与边距</string>
+    <string name="hud_layout_snap_to_grid_summary">将拖动的 2D HUD 分组对齐到网格交叉点；关闭以自由放置</string>
+    <string name="hud_layout_snap_to_grid_title">吸附到网格</string>
     <string name="hud_visibility_inline_cam_gfx_summary">快捷镜头预设与图形读数控制条</string>
     <string name="hud_visibility_inline_cam_gfx_title">内嵌镜头与图形控制条</string>
     <string name="hud_visibility_show_all_button">显示主要 HUD</string>
@@ -506,7 +516,6 @@
     <string name="world_action_arc_triage_jellydoll_active">果冻人</string>
     <string name="world_action_arc_triage_near_limit">接近上限</string>
     <string name="world_action_arc_triage_over_limit">超出上限</string>
-    <string name="world_action_attach_blocked_rlva">RLVa 限制了附加操作</string>
     <string name="world_action_attached_object">已附加 %1$s</string>
     <string name="world_action_backup_object_chip">导出对象</string>
     <string name="world_action_block_particle_owner">屏蔽粒子所有者</string>
@@ -551,7 +560,6 @@
     <string name="world_action_stand_blocked_rlva">RLVa 已阻止站起</string>
     <string name="world_action_standing_up">正在起身</string>
     <string name="world_action_status_beacon_set">已设置 3D 信标</string>
-    <string name="world_action_status_detach_blocked_rlva">卸载已被 RLVa 阻止</string>
     <string name="world_action_status_friend_request_sent">已发送好友请求</string>
     <string name="world_action_status_take_copy_sent">已发送收取副本请求</string>
     <string name="world_action_status_take_sent">已发送收取请求</string>
@@ -2024,6 +2032,7 @@
     <string name="world_phototools_quality_battery_saver_note">省电模式开启时，SSAO、TAA 和 SSR 将暂停。</string>
     <string name="world_phototools_quality_es2_note">SSAO、SSR 和 FXAA 需要 OpenGL ES 3.0+；4x MSAA 在 OpenGL ES 2.0 上仍可使用。</string>
     <string name="world_phototools_quality_gles_note">FXAA、4x MSAA、SSAO 和 SSR 在 OpenGL ES 3.0 上均已启用；TAA 需要 Filament PBR。</string>
+    <string name="world_phototools_quality_governor_conserve_note">帧率调控器处于节能模式时，SSAO、TAA 和 SSR 将暂停。</string>
     <string name="world_phototools_quality_overrides">快照质量覆盖</string>
     <string name="world_phototools_quality_ssao_label">环境光遮蔽 (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">快速反射快照( 需要动态天空 IBL)</string>
@@ -2463,8 +2472,18 @@
     <string name="world_radial_pie_state_rlva_blocked">已被 RLVa 阻止</string>
     <string name="world_radial_pie_state_unavailable">不可用</string>
     <string name="world_radial_resident_fallback_id">居民 #%1$d</string>
+    <string name="world_render_metadata_lod">细节层次 %1$s</string>
+    <string name="world_render_metadata_lod_high">3（高）</string>
+    <string name="world_render_metadata_lod_low">1（低）</string>
+    <string name="world_render_metadata_lod_med">2（中）</string>
+    <string name="world_render_metadata_lod_min">0（最低）</string>
     <string name="world_render_metadata_range_label">元数据范围</string>
     <string name="world_render_metadata_section_title">渲染元数据</string>
+    <string name="world_render_metadata_texture_density">%1$d 像素/米</string>
+    <plurals name="world_render_metadata_tris">
+        <item quantity="other">%1$d 三角面</item>
+    </plurals>
+    <string name="world_render_metadata_tris_k">%1$sk 三角面</string>
     <string name="world_rlva_inventory_locked_message">当前有效的 RLVa 会话限制了物品栏访问。</string>
     <string name="world_rlva_location_locked_message">当前有效的 RLVa 会话隐藏了区域位置详情。</string>
     <string name="world_rlva_location_locked_title">位置已隐藏</string>

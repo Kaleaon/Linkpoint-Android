@@ -91,9 +91,10 @@ fun resolveTouchHorizontalMovementForCameraMode(
     stepStrafe: Int,
     stepTurn: Int,
     dpadStrafeActive: Boolean = false,
+    preserveTurnInMouselook: Boolean = false,
 ): ResolvedTouchHorizontalMovement {
     val stickTurnDir = if (stick.active) analogTurnDirection(stick.turnRate) else 0
-    return if (mode == CameraMode.MOUSELOOK) {
+    return if (mode == CameraMode.MOUSELOOK && !preserveTurnInMouselook) {
         val strafe = when {
             stick.active && stick.strafeDir != 0 -> stick.strafeDir
             stickTurnDir != 0 -> stickTurnDir

@@ -12,7 +12,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
@@ -46,7 +45,7 @@ fun resolveChatTranscriptRowVisuals(
     } else {
         null
     }
-    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val usesWireframeChrome = look.usesWireframeChromePolicy
     val bubbleBg = when {
         isKeywordMatch && isHistorical -> resolvedAlertStyle.historicalBubbleSurface
         isKeywordMatch -> resolvedAlertStyle.bubbleSurface
@@ -54,9 +53,9 @@ fun resolveChatTranscriptRowVisuals(
         pipBoyTokens != null && isOutgoing -> pipBoyTokens.outgoingLiveRowFill
         pipBoyTokens != null && isHistorical -> pipBoyTokens.incomingHistoricalRowFill
         pipBoyTokens != null -> pipBoyTokens.incomingLiveRowFill
-        isHistorical && isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.12f, highContrast = look.highContrast, brutalist = isBrutalist)
+        isHistorical && isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.12f, highContrast = look.highContrast, brutalist = usesWireframeChrome)
         isHistorical -> colorScheme.surfaceContainerLow
-        isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, highContrast = look.highContrast, brutalist = isBrutalist)
+        isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, highContrast = look.highContrast, brutalist = usesWireframeChrome)
         else -> colorScheme.surfaceContainer
     }
     val bubbleBorder = resolveTranscriptBubbleBorder(
@@ -67,7 +66,7 @@ fun resolveChatTranscriptRowVisuals(
         isOutgoing = isOutgoing,
         isCommandPromptChrome = look.isCommandPromptChrome,
         highContrast = look.highContrast,
-        brutalist = isBrutalist,
+        brutalist = usesWireframeChrome,
     )
     val surfaceStyle = resolveChatTranscriptRowSurfaceStyle(
         look = look,
@@ -286,6 +285,17 @@ fun resolveQueuedChatRowSurfaceStyle(
             bottomRuleColor = bottomRuleColor,
             startAccentBarWidth = 3.dp,
             startAccentBarColor = accentBarColor,
+        )
+    }
+    if (look.look.card == CardStyle.RULE) {
+        return ChatTranscriptRowSurfaceStyle(
+            containerColor = look.cardSurface,
+            border = null,
+            bottomRuleWidth = 0.dp,
+            bottomRuleColor = Color.Transparent,
+            startAccentBarWidth = 0.dp,
+            startAccentBarColor = Color.Transparent,
+            borderColor = rawAccentColor,
         )
     }
     if (look.isCommandPromptChrome) {
