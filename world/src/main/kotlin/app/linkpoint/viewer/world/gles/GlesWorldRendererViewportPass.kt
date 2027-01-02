@@ -93,7 +93,8 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                 deviceTier = deviceTier,
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 gpuOverloaded = framePacing.isGpuOverloaded,
-                thermalThrottling = isThermalThrottling,
+                thermalThrottling = effectiveThermalThrottling,
+                thermalPreThrottle = isThermalPreThrottle,
             )
 
     // 0. Optional half-resolution ES 3.0 planar water reflection pass (before main opaque rendering)
@@ -162,7 +163,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                 presetLevel = basePresetLevel,
                 deviceTier = deviceTier,
                 batterySaverEnabled = effectiveBatterySaver,
-                thermalThrottling = isThermalThrottling,
+                thermalThrottling = effectiveThermalThrottling,
                 gpuOverloaded = framePacing.isGpuOverloaded,
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 postProcessingSupported = softwareRendererCaps.allowOffscreenPostProcessing,
@@ -177,16 +178,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             shaderTimeSeconds,
             aurora,
             directToneMap = directToneMap,
-            allowAurora =
-            softwareRendererCaps.allowOffscreenPostProcessing &&
-                isGlesOptionalPostAllowed(
-                    batterySaverEnabled = effectiveBatterySaver,
-                    deviceTier = deviceTier,
-                    allowOptionalPostFx = currentBudget.allowOptionalPostFx,
-                    gpuOverloaded = framePacing.isGpuOverloaded,
-                    thermalThrottling = isThermalThrottling,
-                ) &&
-                !pictureInPictureMode,
+            allowAurora = allowOptionalPostForViewport && !pictureInPictureMode,
             counters = frameCounters,
             cloudsProgram = if (env.hasActiveClouds) lib[GlesShaderProgramId.SKY_CLOUDS] else null,
             cloudsPaused = auroraSettings.cloudsPaused,
@@ -557,7 +549,8 @@ private fun GlesWorldRenderer.renderViewportOverlaysAndEffects(
                 conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 gpuOverloaded = framePacing.isGpuOverloaded,
-                thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+                thermalThrottling = effectiveThermalThrottling,
+                thermalPreThrottle = isThermalPreThrottle,
             )
         val candidateDepthTexId = post?.waterRefractionDepthTexId ?: 0
         val particleDepthPlan =
@@ -657,7 +650,8 @@ private fun GlesWorldRenderer.renderViewportOverlaysAndEffects(
             deviceTier = deviceTier,
             allowOptionalPostFx = currentBudget.allowOptionalPostFx,
             gpuOverloaded = framePacing.isGpuOverloaded,
-            thermalThrottling = isThermalThrottling,
+            thermalThrottling = effectiveThermalThrottling,
+            thermalPreThrottle = isThermalPreThrottle,
         )
     when (resolveGlesGodRaysFrameAction(godRaysEligible = godRaysEligible, offscreenPlan = offscreenPlan)) {
         GlesGodRaysFrameAction.EXECUTE -> {
@@ -674,7 +668,8 @@ private fun GlesWorldRenderer.renderViewportOverlaysAndEffects(
                 conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 gpuOverloaded = framePacing.isGpuOverloaded,
-                thermalThrottling = isThermalThrottling,
+                thermalThrottling = effectiveThermalThrottling,
+                thermalPreThrottle = isThermalPreThrottle,
             )
             val candidateGodRaysDepthTexId = post?.waterRefractionDepthTexId ?: 0
             val godRaysDepthPlan = resolveGlesGodRaysDepthPlan(
