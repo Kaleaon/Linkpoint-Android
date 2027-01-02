@@ -432,6 +432,73 @@ class DialogWindowSystemBarsRobolectricTest {
         assertLatestModalWindowBars(expectedLight = false, label = "ThemedBottomSheet (dark)")
     }
 
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "+w900dp-h700dp")
+    fun themedBottomSheetAdaptiveDialogHostDecouplesBlurBackdropFromNativeDimming() {
+        var archetype by mutableStateOf(AdaptiveSheetArchetype.CONTENT_READER)
+        var showSheet by mutableStateOf(true)
+        var capturedBlurController: BackdropBlurController? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = darkPalette) {
+                capturedBlurController = LocalBackdropBlurController.current
+                if (showSheet) {
+                    ThemedBottomSheet(
+                        title = "Adaptive Sheet",
+                        onDismissRequest = { showSheet = false },
+                        archetype = archetype,
+                        playTransitionSound = false,
+                    ) {
+                        Text("Adaptive sheet body")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val scrimmedWindow = ShadowDialog.getLatestDialog()?.window
+        assertNotNull("Adaptive ThemedBottomSheet must present an Android Dialog window", scrimmedWindow)
+        assertEquals(
+            "Adaptive ThemedBottomSheet must clear FLAG_DIM_BEHIND when painting its own Compose scrim",
+            0,
+            scrimmedWindow!!.attributes.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND,
+        )
+        assertEquals(
+            "Adaptive ThemedBottomSheet must set dimAmount to 0f",
+            0f,
+            scrimmedWindow.attributes.dimAmount,
+            0.001f,
+        )
+        val controller = capturedBlurController
+        assertNotNull("LinkpointTheme must provide LocalBackdropBlurController", controller)
+        assertTrue(
+            "Scrimmed adaptive ThemedBottomSheet must activate backdrop blur",
+            controller!!.hasActiveOverlay,
+        )
+
+        composeRule.runOnUiThread { archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER }
+        composeRule.waitForIdle()
+        val transparentWindow = ShadowDialog.getLatestDialog()?.window
+        assertNotNull("Transparent adaptive ThemedBottomSheet must keep its Dialog window", transparentWindow)
+        assertEquals(
+            "Transparent adaptive ThemedBottomSheet must keep FLAG_DIM_BEHIND cleared",
+            0,
+            transparentWindow!!.attributes.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND,
+        )
+        assertFalse(
+            "Transparent WORLD_HUD_DRAWER ThemedBottomSheet must not activate backdrop blur",
+            controller.hasActiveOverlay,
+        )
+
+        composeRule.runOnUiThread { showSheet = false }
+        composeRule.waitForIdle()
+        assertFalse(
+            "Dismissing adaptive ThemedBottomSheet must leave backdrop blur inactive",
+            controller.hasActiveOverlay,
+        )
+    }
+
     @Test
     fun themedAlertDialogSyncsSystemBarsInLightAndDarkPalettes() {
         var activePalette by mutableStateOf(lightPalette)
