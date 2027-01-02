@@ -851,6 +851,7 @@ enum class ViewerHostStringKey(
     VOICE_ERROR_MISSING_VOICE_CAPABILITY("Voice is not supported in this region. Move to a voice-enabled region and try again."),
     VOICE_ERROR_NO_ACTIVE_CALL("No active voice call is available. Start or accept a call and try again."),
     VOICE_ERROR_NO_ACTIVE_SESSION("No active voice channel is connected. Join a voice channel first and try again."),
+    VOICE_ERROR_RLVA_RESTRICTED("Voice calls are blocked by an active RLVa restriction."),
     VOICE_ERROR_SIGNALING_HTTP("Voice signaling failed (HTTP %1\$d). Wait a moment and try again."),
     VOICE_ERROR_SIGNALING_NETWORK("Voice signaling failed. Check your connection and try again."),
     VOICE_STATUS_CONNECTED("Connected"),

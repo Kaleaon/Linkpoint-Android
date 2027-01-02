@@ -151,6 +151,21 @@ object ImSnoozeReminderScheduler {
         return exactUsed
     }
 
+    private fun cancelSingle(
+        appContext: Context,
+        alarmManager: AlarmManager?,
+        notificationManager: NotificationManager?,
+        accountScope: String,
+        peerId: UUID,
+    ) {
+        val existingPi = buildCancelPendingIntent(appContext, accountScope, peerId)
+        if (existingPi != null) {
+            alarmManager?.cancel(existingPi)
+            existingPi.cancel()
+        }
+        notificationManager?.cancel(notificationIdFor(accountScope, peerId))
+    }
+
     /** Cancels any pending [AlarmManager] alert and active snooze notification for [peerId]. */
     fun cancel(
         context: Context,
@@ -160,14 +175,68 @@ object ImSnoozeReminderScheduler {
     ) {
         val appContext = context.applicationContext ?: context
         val alarmManager = appContext.getSystemService(AlarmManager::class.java)
-        val existingPi = buildCancelPendingIntent(appContext, accountScope, peerId)
-        if (existingPi != null) {
-            alarmManager?.cancel(existingPi)
-            existingPi.cancel()
-        }
         val nm = appContext.getSystemService(NotificationManager::class.java)
-        nm?.cancel(notificationIdFor(accountScope, peerId))
+        cancelSingle(appContext, alarmManager, nm, accountScope, peerId)
         val _ = EventReminderScheduler.syncBootReceiverState(appContext, nowMs = nowMs)
+    }
+
+    /**
+     * Cancels all pending [AlarmManager] alerts and active snooze notifications for [accountScope].
+     *
+     * Call before deleting persisted triage files on disk so pending peer IDs can be read from
+     * [store]. Returns the number of snoozes cancelled.
+     */
+    fun cancelForAccount(
+        context: Context,
+        accountScope: String,
+        nowMs: Long = System.currentTimeMillis(),
+        store: ImInboxTriageStore = defaultStore(context),
+    ): Int {
+        if (accountScope.isBlank()) return 0
+        val appContext = context.applicationContext ?: context
+        val sanitizedScope = ImInboxTriageStore.sanitizeScope(accountScope)
+        val snoozedPeers = store.load(sanitizedScope).snoozedThreads.keys
+        val alarmManager = appContext.getSystemService(AlarmManager::class.java)
+        val nm = appContext.getSystemService(NotificationManager::class.java)
+        for (peerId in snoozedPeers) {
+            cancelSingle(appContext, alarmManager, nm, sanitizedScope, peerId)
+        }
+        val _ = EventReminderScheduler.syncBootReceiverState(appContext, nowMs = nowMs)
+        return snoozedPeers.size
+    }
+
+    /**
+     * Cancels all pending [AlarmManager] alerts and active snooze notifications belonging to
+     * [gridScope] (and any [additionalScopes]).
+     *
+     * Call before deleting persisted triage files on disk so pending peer IDs can be read from
+     * [store]. Returns the number of snoozes cancelled.
+     */
+    fun cancelForGrid(
+        context: Context,
+        gridScope: String,
+        additionalScopes: Set<String> = emptySet(),
+        nowMs: Long = System.currentTimeMillis(),
+        store: ImInboxTriageStore = defaultStore(context),
+    ): Int {
+        val targets = buildSet {
+            if (gridScope.isNotBlank()) add(gridScope)
+            for (extra in additionalScopes) {
+                if (extra.isNotBlank()) add(extra)
+            }
+        }
+        if (targets.isEmpty()) return 0
+        val appContext = context.applicationContext ?: context
+        val matching = store.loadAllPendingSnoozes().filter { snooze ->
+            targets.any { target -> ImInboxTriageStore.matchesGrid(snooze.accountScope, target) }
+        }
+        val alarmManager = appContext.getSystemService(AlarmManager::class.java)
+        val nm = appContext.getSystemService(NotificationManager::class.java)
+        for (snooze in matching) {
+            cancelSingle(appContext, alarmManager, nm, snooze.accountScope, snooze.peerId)
+        }
+        val _ = EventReminderScheduler.syncBootReceiverState(appContext, nowMs = nowMs)
+        return matching.size
     }
 
     /** Returns `true` when any account has a future IM snooze alarm pending. */

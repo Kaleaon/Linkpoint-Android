@@ -29,11 +29,13 @@ internal fun resolvePowerLoadPolicyImpl(
     gpuOverloaded: Boolean,
     thermalThrottling: Boolean,
     conserveMode: Boolean,
+    thermalPreThrottle: Boolean = false,
 ): FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
     batterySaverEnabled = batterySaverEnabled,
     gpuOverloaded = gpuOverloaded,
     thermalThrottling = thermalThrottling,
     conserveMode = conserveMode,
+    thermalPreThrottle = thermalPreThrottle,
 )
 
 internal fun resolveViewBufferAndDitheringImpl(

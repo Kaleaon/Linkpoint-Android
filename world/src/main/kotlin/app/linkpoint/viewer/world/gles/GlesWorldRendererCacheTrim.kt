@@ -596,33 +596,17 @@ internal fun GlesWorldRenderer.collectActiveMeshBuffers(): Set<GlesMeshBuffer> {
 }
 
 internal fun GlesWorldRenderer.collectActiveTextureIds(): Set<UUID> {
-    val active = HashSet<UUID>(drawn.size * 2)
+    val active = HashSet<UUID>((drawn.size + neighborDrawn.size) * 2)
     collectActiveTextureIdsInto(active)
     return active
 }
 
 internal fun GlesWorldRenderer.collectActiveTextureIdsInto(active: MutableSet<UUID>) {
     for (d in drawn.values) {
-        for (id in d.appliedTextureIds) if (id != null) active += id
-        for (id in d.appliedNormalIds) if (id != null) active += id
-        for (id in d.appliedMrIds) if (id != null) active += id
-        for (id in d.appliedEmissiveIds) if (id != null) active += id
-        for (id in d.appliedOcclusionIds) if (id != null) active += id
-        for (id in d.appliedSpecularIds) if (id != null) active += id
-        for (id in d.appliedSpecularColorIds) if (id != null) active += id
-        for (id in d.appliedTransmissionIds) if (id != null) active += id
-        for (id in d.appliedThicknessIds) if (id != null) active += id
-        for (id in d.appliedClearcoatIds) if (id != null) active += id
-        for (id in d.appliedClearcoatRoughnessIds) if (id != null) active += id
-        for (id in d.appliedClearcoatNormalIds) if (id != null) active += id
-        for (id in d.appliedSheenColorIds) if (id != null) active += id
-        for (id in d.appliedSheenRoughnessIds) if (id != null) active += id
-        for (id in d.appliedAnisotropyIds) if (id != null) active += id
-        for (id in d.appliedDiffuseTransmissionIds) if (id != null) active += id
-        for (id in d.appliedDiffuseTransmissionColorIds) if (id != null) active += id
+        d.forEachAppliedTextureId { active += it }
     }
     for (d in neighborDrawn.values) {
-        for (id in d.appliedTextureIds) if (id != null) active += id
+        d.forEachAppliedTextureId { active += it }
     }
     envPasses?.collectActiveTextures(active)
     hudPass?.collectActiveTextures(active)
@@ -646,23 +630,7 @@ internal fun GlesWorldRenderer.touchIfUnbound(
 
 internal fun GlesWorldRenderer.touchDrawnTextures(d: GlesDrawnObject) {
     val tex = textures ?: return
-    for (id in d.appliedTextureIds) if (id != null) tex.touch(id)
-    for (id in d.appliedNormalIds) if (id != null) tex.touch(id)
-    for (id in d.appliedMrIds) if (id != null) tex.touch(id)
-    for (id in d.appliedEmissiveIds) if (id != null) tex.touch(id)
-    for (id in d.appliedOcclusionIds) if (id != null) tex.touch(id)
-    for (id in d.appliedSpecularIds) if (id != null) tex.touch(id)
-    for (id in d.appliedSpecularColorIds) if (id != null) tex.touch(id)
-    for (id in d.appliedTransmissionIds) if (id != null) tex.touch(id)
-    for (id in d.appliedThicknessIds) if (id != null) tex.touch(id)
-    for (id in d.appliedClearcoatIds) if (id != null) tex.touch(id)
-    for (id in d.appliedClearcoatRoughnessIds) if (id != null) tex.touch(id)
-    for (id in d.appliedClearcoatNormalIds) if (id != null) tex.touch(id)
-    for (id in d.appliedSheenColorIds) if (id != null) tex.touch(id)
-    for (id in d.appliedSheenRoughnessIds) if (id != null) tex.touch(id)
-    for (id in d.appliedAnisotropyIds) if (id != null) tex.touch(id)
-    for (id in d.appliedDiffuseTransmissionIds) if (id != null) tex.touch(id)
-    for (id in d.appliedDiffuseTransmissionColorIds) if (id != null) tex.touch(id)
+    d.forEachAppliedTextureId { tex.touch(it) }
 }
 
 internal fun GlesWorldRenderer.sweepRetiredJellyDollSilhouetteBuffers(

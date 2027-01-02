@@ -83,6 +83,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -922,7 +923,10 @@ private fun AlphaBodySilhouetteCanvas(
     val visibleFill = contentCs.surfaceContainer
     val visibleStroke = contentCs.outlineVariant
     val hiddenFill = contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY)
-    val hiddenHatch = contentCs.primary.copy(alpha = 0.55f)
+    val hiddenHatch = contentCs.themedBorderTint(
+        color = contentCs.primary,
+        alpha = 0.55f,
+    )
     val hiddenStroke = contentCs.primary
     val axisColor = contentCs.outlineVariant
     val focusCursorHalo = contentCs.surface

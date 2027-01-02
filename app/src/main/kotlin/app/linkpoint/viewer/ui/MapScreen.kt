@@ -492,29 +492,13 @@ internal fun MapScreen(
         }
 
         val applyWorldZoom: (Float) -> Unit = { factor ->
-            if (factor.isFinite() && factor > 0f) {
-                val effectiveMax = maxOf(WorldMapViewport.MAX_TILE_SIZE_PX, minTileSizePx)
-                val proposed = viewport.tileSizePx * factor
-                when {
-                    proposed < minTileSizePx && worldZoomLevel < 4 -> {
-                        worldZoomLevel += 1
-                        viewport = viewport.copy(
-                            tileSizePx = (proposed * 2f).coerceIn(minTileSizePx, effectiveMax),
-                        )
-                    }
-
-                    proposed > effectiveMax && worldZoomLevel > 1 -> {
-                        worldZoomLevel -= 1
-                        viewport = viewport.copy(
-                            tileSizePx = (proposed / 2f).coerceIn(minTileSizePx, effectiveMax),
-                        )
-                    }
-
-                    else -> {
-                        viewport = viewport.zoomBy(factor, minTileSizePx = minTileSizePx)
-                    }
-                }
-            }
+            applyWorldMapZoomStep(
+                uiState = uiState,
+                factor = factor,
+                minTileSizePx = minTileSizePx,
+                worldZoomLevel = worldZoomLevel,
+                onWorldZoomLevelChange = { worldZoomLevel = it },
+            )
         }
 
         val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
@@ -535,26 +519,8 @@ internal fun MapScreen(
             )
         }
 
-        LaunchedEffect(Unit) {
-            host.session.loadPlacesFolders()
-        }
-        LaunchedEffect(favoriteLandmarks, allLandmarks) {
-            host.session.resolveLandmarksForMap()
-        }
-
         val syncSelectedCoords: (Float, Float, Float) -> Unit = { x, y, z ->
-            coordXInput = x.roundToInt().coerceIn(
-                MapScreenAccessibility.MIN_OVERRIDE_XY.toInt(),
-                MapScreenAccessibility.MAX_OVERRIDE_XY.toInt(),
-            ).toString()
-            coordYInput = y.roundToInt().coerceIn(
-                MapScreenAccessibility.MIN_OVERRIDE_XY.toInt(),
-                MapScreenAccessibility.MAX_OVERRIDE_XY.toInt(),
-            ).toString()
-            coordZInput = z.roundToInt().coerceIn(
-                MapScreenAccessibility.MIN_OVERRIDE_Z.toInt(),
-                MapScreenAccessibility.MAX_OVERRIDE_Z.toInt(),
-            ).toString()
+            syncMapSelectedCoords(uiState, x, y, z)
         }
 
         fun selectSearchResult(
@@ -589,59 +555,6 @@ internal fun MapScreen(
             )
         }
 
-        LaunchedEffect(userTypedSearchQuery) {
-            val raw = userTypedSearchQuery?.trim().orEmpty()
-            if (SlurlParser.parseLocalCoordinates(raw) != null) {
-                activeSearchJob?.cancel()
-                isSearching = false
-                searchResults = emptyList()
-                lastSearchQuery = null
-                searchError = null
-                return@LaunchedEffect
-            }
-            val regionToken = raw.substringBefore('/').trim()
-            if (regionToken.length >= 2) {
-                delay(350L)
-                triggerRegionSearch(regionToken, false)
-            } else if (raw.isEmpty() && userTypedSearchQuery != null) {
-                activeSearchJob?.cancel()
-                isSearching = false
-                searchResults = emptyList()
-                lastSearchQuery = null
-                searchError = null
-            }
-        }
-
-        val pendingMapDest by host.pendingMapDestination.collectAsStateWithLifecycle()
-        LaunchedEffect(pendingMapDest) {
-            val target = pendingMapDest ?: return@LaunchedEffect
-            destination = target.toCoordinatePath()
-            syncSelectedCoords(target.x.toFloat(), target.y.toFloat(), target.z.toFloat())
-            host.consumePendingMapDestination()
-            if (target.region.isNotBlank()) {
-                triggerRegionSearch(target.region, true, preserveDestination = target)
-            }
-        }
-
-        val pendingMapQuery by host.pendingMapRegionQuery.collectAsStateWithLifecycle()
-        LaunchedEffect(pendingMapQuery) {
-            val pending = host.consumePendingMapRegionQuery()
-            if (!pending.isNullOrBlank()) {
-                destination = pending
-                triggerRegionSearch(pending, true)
-            }
-        }
-
-        val trackedFriendId = trackedFriend?.friendId
-        val trackedFriendStatus = trackedFriend?.status
-        val trackedFriendUpdatedAtMs = trackedFriend?.updatedAtMs
-        LaunchedEffect(trackedFriendId, trackedFriendStatus, trackedFriendUpdatedAtMs) {
-            val loc = trackedFriend
-            if (loc != null && loc.status == TrackedFriendLocation.Status.LOCATED) {
-                viewport = MapScreenAccessibility.centerViewportOnTrackedFriend(viewport, loc)
-            }
-        }
-
         val visibleBounds = remember(effectiveViewport, canvasSize, tileSpan) {
             effectiveViewport.visibleGridBounds(
                 widthPx = canvasSize.width.toFloat().coerceAtLeast(1f),
@@ -649,21 +562,6 @@ internal fun MapScreen(
                 paddingTiles = tileSpan,
             )
         }
-
-        // Debounced, chunked grid-wide MapBlockRequest query (>= 200 ms) as the resident pans or zooms.
-        LaunchedEffect(visibleBounds) {
-            delay(WorldMapViewport.MAP_BLOCK_DEBOUNCE_MS)
-            val _ = host.session.requestMapBlocksForViewport(
-                minX = visibleBounds.minX,
-                maxX = visibleBounds.maxX,
-                minY = visibleBounds.minY,
-                maxY = visibleBounds.maxY,
-                centerX = viewport.centerGridX,
-                centerY = viewport.centerGridY,
-            )
-        }
-
-        // Persisted World Map overlay layer toggles & legend sheet visibility.
         val updateOverlayLayers: ((WorldMapOverlayLayers) -> WorldMapOverlayLayers) -> Unit = { transform ->
             val next = transform(overlayLayers)
             overlayLayers = next
@@ -671,37 +569,27 @@ internal fun MapScreen(
         }
         val activeMapItemTypes = remember(overlayLayers) { overlayLayers.activeMapItemTypes() }
 
-        // Load detailed sim info (agent dots, telehubs, infohubs, land sales, events) for selected/current region.
-        val inspectedRegionHandle = selectedTarget?.regionHandle ?: r.handle
-        LaunchedEffect(inspectedRegionHandle, activeMapItemTypes) {
-            if (activeMapItemTypes.isNotEmpty()) {
-                val _ = host.session.requestRegionMapItems(
-                    regionHandle = inspectedRegionHandle,
-                    itemTypes = activeMapItemTypes,
-                )
-            }
-        }
-        val sharedTerrainBitmap = if (mapServerUrl == null) {
-            host.terrainTileBitmap.collectAsStateWithLifecycle().value
-        } else {
-            null
-        }
-        val sharedTerrainTile: ImageBitmap? = remember(sharedTerrainBitmap) {
-            sharedTerrainBitmap?.asImageBitmap()
-        }
-        val localTerrainTile = remember(r.gridX, r.gridY, mapServerUrl, sharedTerrainTile) {
-            if (mapServerUrl == null) {
-                val cacheKey = localTerrainTileCacheKey(r.gridX, r.gridY)
-                if (sharedTerrainTile != null) {
-                    tileBitmapCache.put(cacheKey, sharedTerrainTile)
-                    sharedTerrainTile
-                } else {
-                    tileBitmapCache.get(cacheKey)
-                }
-            } else {
-                null
-            }
-        }
+        MapScreenEffects(
+            host = host,
+            uiState = uiState,
+            favoriteLandmarks = favoriteLandmarks,
+            allLandmarks = allLandmarks,
+            trackedFriend = trackedFriend,
+            visibleBounds = visibleBounds,
+            inspectedRegionHandle = selectedTarget?.regionHandle ?: r.handle,
+            activeMapItemTypes = activeMapItemTypes,
+            onDestinationChange = { destination = it },
+            syncSelectedCoords = syncSelectedCoords,
+            triggerRegionSearch = ::triggerRegionSearch,
+        )
+        val localTerrainTile = rememberMapLocalTerrainTile(
+            host = host,
+            gridX = r.gridX,
+            gridY = r.gridY,
+            mapServerUrl = mapServerUrl,
+            getCachedTile = tileBitmapCache::get,
+            putCachedTile = tileBitmapCache::put,
+        )
 
         val latestMapBlocks by rememberUpdatedState(mapBlocks)
         val latestRegion by rememberUpdatedState(r)
@@ -719,254 +607,69 @@ internal fun MapScreen(
         }
         val planContiguousRoute: (WorldMapSimInfoSnapshot) -> Unit = { target ->
             if (!suppressExplorationOverlays) {
-                activeRoutePlanJob?.cancel()
-                val currentRegion = latestRegion
-                val maxMaturity = accountMaturity.current
-                val corridor = WorldMapRoutePlanner.computeCorridorBounds(
-                    startX = currentRegion.gridX,
-                    startY = currentRegion.gridY,
-                    goalX = target.gridX,
-                    goalY = target.gridY,
+                launchMapContiguousRoutePlan(
+                    host = host,
+                    context = context,
+                    uiState = uiState,
+                    scope = scope,
+                    snack = snack,
+                    currentRegion = latestRegion,
+                    maxMaturity = accountMaturity.current,
+                    isConnected = isConnected,
+                    target = target,
                 )
-                if (corridor == null) {
-                    host.clearActiveContiguousRoute()
-                    scope.launch {
-                        snack.showSnackbar(context.getString(R.string.world_map_route_unreachable_too_far))
-                    }
-                } else {
-                    activeRoutePlanJob = scope.launch {
-                        val currentJob = coroutineContext[Job]
-                        isPlanningRoute = true
-                        try {
-                            var result = WorldMapRoutePlanner.findRoute(
-                                startX = currentRegion.gridX,
-                                startY = currentRegion.gridY,
-                                startRegionName = currentRegion.name,
-                                startAccess = currentRegion.access,
-                                goalX = target.gridX,
-                                goalY = target.gridY,
-                                blocks = host.session.mapBlocks.value,
-                                maxMaturity = maxMaturity,
-                            )
-                            if (result is RoutePlanResult.Unreachable &&
-                                (result.reason == RouteUnreachableReason.NO_CONTIGUOUS_PATH || result.reason == RouteUnreachableReason.DESTINATION_OFFLINE) &&
-                                isConnected
-                            ) {
-                                val _ = host.session.requestMapBlocksForViewport(
-                                    minX = corridor.minX,
-                                    maxX = corridor.maxX,
-                                    minY = corridor.minY,
-                                    maxY = corridor.maxY,
-                                    centerX = (currentRegion.gridX + target.gridX) / 2f,
-                                    centerY = (currentRegion.gridY + target.gridY) / 2f,
-                                )
-                                repeat(10) {
-                                    delay(250L)
-                                    val retry = WorldMapRoutePlanner.findRoute(
-                                        startX = currentRegion.gridX,
-                                        startY = currentRegion.gridY,
-                                        startRegionName = currentRegion.name,
-                                        startAccess = currentRegion.access,
-                                        goalX = target.gridX,
-                                        goalY = target.gridY,
-                                        blocks = host.session.mapBlocks.value,
-                                        maxMaturity = maxMaturity,
-                                    )
-                                    result = retry
-                                    if (retry is RoutePlanResult.Found) return@repeat
-                                }
-                            }
-                            if (!isActive) return@launch
-                            when (val finalResult = result) {
-                                is RoutePlanResult.Found -> {
-                                    host.setActiveContiguousRoute(finalResult.route)
-                                    val crossingsLabel = context.resources.getQuantityString(
-                                        R.plurals.world_map_route_crossings_count,
-                                        finalResult.route.totalCrossings,
-                                        finalResult.route.totalCrossings,
-                                    )
-                                    snack.showSnackbar(
-                                        context.getString(
-                                            R.string.world_map_route_planned_notice,
-                                            target.regionName,
-                                            crossingsLabel,
-                                            finalResult.route.estimatedDistanceMeters,
-                                        ),
-                                    )
-                                }
-
-                                RoutePlanResult.AlreadyAtDestination -> {
-                                    host.clearActiveContiguousRoute()
-                                    snack.showSnackbar(context.getString(R.string.world_map_route_already_here))
-                                }
-
-                                is RoutePlanResult.Unreachable -> {
-                                    host.clearActiveContiguousRoute()
-                                    val reasonRes = when (finalResult.reason) {
-                                        RouteUnreachableReason.DESTINATION_OFFLINE -> R.string.world_map_route_unreachable_offline
-                                        RouteUnreachableReason.EXCEEDS_MATURITY -> R.string.world_map_route_unreachable_maturity
-                                        RouteUnreachableReason.NO_CONTIGUOUS_PATH -> R.string.world_map_route_unreachable_no_path
-                                        RouteUnreachableReason.TOO_FAR -> R.string.world_map_route_unreachable_too_far
-                                    }
-                                    snack.showSnackbar(context.getString(reasonRes))
-                                }
-                            }
-                        } finally {
-                            if (activeRoutePlanJob == currentJob) {
-                                isPlanningRoute = false
-                            }
-                        }
-                    }
-                }
             }
         }
         val worldMapDoubleTapTeleport by host.worldMapDoubleTapTeleport.collectAsStateWithLifecycle()
-        val onSelectTile: (MapTapResult) -> Unit = remember(host, scope, snack) {
-            { hit ->
-                when (hit) {
-                    is MapTapResult.OnlineRegion -> {
-                        selectedTarget = hit
-                        val curRegion = latestRegion
-                        val hitBlock = latestMapBlocks[hit.gridX to hit.gridY]
-                        val landingZ = MapScreenAccessibility.resolveLandingAltitude(
-                            isSameRegion = hit.gridX == curRegion.gridX && hit.gridY == curRegion.gridY,
-                            agentZ = host.session.agentPosition.value?.z,
-                            targetWaterHeight = hitBlock?.waterHeight,
-                        )
-                        syncSelectedCoords(hit.localX, hit.localY, landingZ)
-                        destination = "${hit.regionName}/${hit.localX.toInt()}/${hit.localY.toInt()}/${landingZ.toInt()}"
-                    }
-
-                    is MapTapResult.OfflineWater -> {
-                        selectedTarget = null
-                        scope.launch {
-                            snack.showSnackbar(context.getString(R.string.world_map_offline_water_unavailable, hit.gridX, hit.gridY))
-                        }
-                    }
-                }
-            }
-        }
-        val onDoubleTapTile: (MapTapResult) -> Unit = remember(host, scope, snack, disconnectedMsg, onSelectTile) {
-            { hit ->
-                onSelectTile(hit)
-                if (hit is MapTapResult.OnlineRegion) {
-                    val curRegion = latestRegion
-                    val hitBlock = latestMapBlocks[hit.gridX to hit.gridY]
-                    val landingZ = MapScreenAccessibility.resolveLandingAltitude(
-                        isSameRegion = hit.gridX == curRegion.gridX && hit.gridY == curRegion.gridY,
-                        agentZ = host.session.agentPosition.value?.z,
-                        targetWaterHeight = hitBlock?.waterHeight,
-                    )
-                    val dest = SlurlDestination(
-                        region = hit.regionName,
-                        x = hit.localX.toInt(),
-                        y = hit.localY.toInt(),
-                        z = landingZ.toInt(),
-                    )
-                    scope.launch {
-                        handleMapTeleportRequest(
-                            session = host.session,
-                            dest = dest,
-                            disconnectedMessage = disconnectedMsg,
-                            fallbackErrorMessage = context.getString(R.string.world_map_teleport_failed),
-                            onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
-                            errorMapper = { err ->
-                                err.toUserFacingError(
-                                    context = context,
-                                    fallbackResId = R.string.world_map_teleport_failed,
-                                )
-                            },
-                        )
-                    }
-                }
-            }
-        }
+        val (onSelectTile, onDoubleTapTile) = rememberMapTileTapHandlers(
+            host = host,
+            context = context,
+            uiState = uiState,
+            scope = scope,
+            snack = snack,
+            disconnectedMsg = disconnectedMsg,
+            latestRegionProvider = { latestRegion },
+            latestMapBlocksProvider = { latestMapBlocks },
+            syncSelectedCoords = syncSelectedCoords,
+            onDestinationChange = { destination = it },
+        )
 
         val parsedLocalCoords = remember(destination) { SlurlParser.parseLocalCoordinates(destination) }
         val parsedDestination = remember(destination, parsedLocalCoords) {
             if (parsedLocalCoords != null) null else SlurlParser.parse(destination)
         }
         val applyLocalCoordinateJump: (LocalCoordinates) -> Unit = { coords ->
-            val currentSel = selectedTarget
-            val baseTarget = currentSel ?: MapTapResult.OnlineRegion(
-                gridX = r.gridX,
-                gridY = r.gridY,
-                localX = coords.x.toFloat(),
-                localY = coords.y.toFloat(),
-                regionName = r.name?.takeIf { it.isNotBlank() }
-                    ?: mapBlocks[r.gridX to r.gridY]?.name?.takeIf { it.isNotBlank() }
-                    ?: context.getString(R.string.world_map_region_generic_fallback),
-                regionHandle = r.handle,
-                access = r.access,
+            destination = applyMapLocalCoordinateJump(
+                context = context,
+                uiState = uiState,
+                currentRegion = r,
+                mapBlocks = mapBlocks,
+                coords = coords,
+                syncSelectedCoords = syncSelectedCoords,
             )
-            val focusedTarget = baseTarget.copy(
-                localX = coords.x.toFloat(),
-                localY = coords.y.toFloat(),
-            )
-            viewport = viewport.copy(
-                centerGridX = focusedTarget.gridX + focusedTarget.localX / 256f,
-                centerGridY = focusedTarget.gridY + focusedTarget.localY / 256f,
-            )
-            selectedTarget = focusedTarget
-            syncSelectedCoords(coords.x.toFloat(), coords.y.toFloat(), coords.z.toFloat())
-            destination = "${focusedTarget.regionName}/${coords.x}/${coords.y}/${coords.z}"
-            activeSearchJob?.cancel()
-            isSearching = false
-            searchResults = emptyList()
-            lastSearchQuery = null
-            searchError = null
-            userTypedSearchQuery = null
         }
         val openBookmarkDialog: () -> Unit = {
-            val defaultName = buildMapBookmarkDefaultName(
+            openMapBookmarkDialog(
                 context = context,
+                host = host,
                 region = r,
-                agentPosition = host.session.agentPosition.value,
-                parcelName = host.session.parcel.value?.name,
-            )
-            val tree = placesSnapshot.landmarkTree
-            landmarkDialogs.openCreate(
-                name = defaultName,
-                description = "",
-                pinToFavorites = true,
-                targetFolderId = tree.rootFolderId ?: tree.destinationFolders.firstOrNull()?.folderId,
+                landmarkDialogs = landmarkDialogs,
+                defaultTargetFolderId = placesSnapshot.landmarkTree.let { tree ->
+                    tree.rootFolderId ?: tree.destinationFolders.firstOrNull()?.folderId
+                },
             )
         }
         val triggerTeleport: () -> Unit = {
-            scope.launch {
-                val localCoords = SlurlParser.parseLocalCoordinates(destination)
-                val dest = if (localCoords != null) {
-                    val targetRegionName = selectedTarget?.regionName?.takeIf { it.isNotBlank() }
-                        ?: r.name?.takeIf { it.isNotBlank() }
-                    targetRegionName?.let {
-                        SlurlDestination(
-                            region = it,
-                            x = localCoords.x,
-                            y = localCoords.y,
-                            z = localCoords.z,
-                        )
-                    }
-                } else {
-                    SlurlParser.parse(destination)
-                }
-                if (dest == null) {
-                    snack.showSnackbar(context.getString(R.string.world_map_enter_valid_destination))
-                    return@launch
-                }
-                handleMapTeleportRequest(
-                    session = host.session,
-                    dest = dest,
-                    disconnectedMessage = disconnectedMsg,
-                    fallbackErrorMessage = context.getString(R.string.world_map_teleport_failed),
-                    onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
-                    errorMapper = { err ->
-                        err.toUserFacingError(
-                            context = context,
-                            fallbackResId = R.string.world_map_teleport_failed,
-                        )
-                    },
-                )
-            }
+            launchMapDestinationTeleport(
+                host = host,
+                context = context,
+                scope = scope,
+                snack = snack,
+                disconnectedMsg = disconnectedMsg,
+                destination = destination,
+                selectedTarget = selectedTarget,
+                currentRegion = r,
+            )
         }
 
         val worldMapCanvas: @Composable (Modifier, Boolean, Boolean, Float) -> Unit =
@@ -1098,232 +801,28 @@ internal fun MapScreen(
                 )
             }
 
-        val renderTeleportRecoverySheet: @Composable (TeleportSessionState, Modifier) -> Unit =
-            { failure, sheetModifier ->
-                TeleportRecoverySheet(
-                    teleport = failure,
-                    accountMaturity = accountMaturity,
-                    hideLocation = hideLocation,
-                    canSkipAndRetryLater = canSkipAndRetryLater,
-                    isConnected = isConnected,
-                    onRetry = { host.session.retryTeleport() },
-                    onTeleportHome = {
-                        val _ = runConnectedSessionAction(
-                            session = host.session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
-                        ) {
-                            host.session.teleportHome()
-                        }
-                    },
-                    onDismiss = { host.session.cancelTeleportSession() },
-                    onCancelAutoRetry = { host.session.cancelTeleportAutoRetry() },
-                    onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
-                    onOpenMaturitySettings = {
-                        host.session.cancelTeleportSession()
-                        host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
-                        host.openSettingsRequested.value = true
-                        onOpenMaturitySettings()
-                    },
-                    onSkipAndRetryLater = {
-                        val _ = host.hopItineraryController.skipAndRetryLaterCurrentStop()
-                    },
-                    modifier = sheetModifier,
-                )
-            }
-
-        val windowLayoutClass = LocalWindowLayoutClass.current
-        val splitSelection = LocalNonWorldSplitSelection.current
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val availW = maxWidth
-            val availH = maxHeight
-            val useTwoPaneMap = windowLayoutClass.canUseInternalTwoPaneSplitInPane(availW, splitSelection)
-            val showPortraitBottomChrome = MapScreenAccessibility.shouldShowPortraitBottomChrome(availH.value)
-            val compactShellBottomPadding = if (!showPortraitBottomChrome) {
-                LocalShellOverlayInsets.current.calculateBottomPadding()
-            } else {
-                0.dp
-            }
-            val reservedBottomDp = if (showPortraitBottomChrome) 68f else 0f
-            val inspectorAvailH = if (!showPortraitBottomChrome && activeTeleportFailure == null) {
-                (availH - compactShellBottomPadding).coerceAtLeast(0.dp)
-            } else {
-                availH
-            }
-            val baseExpandedMaxHeight = MapScreenAccessibility.computeExpandedInspectorMaxHeightDp(inspectorAvailH.value).dp
-            val expandedMaxHeight = if (!showPortraitBottomChrome && activeTeleportFailure == null && compactShellBottomPadding > 0.dp) {
-                val compactScrollBudget = (availH - compactShellBottomPadding - 200.dp).coerceAtLeast(48.dp)
-                minOf(baseExpandedMaxHeight, compactScrollBudget)
-            } else {
-                baseExpandedMaxHeight
-            }
-            val currentRecoveryContent = rememberUpdatedState<(@Composable (Modifier) -> Unit)> { recoveryMod ->
-                activeTeleportFailure?.let { failure ->
-                    renderTeleportRecoverySheet(failure, recoveryMod)
-                }
-            }
-            val movableTeleportRecovery = remember {
-                movableContentOf<Modifier> { recoveryMod ->
-                    currentRecoveryContent.value(recoveryMod)
-                }
-            }
-            val canvasCompactPortrait = !useTwoPaneMap
-            val canvasShowFloatingSearch = !useTwoPaneMap
-            val canvasReservedBottomDp = if (!isMiniMap && canvasShowFloatingSearch) reservedBottomDp else 0f
-            val inspectorCompactPortrait = !useTwoPaneMap
-            val inspectorExpandedMaxHeight = if (useTwoPaneMap) Dp.Unspecified else expandedMaxHeight
-            val mapViewTag = if (isMiniMap) "map_mini_view" else "map_world_view"
-            MovableTwoPaneLayout(
-                primaryContent = { canvasMod ->
-                    worldMapCanvas(
-                        canvasMod,
-                        canvasCompactPortrait,
-                        canvasShowFloatingSearch,
-                        canvasReservedBottomDp,
-                    )
-                },
-                secondaryContent = { inspectorMod ->
-                    activeInspectorSheet(
-                        inspectorMod,
-                        inspectorCompactPortrait,
-                        inspectorExpandedMaxHeight,
-                    )
-                },
-                layoutKey = useTwoPaneMap to (isMiniMap && miniMapLocked),
-            ) { movableCanvas, movableInspector ->
-                if (isMiniMap && miniMapLocked) {
-                    RlvaLockedScreenPlaceholder(
-                        title = stringResource(R.string.world_rlva_minimap_locked_title),
-                        message = stringResource(R.string.world_rlva_minimap_locked_message),
-                        onEmergencyClear = {
-                            host.session.rlva.clearAll()
-                            host.session.setRlvaEnabled(rlvaEnabled)
-                        },
-                        onDisableRlva = { host.setRlvaEnabled(false) },
-                    )
-                } else if (useTwoPaneMap) {
-                    Row(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding).withShellOverlayBottom())
-                            .testTag(mapViewTag),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-                    ) {
-                        movableCanvas(Modifier.weight(1.15f).fillMaxHeight())
-                        Column(
-                            modifier = Modifier
-                                .weight(0.85f)
-                                .fillMaxHeight(),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            if (activeTeleportFailure != null) {
-                                val twoPaneRecoveryMaxHeight = (availH * 0.45f).coerceAtLeast(160.dp)
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = twoPaneRecoveryMaxHeight),
-                                ) {
-                                    movableTeleportRecovery(Modifier.fillMaxWidth())
-                                }
-                            }
-                            movableInspector(
-                                Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth(),
-                            )
-                        }
-                    }
-                } else {
-                    val portraitRecoveryMaxHeight = if (availH < 360.dp) {
-                        (availH - compactShellBottomPadding - 180.dp).coerceAtLeast(96.dp)
-                    } else {
-                        (availH * 0.42f).coerceIn(140.dp, 320.dp)
-                    }
-                    val padUpperOverlaysForShellDock = !showPortraitBottomChrome && activeTeleportFailure == null
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .imePadding()
-                            .testTag(mapViewTag),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                        ) {
-                            movableCanvas(Modifier.fillMaxSize())
-                            if (!isMiniMap && (showPortraitBottomChrome || isInspectorExpanded)) {
-                                movableInspector(
-                                    Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .fillMaxWidth()
-                                        .then(
-                                            if (padUpperOverlaysForShellDock) {
-                                                Modifier.shellOverlayBottomPadding()
-                                            } else {
-                                                Modifier
-                                            },
-                                        ),
-                                )
-                            }
-                            LinkpointSnackbarHost(
-                                hostState = snack,
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .then(
-                                        if (padUpperOverlaysForShellDock) {
-                                            Modifier.shellOverlayBottomPadding()
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .padding(
-                                        horizontal = LocalLinkpointDensity.current.screenPadding,
-                                        vertical = if (!isMiniMap && showPortraitBottomChrome) {
-                                            LocalLinkpointDensity.current.minTouchTarget +
-                                                LocalLinkpointDensity.current.sectionSpacing +
-                                                LocalLinkpointDensity.current.menuItemVerticalPadding
-                                        } else {
-                                            LocalLinkpointDensity.current.menuItemVerticalPadding
-                                        },
-                                    ),
-                            )
-                        }
-                        if (activeTeleportFailure != null) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(cs.background)
-                                    .then(
-                                        if (!showPortraitBottomChrome) {
-                                            Modifier.shellOverlayBottomPadding()
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .padding(
-                                        start = LocalLinkpointDensity.current.screenPadding,
-                                        end = LocalLinkpointDensity.current.screenPadding,
-                                        top = LocalLinkpointDensity.current.listSpacing,
-                                        bottom = LocalLinkpointDensity.current.listSpacing,
-                                    )
-                                    .heightIn(max = portraitRecoveryMaxHeight),
-                            ) {
-                                movableTeleportRecovery(Modifier.fillMaxWidth())
-                            }
-                        }
-                        if (showPortraitBottomChrome) {
-                            MapPortraitActionFooter(
-                                isConnected = isConnected,
-                                canTeleport = isConnected && destination.isNotBlank(),
-                                onTeleport = triggerTeleport,
-                                onBookmark = openBookmarkDialog,
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        MapScreenLayoutHost(
+            host = host,
+            cs = cs,
+            rlvaEnabled = rlvaEnabled,
+            isMiniMap = isMiniMap,
+            miniMapLocked = miniMapLocked,
+            hideLocation = hideLocation,
+            isConnected = isConnected,
+            disconnectedMsg = disconnectedMsg,
+            destination = destination,
+            isInspectorExpanded = isInspectorExpanded,
+            activeTeleportFailure = activeTeleportFailure,
+            accountMaturity = accountMaturity,
+            canSkipAndRetryLater = canSkipAndRetryLater,
+            scope = scope,
+            snack = snack,
+            onOpenMaturitySettings = onOpenMaturitySettings,
+            onTriggerTeleport = triggerTeleport,
+            onOpenBookmarkDialog = openBookmarkDialog,
+            worldMapCanvas = worldMapCanvas,
+            activeInspectorSheet = activeInspectorSheet,
+        )
 
         MapScreenDialogs(
             host = host,
@@ -1340,6 +839,623 @@ internal fun MapScreen(
             jumpGridYInput = jumpGridYInput,
             onJumpGridYInputChange = { jumpGridYInput = it },
         )
+    }
+}
+
+@Composable
+private fun MapScreenEffects(
+    host: ViewerHost,
+    uiState: MapUiState,
+    favoriteLandmarks: List<app.linkpoint.core.model.InventoryItem>,
+    allLandmarks: List<app.linkpoint.core.model.InventoryItem>,
+    trackedFriend: TrackedFriendLocation?,
+    visibleBounds: GridBounds,
+    inspectedRegionHandle: Long,
+    activeMapItemTypes: List<Int>,
+    onDestinationChange: (String) -> Unit,
+    syncSelectedCoords: (Float, Float, Float) -> Unit,
+    triggerRegionSearch: (String, Boolean, SlurlDestination?) -> Unit,
+) {
+    with(uiState) {
+        LaunchedEffect(Unit) {
+            host.session.loadPlacesFolders()
+        }
+        LaunchedEffect(favoriteLandmarks, allLandmarks) {
+            host.session.resolveLandmarksForMap()
+        }
+        LaunchedEffect(userTypedSearchQuery) {
+            val raw = userTypedSearchQuery?.trim().orEmpty()
+            if (SlurlParser.parseLocalCoordinates(raw) != null) {
+                activeSearchJob?.cancel()
+                isSearching = false
+                searchResults = emptyList()
+                lastSearchQuery = null
+                searchError = null
+                return@LaunchedEffect
+            }
+            val regionToken = raw.substringBefore('/').trim()
+            if (regionToken.length >= 2) {
+                delay(350L)
+                triggerRegionSearch(regionToken, false, null)
+            } else if (raw.isEmpty() && userTypedSearchQuery != null) {
+                activeSearchJob?.cancel()
+                isSearching = false
+                searchResults = emptyList()
+                lastSearchQuery = null
+                searchError = null
+            }
+        }
+
+        val pendingMapDest by host.pendingMapDestination.collectAsStateWithLifecycle()
+        LaunchedEffect(pendingMapDest) {
+            val target = pendingMapDest ?: return@LaunchedEffect
+            onDestinationChange(target.toCoordinatePath())
+            syncSelectedCoords(target.x.toFloat(), target.y.toFloat(), target.z.toFloat())
+            host.consumePendingMapDestination()
+            if (target.region.isNotBlank()) {
+                triggerRegionSearch(target.region, true, target)
+            }
+        }
+
+        val pendingMapQuery by host.pendingMapRegionQuery.collectAsStateWithLifecycle()
+        LaunchedEffect(pendingMapQuery) {
+            val pending = host.consumePendingMapRegionQuery()
+            if (!pending.isNullOrBlank()) {
+                onDestinationChange(pending)
+                triggerRegionSearch(pending, true, null)
+            }
+        }
+
+        val trackedFriendId = trackedFriend?.friendId
+        val trackedFriendStatus = trackedFriend?.status
+        val trackedFriendUpdatedAtMs = trackedFriend?.updatedAtMs
+        LaunchedEffect(trackedFriendId, trackedFriendStatus, trackedFriendUpdatedAtMs) {
+            val loc = trackedFriend
+            if (loc != null && loc.status == TrackedFriendLocation.Status.LOCATED) {
+                viewport = MapScreenAccessibility.centerViewportOnTrackedFriend(viewport, loc)
+            }
+        }
+
+        // Debounced, chunked grid-wide MapBlockRequest query (>= 200 ms) as the resident pans or zooms.
+        LaunchedEffect(visibleBounds) {
+            delay(WorldMapViewport.MAP_BLOCK_DEBOUNCE_MS)
+            val _ = host.session.requestMapBlocksForViewport(
+                minX = visibleBounds.minX,
+                maxX = visibleBounds.maxX,
+                minY = visibleBounds.minY,
+                maxY = visibleBounds.maxY,
+                centerX = viewport.centerGridX,
+                centerY = viewport.centerGridY,
+            )
+        }
+
+        // Load detailed sim info (agent dots, telehubs, infohubs, land sales, events) for selected/current region.
+        LaunchedEffect(inspectedRegionHandle, activeMapItemTypes) {
+            if (activeMapItemTypes.isNotEmpty()) {
+                val _ = host.session.requestRegionMapItems(
+                    regionHandle = inspectedRegionHandle,
+                    itemTypes = activeMapItemTypes,
+                )
+            }
+        }
+    }
+}
+
+private fun launchMapContiguousRoutePlan(
+    host: ViewerHost,
+    context: android.content.Context,
+    uiState: MapUiState,
+    scope: CoroutineScope,
+    snack: SnackbarHostState,
+    currentRegion: RegionInfo,
+    maxMaturity: app.linkpoint.core.model.MaturityRating?,
+    isConnected: Boolean,
+    target: WorldMapSimInfoSnapshot,
+) {
+    uiState.activeRoutePlanJob?.cancel()
+    val corridor = WorldMapRoutePlanner.computeCorridorBounds(
+        startX = currentRegion.gridX,
+        startY = currentRegion.gridY,
+        goalX = target.gridX,
+        goalY = target.gridY,
+    )
+    if (corridor == null) {
+        host.clearActiveContiguousRoute()
+        scope.launch {
+            snack.showSnackbar(context.getString(R.string.world_map_route_unreachable_too_far))
+        }
+        return
+    }
+    uiState.activeRoutePlanJob = scope.launch {
+        val currentJob = coroutineContext[Job]
+        uiState.isPlanningRoute = true
+        try {
+            var result = WorldMapRoutePlanner.findRoute(
+                startX = currentRegion.gridX,
+                startY = currentRegion.gridY,
+                startRegionName = currentRegion.name,
+                startAccess = currentRegion.access,
+                goalX = target.gridX,
+                goalY = target.gridY,
+                blocks = host.session.mapBlocks.value,
+                maxMaturity = maxMaturity,
+            )
+            if (result is RoutePlanResult.Unreachable &&
+                (result.reason == RouteUnreachableReason.NO_CONTIGUOUS_PATH || result.reason == RouteUnreachableReason.DESTINATION_OFFLINE) &&
+                isConnected
+            ) {
+                val _ = host.session.requestMapBlocksForViewport(
+                    minX = corridor.minX,
+                    maxX = corridor.maxX,
+                    minY = corridor.minY,
+                    maxY = corridor.maxY,
+                    centerX = (currentRegion.gridX + target.gridX) / 2f,
+                    centerY = (currentRegion.gridY + target.gridY) / 2f,
+                )
+                repeat(10) {
+                    delay(250L)
+                    val retry = WorldMapRoutePlanner.findRoute(
+                        startX = currentRegion.gridX,
+                        startY = currentRegion.gridY,
+                        startRegionName = currentRegion.name,
+                        startAccess = currentRegion.access,
+                        goalX = target.gridX,
+                        goalY = target.gridY,
+                        blocks = host.session.mapBlocks.value,
+                        maxMaturity = maxMaturity,
+                    )
+                    result = retry
+                    if (retry is RoutePlanResult.Found) return@repeat
+                }
+            }
+            if (!isActive) return@launch
+            when (val finalResult = result) {
+                is RoutePlanResult.Found -> {
+                    host.setActiveContiguousRoute(finalResult.route)
+                    val crossingsLabel = context.resources.getQuantityString(
+                        R.plurals.world_map_route_crossings_count,
+                        finalResult.route.totalCrossings,
+                        finalResult.route.totalCrossings,
+                    )
+                    snack.showSnackbar(
+                        context.getString(
+                            R.string.world_map_route_planned_notice,
+                            target.regionName,
+                            crossingsLabel,
+                            finalResult.route.estimatedDistanceMeters,
+                        ),
+                    )
+                }
+
+                RoutePlanResult.AlreadyAtDestination -> {
+                    host.clearActiveContiguousRoute()
+                    snack.showSnackbar(context.getString(R.string.world_map_route_already_here))
+                }
+
+                is RoutePlanResult.Unreachable -> {
+                    host.clearActiveContiguousRoute()
+                    val reasonRes = when (finalResult.reason) {
+                        RouteUnreachableReason.DESTINATION_OFFLINE -> R.string.world_map_route_unreachable_offline
+                        RouteUnreachableReason.EXCEEDS_MATURITY -> R.string.world_map_route_unreachable_maturity
+                        RouteUnreachableReason.NO_CONTIGUOUS_PATH -> R.string.world_map_route_unreachable_no_path
+                        RouteUnreachableReason.TOO_FAR -> R.string.world_map_route_unreachable_too_far
+                    }
+                    snack.showSnackbar(context.getString(reasonRes))
+                }
+            }
+        } finally {
+            if (uiState.activeRoutePlanJob == currentJob) {
+                uiState.isPlanningRoute = false
+            }
+        }
+    }
+}
+
+private fun handleMapSelectTile(
+    host: ViewerHost,
+    context: android.content.Context,
+    uiState: MapUiState,
+    scope: CoroutineScope,
+    snack: SnackbarHostState,
+    currentRegion: RegionInfo,
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+    hit: MapTapResult,
+    syncSelectedCoords: (Float, Float, Float) -> Unit,
+    onDestinationChange: (String) -> Unit,
+) {
+    when (hit) {
+        is MapTapResult.OnlineRegion -> {
+            uiState.selectedTarget = hit
+            val hitBlock = mapBlocks[hit.gridX to hit.gridY]
+            val landingZ = MapScreenAccessibility.resolveLandingAltitude(
+                isSameRegion = hit.gridX == currentRegion.gridX && hit.gridY == currentRegion.gridY,
+                agentZ = host.session.agentPosition.value?.z,
+                targetWaterHeight = hitBlock?.waterHeight,
+            )
+            syncSelectedCoords(hit.localX, hit.localY, landingZ)
+            onDestinationChange("${hit.regionName}/${hit.localX.toInt()}/${hit.localY.toInt()}/${landingZ.toInt()}")
+        }
+
+        is MapTapResult.OfflineWater -> {
+            uiState.selectedTarget = null
+            scope.launch {
+                snack.showSnackbar(context.getString(R.string.world_map_offline_water_unavailable, hit.gridX, hit.gridY))
+            }
+        }
+    }
+}
+
+private fun launchMapDoubleTapTeleport(
+    host: ViewerHost,
+    context: android.content.Context,
+    scope: CoroutineScope,
+    snack: SnackbarHostState,
+    disconnectedMsg: String,
+    currentRegion: RegionInfo,
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+    hit: MapTapResult.OnlineRegion,
+) {
+    val hitBlock = mapBlocks[hit.gridX to hit.gridY]
+    val landingZ = MapScreenAccessibility.resolveLandingAltitude(
+        isSameRegion = hit.gridX == currentRegion.gridX && hit.gridY == currentRegion.gridY,
+        agentZ = host.session.agentPosition.value?.z,
+        targetWaterHeight = hitBlock?.waterHeight,
+    )
+    val dest = SlurlDestination(
+        region = hit.regionName,
+        x = hit.localX.toInt(),
+        y = hit.localY.toInt(),
+        z = landingZ.toInt(),
+    )
+    scope.launch {
+        handleMapTeleportRequest(
+            session = host.session,
+            dest = dest,
+            disconnectedMessage = disconnectedMsg,
+            fallbackErrorMessage = context.getString(R.string.world_map_teleport_failed),
+            onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+            errorMapper = { err ->
+                err.toUserFacingError(
+                    context = context,
+                    fallbackResId = R.string.world_map_teleport_failed,
+                )
+            },
+        )
+    }
+}
+
+private fun applyMapLocalCoordinateJump(
+    context: android.content.Context,
+    uiState: MapUiState,
+    currentRegion: RegionInfo,
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+    coords: LocalCoordinates,
+    syncSelectedCoords: (Float, Float, Float) -> Unit,
+): String {
+    val baseTarget = uiState.selectedTarget ?: MapTapResult.OnlineRegion(
+        gridX = currentRegion.gridX,
+        gridY = currentRegion.gridY,
+        localX = coords.x.toFloat(),
+        localY = coords.y.toFloat(),
+        regionName = currentRegion.name?.takeIf { it.isNotBlank() }
+            ?: mapBlocks[currentRegion.gridX to currentRegion.gridY]?.name?.takeIf { it.isNotBlank() }
+            ?: context.getString(R.string.world_map_region_generic_fallback),
+        regionHandle = currentRegion.handle,
+        access = currentRegion.access,
+    )
+    val focusedTarget = baseTarget.copy(
+        localX = coords.x.toFloat(),
+        localY = coords.y.toFloat(),
+    )
+    uiState.viewport = uiState.viewport.copy(
+        centerGridX = focusedTarget.gridX + focusedTarget.localX / 256f,
+        centerGridY = focusedTarget.gridY + focusedTarget.localY / 256f,
+    )
+    uiState.selectedTarget = focusedTarget
+    syncSelectedCoords(coords.x.toFloat(), coords.y.toFloat(), coords.z.toFloat())
+    uiState.activeSearchJob?.cancel()
+    uiState.isSearching = false
+    uiState.searchResults = emptyList()
+    uiState.lastSearchQuery = null
+    uiState.searchError = null
+    uiState.userTypedSearchQuery = null
+    return "${focusedTarget.regionName}/${coords.x}/${coords.y}/${coords.z}"
+}
+
+private fun launchMapDestinationTeleport(
+    host: ViewerHost,
+    context: android.content.Context,
+    scope: CoroutineScope,
+    snack: SnackbarHostState,
+    disconnectedMsg: String,
+    destination: String,
+    selectedTarget: MapTapResult.OnlineRegion?,
+    currentRegion: RegionInfo,
+) {
+    scope.launch {
+        val localCoords = SlurlParser.parseLocalCoordinates(destination)
+        val dest = if (localCoords != null) {
+            val targetRegionName = selectedTarget?.regionName?.takeIf { it.isNotBlank() }
+                ?: currentRegion.name?.takeIf { it.isNotBlank() }
+            targetRegionName?.let {
+                SlurlDestination(
+                    region = it,
+                    x = localCoords.x,
+                    y = localCoords.y,
+                    z = localCoords.z,
+                )
+            }
+        } else {
+            SlurlParser.parse(destination)
+        }
+        if (dest == null) {
+            snack.showSnackbar(context.getString(R.string.world_map_enter_valid_destination))
+            return@launch
+        }
+        handleMapTeleportRequest(
+            session = host.session,
+            dest = dest,
+            disconnectedMessage = disconnectedMsg,
+            fallbackErrorMessage = context.getString(R.string.world_map_teleport_failed),
+            onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+            errorMapper = { err ->
+                err.toUserFacingError(
+                    context = context,
+                    fallbackResId = R.string.world_map_teleport_failed,
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun MapScreenLayoutHost(
+    host: ViewerHost,
+    cs: ColorScheme,
+    rlvaEnabled: Boolean,
+    isMiniMap: Boolean,
+    miniMapLocked: Boolean,
+    hideLocation: Boolean,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    destination: String,
+    isInspectorExpanded: Boolean,
+    activeTeleportFailure: TeleportSessionState?,
+    accountMaturity: app.linkpoint.core.model.AccountMaturityState,
+    canSkipAndRetryLater: Boolean,
+    scope: CoroutineScope,
+    snack: SnackbarHostState,
+    onOpenMaturitySettings: () -> Unit,
+    onTriggerTeleport: () -> Unit,
+    onOpenBookmarkDialog: () -> Unit,
+    worldMapCanvas: @Composable (Modifier, Boolean, Boolean, Float) -> Unit,
+    activeInspectorSheet: @Composable (Modifier, Boolean, Dp) -> Unit,
+) {
+    val renderTeleportRecoverySheet: @Composable (TeleportSessionState, Modifier) -> Unit =
+        { failure, sheetModifier ->
+            TeleportRecoverySheet(
+                teleport = failure,
+                accountMaturity = accountMaturity,
+                hideLocation = hideLocation,
+                canSkipAndRetryLater = canSkipAndRetryLater,
+                isConnected = isConnected,
+                onRetry = { host.session.retryTeleport() },
+                onTeleportHome = {
+                    val _ = runConnectedSessionAction(
+                        session = host.session,
+                        disconnectedMessage = disconnectedMsg,
+                        onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                    ) {
+                        host.session.teleportHome()
+                    }
+                },
+                onDismiss = { host.session.cancelTeleportSession() },
+                onCancelAutoRetry = { host.session.cancelTeleportAutoRetry() },
+                onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
+                onOpenMaturitySettings = {
+                    host.session.cancelTeleportSession()
+                    host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
+                    host.openSettingsRequested.value = true
+                    onOpenMaturitySettings()
+                },
+                onSkipAndRetryLater = {
+                    val _ = host.hopItineraryController.skipAndRetryLaterCurrentStop()
+                },
+                modifier = sheetModifier,
+            )
+        }
+
+    val windowLayoutClass = LocalWindowLayoutClass.current
+    val splitSelection = LocalNonWorldSplitSelection.current
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val availW = maxWidth
+        val availH = maxHeight
+        val useTwoPaneMap = windowLayoutClass.canUseInternalTwoPaneSplitInPane(availW, splitSelection)
+        val showPortraitBottomChrome = MapScreenAccessibility.shouldShowPortraitBottomChrome(availH.value)
+        val compactShellBottomPadding = if (!showPortraitBottomChrome) {
+            LocalShellOverlayInsets.current.calculateBottomPadding()
+        } else {
+            0.dp
+        }
+        val reservedBottomDp = if (showPortraitBottomChrome) 68f else 0f
+        val inspectorAvailH = if (!showPortraitBottomChrome && activeTeleportFailure == null) {
+            (availH - compactShellBottomPadding).coerceAtLeast(0.dp)
+        } else {
+            availH
+        }
+        val baseExpandedMaxHeight = MapScreenAccessibility.computeExpandedInspectorMaxHeightDp(inspectorAvailH.value).dp
+        val expandedMaxHeight = if (!showPortraitBottomChrome && activeTeleportFailure == null && compactShellBottomPadding > 0.dp) {
+            val compactScrollBudget = (availH - compactShellBottomPadding - 200.dp).coerceAtLeast(48.dp)
+            minOf(baseExpandedMaxHeight, compactScrollBudget)
+        } else {
+            baseExpandedMaxHeight
+        }
+        val currentRecoveryContent = rememberUpdatedState<(@Composable (Modifier) -> Unit)> { recoveryMod ->
+            activeTeleportFailure?.let { failure ->
+                renderTeleportRecoverySheet(failure, recoveryMod)
+            }
+        }
+        val movableTeleportRecovery = remember {
+            movableContentOf<Modifier> { recoveryMod ->
+                currentRecoveryContent.value(recoveryMod)
+            }
+        }
+        val canvasCompactPortrait = !useTwoPaneMap
+        val canvasShowFloatingSearch = !useTwoPaneMap
+        val canvasReservedBottomDp = if (!isMiniMap && canvasShowFloatingSearch) reservedBottomDp else 0f
+        val inspectorCompactPortrait = !useTwoPaneMap
+        val inspectorExpandedMaxHeight = if (useTwoPaneMap) Dp.Unspecified else expandedMaxHeight
+        val mapViewTag = if (isMiniMap) "map_mini_view" else "map_world_view"
+        MovableTwoPaneLayout(
+            primaryContent = { canvasMod ->
+                worldMapCanvas(
+                    canvasMod,
+                    canvasCompactPortrait,
+                    canvasShowFloatingSearch,
+                    canvasReservedBottomDp,
+                )
+            },
+            secondaryContent = { inspectorMod ->
+                activeInspectorSheet(
+                    inspectorMod,
+                    inspectorCompactPortrait,
+                    inspectorExpandedMaxHeight,
+                )
+            },
+            layoutKey = useTwoPaneMap to (isMiniMap && miniMapLocked),
+        ) { movableCanvas, movableInspector ->
+            if (isMiniMap && miniMapLocked) {
+                RlvaLockedScreenPlaceholder(
+                    title = stringResource(R.string.world_rlva_minimap_locked_title),
+                    message = stringResource(R.string.world_rlva_minimap_locked_message),
+                    onEmergencyClear = {
+                        host.session.rlva.clearAll()
+                        host.session.setRlvaEnabled(rlvaEnabled)
+                    },
+                    onDisableRlva = { host.setRlvaEnabled(false) },
+                )
+            } else if (useTwoPaneMap) {
+                Row(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding).withShellOverlayBottom())
+                        .testTag(mapViewTag),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+                ) {
+                    movableCanvas(Modifier.weight(1.15f).fillMaxHeight())
+                    Column(
+                        modifier = Modifier
+                            .weight(0.85f)
+                            .fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        if (activeTeleportFailure != null) {
+                            val twoPaneRecoveryMaxHeight = (availH * 0.45f).coerceAtLeast(160.dp)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = twoPaneRecoveryMaxHeight),
+                            ) {
+                                movableTeleportRecovery(Modifier.fillMaxWidth())
+                            }
+                        }
+                        movableInspector(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                        )
+                    }
+                }
+            } else {
+                val portraitRecoveryMaxHeight = if (availH < 360.dp) {
+                    (availH - compactShellBottomPadding - 180.dp).coerceAtLeast(96.dp)
+                } else {
+                    (availH * 0.42f).coerceIn(140.dp, 320.dp)
+                }
+                val padUpperOverlaysForShellDock = !showPortraitBottomChrome && activeTeleportFailure == null
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .imePadding()
+                        .testTag(mapViewTag),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        movableCanvas(Modifier.fillMaxSize())
+                        if (!isMiniMap && (showPortraitBottomChrome || isInspectorExpanded)) {
+                            movableInspector(
+                                Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (padUpperOverlaysForShellDock) {
+                                            Modifier.shellOverlayBottomPadding()
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                            )
+                        }
+                        LinkpointSnackbarHost(
+                            hostState = snack,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .then(
+                                    if (padUpperOverlaysForShellDock) {
+                                        Modifier.shellOverlayBottomPadding()
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .padding(
+                                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                                    vertical = if (!isMiniMap && showPortraitBottomChrome) {
+                                        LocalLinkpointDensity.current.minTouchTarget +
+                                            LocalLinkpointDensity.current.sectionSpacing +
+                                            LocalLinkpointDensity.current.menuItemVerticalPadding
+                                    } else {
+                                        LocalLinkpointDensity.current.menuItemVerticalPadding
+                                    },
+                                ),
+                        )
+                    }
+                    if (activeTeleportFailure != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(cs.background)
+                                .then(
+                                    if (!showPortraitBottomChrome) {
+                                        Modifier.shellOverlayBottomPadding()
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .padding(
+                                    start = LocalLinkpointDensity.current.screenPadding,
+                                    end = LocalLinkpointDensity.current.screenPadding,
+                                    top = LocalLinkpointDensity.current.listSpacing,
+                                    bottom = LocalLinkpointDensity.current.listSpacing,
+                                )
+                                .heightIn(max = portraitRecoveryMaxHeight),
+                        ) {
+                            movableTeleportRecovery(Modifier.fillMaxWidth())
+                        }
+                    }
+                    if (showPortraitBottomChrome) {
+                        MapPortraitActionFooter(
+                            isConnected = isConnected,
+                            canTeleport = isConnected && destination.isNotBlank(),
+                            onTeleport = onTriggerTeleport,
+                            onBookmark = onOpenBookmarkDialog,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1593,6 +1709,159 @@ internal fun dispatchPhotoMemoryTeleport(
                 snack.currentSnackbarData?.dismiss()
                 snack.showSnackbar(rejectedMessage)
             }
+        }
+    }
+}
+
+private fun applyWorldMapZoomStep(
+    uiState: MapUiState,
+    factor: Float,
+    minTileSizePx: Float,
+    worldZoomLevel: Int,
+    onWorldZoomLevelChange: (Int) -> Unit,
+) {
+    if (!factor.isFinite() || factor <= 0f) return
+    val effectiveMax = maxOf(WorldMapViewport.MAX_TILE_SIZE_PX, minTileSizePx)
+    val proposed = uiState.viewport.tileSizePx * factor
+    when {
+        proposed < minTileSizePx && worldZoomLevel < 4 -> {
+            onWorldZoomLevelChange(worldZoomLevel + 1)
+            uiState.viewport = uiState.viewport.copy(
+                tileSizePx = (proposed * 2f).coerceIn(minTileSizePx, effectiveMax),
+            )
+        }
+
+        proposed > effectiveMax && worldZoomLevel > 1 -> {
+            onWorldZoomLevelChange(worldZoomLevel - 1)
+            uiState.viewport = uiState.viewport.copy(
+                tileSizePx = (proposed / 2f).coerceIn(minTileSizePx, effectiveMax),
+            )
+        }
+
+        else -> {
+            uiState.viewport = uiState.viewport.zoomBy(factor, minTileSizePx = minTileSizePx)
+        }
+    }
+}
+
+private fun syncMapSelectedCoords(
+    uiState: MapUiState,
+    x: Float,
+    y: Float,
+    z: Float,
+) {
+    uiState.coordXInput = x.roundToInt().coerceIn(
+        MapScreenAccessibility.MIN_OVERRIDE_XY.toInt(),
+        MapScreenAccessibility.MAX_OVERRIDE_XY.toInt(),
+    ).toString()
+    uiState.coordYInput = y.roundToInt().coerceIn(
+        MapScreenAccessibility.MIN_OVERRIDE_XY.toInt(),
+        MapScreenAccessibility.MAX_OVERRIDE_XY.toInt(),
+    ).toString()
+    uiState.coordZInput = z.roundToInt().coerceIn(
+        MapScreenAccessibility.MIN_OVERRIDE_Z.toInt(),
+        MapScreenAccessibility.MAX_OVERRIDE_Z.toInt(),
+    ).toString()
+}
+
+@Composable
+private fun rememberMapTileTapHandlers(
+    host: ViewerHost,
+    context: android.content.Context,
+    uiState: MapUiState,
+    scope: CoroutineScope,
+    snack: SnackbarHostState,
+    disconnectedMsg: String,
+    latestRegionProvider: () -> RegionInfo,
+    latestMapBlocksProvider: () -> Map<Pair<Int, Int>, MapBlockInfo>,
+    syncSelectedCoords: (Float, Float, Float) -> Unit,
+    onDestinationChange: (String) -> Unit,
+): Pair<(MapTapResult) -> Unit, (MapTapResult) -> Unit> {
+    val onSelectTile: (MapTapResult) -> Unit = remember(host, scope, snack) {
+        { hit ->
+            handleMapSelectTile(
+                host = host,
+                context = context,
+                uiState = uiState,
+                scope = scope,
+                snack = snack,
+                currentRegion = latestRegionProvider(),
+                mapBlocks = latestMapBlocksProvider(),
+                hit = hit,
+                syncSelectedCoords = syncSelectedCoords,
+                onDestinationChange = onDestinationChange,
+            )
+        }
+    }
+    val onDoubleTapTile: (MapTapResult) -> Unit = remember(host, scope, snack, disconnectedMsg, onSelectTile) {
+        { hit ->
+            onSelectTile(hit)
+            if (hit is MapTapResult.OnlineRegion) {
+                launchMapDoubleTapTeleport(
+                    host = host,
+                    context = context,
+                    scope = scope,
+                    snack = snack,
+                    disconnectedMsg = disconnectedMsg,
+                    currentRegion = latestRegionProvider(),
+                    mapBlocks = latestMapBlocksProvider(),
+                    hit = hit,
+                )
+            }
+        }
+    }
+    return onSelectTile to onDoubleTapTile
+}
+
+private fun openMapBookmarkDialog(
+    context: android.content.Context,
+    host: ViewerHost,
+    region: RegionInfo,
+    landmarkDialogs: LandmarkDialogsState,
+    defaultTargetFolderId: java.util.UUID?,
+) {
+    val defaultName = buildMapBookmarkDefaultName(
+        context = context,
+        region = region,
+        agentPosition = host.session.agentPosition.value,
+        parcelName = host.session.parcel.value?.name,
+    )
+    landmarkDialogs.openCreate(
+        name = defaultName,
+        description = "",
+        pinToFavorites = true,
+        targetFolderId = defaultTargetFolderId,
+    )
+}
+
+@Composable
+private fun rememberMapLocalTerrainTile(
+    host: ViewerHost,
+    gridX: Int,
+    gridY: Int,
+    mapServerUrl: String?,
+    getCachedTile: (String) -> ImageBitmap?,
+    putCachedTile: (String, ImageBitmap) -> Unit,
+): ImageBitmap? {
+    val sharedTerrainBitmap = if (mapServerUrl == null) {
+        host.terrainTileBitmap.collectAsStateWithLifecycle().value
+    } else {
+        null
+    }
+    val sharedTerrainTile: ImageBitmap? = remember(sharedTerrainBitmap) {
+        sharedTerrainBitmap?.asImageBitmap()
+    }
+    return remember(gridX, gridY, mapServerUrl, sharedTerrainTile) {
+        if (mapServerUrl == null) {
+            val cacheKey = localTerrainTileCacheKey(gridX, gridY)
+            if (sharedTerrainTile != null) {
+                putCachedTile(cacheKey, sharedTerrainTile)
+                sharedTerrainTile
+            } else {
+                getCachedTile(cacheKey)
+            }
+        } else {
+            null
         }
     }
 }
