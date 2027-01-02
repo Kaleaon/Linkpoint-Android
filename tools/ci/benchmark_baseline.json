@@ -25,7 +25,7 @@
     "sha": "a05f31f210e1178f8c37fb31ad0ea231916ed34d",
     "ref": "stitch/add-astc-jvm-hotpath-benchmarks-jm0-d4400de1-2f91-4a86-96b0-12ebad875c4f",
     "timestampUtc": "2027-01-01T00:30:21Z",
-    "benchmarksSha256": "889758af5cb3306aeeb2c7fcf582aed594338342190a819e2021cbcd8ea154a8"
+    "benchmarksSha256": "165e73aa8381f4d3f457c4f2292f40482bcd2928e502f553f4d8b9a3e4940d84"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -975,6 +975,36 @@
       "median": 1.53482,
       "p05": 1.481553,
       "p95": 1.615764
+    },
+    "GlesGeometryVertexPackingBenchmarkTest::fill_rigged_vertices_4k_mesh": {
+      "suite": "GlesGeometryVertexPackingBenchmarkTest",
+      "metric": "fill_rigged_vertices_4k_mesh",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 0.802717,
+      "p05": 0.77756,
+      "p95": 1.350254
+    },
+    "GlesGeometryVertexPackingBenchmarkTest::pack_static_vertices_4k_mesh": {
+      "suite": "GlesGeometryVertexPackingBenchmarkTest",
+      "metric": "pack_static_vertices_4k_mesh",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 0.497775,
+      "p05": 0.485429,
+      "p95": 0.589179
+    },
+    "GlesGeometryVertexPackingBenchmarkTest::quantize_bone_weights_4k_vertices": {
+      "suite": "GlesGeometryVertexPackingBenchmarkTest",
+      "metric": "quantize_bone_weights_4k_vertices",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 0.140179,
+      "p05": 0.135347,
+      "p95": 0.165001
     },
     "GlesParticleBatchPackerBenchmarkTest::pack_and_dispatch_1024_particles_32_beacons_10_frames": {
       "suite": "GlesParticleBatchPackerBenchmarkTest",
@@ -1932,6 +1962,16 @@
       "p05": 41.698516,
       "p95": 43.678094
     },
+    "NativeTexcompBenchmark::compress_1024x1024_eac_rg11": {
+      "suite": "NativeTexcompBenchmark",
+      "metric": "compress_1024x1024_eac_rg11",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 79.389915,
+      "p05": 79.054285,
+      "p95": 80.288896
+    },
     "NativeTexcompBenchmark::compress_1024x1024_etc2_eac_rgba8": {
       "suite": "NativeTexcompBenchmark",
       "metric": "compress_1024x1024_etc2_eac_rgba8",
@@ -1971,6 +2011,16 @@
       "median": 3.599718,
       "p05": 1.501701,
       "p95": 6.518432
+    },
+    "NativeTexcompBenchmark::compress_256x256_eac_rg11": {
+      "suite": "NativeTexcompBenchmark",
+      "metric": "compress_256x256_eac_rg11",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 5.40401,
+      "p05": 5.33676,
+      "p95": 5.53312
     },
     "NativeTexcompBenchmark::compress_256x256_etc2_eac_rgba8": {
       "suite": "NativeTexcompBenchmark",
@@ -3245,6 +3295,56 @@
       "median": 18.856186,
       "p05": 18.149122,
       "p95": 28.787513
+    },
+    "WorldRendererTelemetryAndCacheEvictionBenchmarkTest::drawn_for_each_applied_texture_id_20_slots": {
+      "suite": "WorldRendererTelemetryAndCacheEvictionBenchmarkTest",
+      "metric": "drawn_for_each_applied_texture_id_20_slots",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 3.84868,
+      "p05": 3.775667,
+      "p95": 3.986703
+    },
+    "WorldRendererTelemetryAndCacheEvictionBenchmarkTest::evict_gles_split_material_caches_by_source_id": {
+      "suite": "WorldRendererTelemetryAndCacheEvictionBenchmarkTest",
+      "metric": "evict_gles_split_material_caches_by_source_id",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 1.230279,
+      "p05": 0.860934,
+      "p95": 1.620504
+    },
+    "WorldRendererTelemetryAndCacheEvictionBenchmarkTest::invalidate_packed_pbr_face_state_256_drawn": {
+      "suite": "WorldRendererTelemetryAndCacheEvictionBenchmarkTest",
+      "metric": "invalidate_packed_pbr_face_state_256_drawn",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 0.256814,
+      "p05": 0.251131,
+      "p95": 0.510518
+    },
+    "WorldRendererTelemetryAndCacheEvictionBenchmarkTest::refresh_visible_draw_load_moved_camera": {
+      "suite": "WorldRendererTelemetryAndCacheEvictionBenchmarkTest",
+      "metric": "refresh_visible_draw_load_moved_camera",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 0.138959,
+      "p05": 0.129211,
+      "p95": 0.189173
+    },
+    "WorldRendererTelemetryAndCacheEvictionBenchmarkTest::refresh_visible_draw_load_steady_camera": {
+      "suite": "WorldRendererTelemetryAndCacheEvictionBenchmarkTest",
+      "metric": "refresh_visible_draw_load_steady_camera",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 0.068923,
+      "p05": 0.0667,
+      "p95": 0.117771
     }
   }
 }
