@@ -292,7 +292,7 @@ class ViewerSession private constructor(
 
     internal val teleportState = ViewerSessionTeleportState()
 
-    internal val mediaState = ViewerSessionMediaState()
+    internal val mediaState = ViewerSessionMediaState(this)
 
     internal val worldState = ViewerSessionWorldState(this, initialAlwaysFlyAfterTeleport)
 

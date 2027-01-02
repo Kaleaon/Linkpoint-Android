@@ -352,6 +352,7 @@ private fun QuickReplyToastCard(
         action = openLabel,
         entity = item.title,
     )
+    val performUiAudio = LocalUiAudioFeedback.current
     val replyHintLabel = stringResource(UiComponentsR.string.quick_reply_hint)
     val replyFieldEntityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
         action = replyHintLabel,
@@ -397,6 +398,7 @@ private fun QuickReplyToastCard(
             }
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
+                    performUiAudio(UiInteractionSound.DRAWER_CLOSE)
                     onDismiss()
                     true
                 } else {

@@ -1061,7 +1061,8 @@ fun resolvePresetGroupHeaderIndicator(navChrome: NavChrome): PresetGroupHeaderIn
 
     NavChrome.STARGATE_COMMAND -> PresetGroupHeaderIndicator.STARGATE_CHEVRON
 
-    NavChrome.LEFT_RAIL,
+    NavChrome.LEFT_RAIL -> PresetGroupHeaderIndicator.ART_DECO_DIAMOND
+
     NavChrome.BOTTOM_EDITORIAL,
     NavChrome.SWISS_GRID,
     -> PresetGroupHeaderIndicator.VERTICAL_RULE

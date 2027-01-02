@@ -735,6 +735,7 @@
     <string name="inventory_gift_bundle_nocopy_confirm_body">Questo pacchetto include oggetti non copiabili che verranno rimossi definitivamente dal tuo inventario quando inviati a %1$s.</string>
     <string name="inventory_gift_bundle_nocopy_confirm_title">Conferma invio non copiabile</string>
     <string name="inventory_gift_bundle_nocopy_recipient_limit">Oggetto non copiabile incluso — limite di 1 destinatario.</string>
+    <string name="inventory_gift_bundle_nocopy_staging_kept_note">La cartella temporanea viene conservata nel tuo inventario per proteggere gli oggetti non copiabili fino al completamento del trasferimento.</string>
     <string name="inventory_gift_bundle_nocopy_too_many_recipients">Rimuovi destinatari extra o deseleziona gli oggetti non copiabili per inviare.</string>
     <string name="inventory_gift_bundle_notecard_body_placeholder">Scrivi un breve messaggio di auguri…</string>
     <string name="inventory_gift_bundle_notecard_title_default">Biglietto regalo</string>
@@ -748,11 +749,16 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">Rimuovi %1$s</string>
     <string name="inventory_gift_bundle_result_cancelled">Invio annullato. La cartella temporanea è stata conservata.</string>
     <string name="inventory_gift_bundle_result_failed">Invio del pacchetto regalo non riuscito. Nessuna cartella temporanea eliminata.</string>
+    <string name="inventory_gift_bundle_result_moved_to_trash">La cartella temporanea è stata spostata nel Cestino.</string>
     <plurals name="inventory_gift_bundle_result_partial">
         <item quantity="one">Inviato a %1$d di %2$d destinatario. La cartella temporanea è stata conservata per riprovare.</item>
         <item quantity="many">Inviato a %1$d di %2$d destinatari. La cartella temporanea è stata conservata per riprovare.</item>
         <item quantity="other">Inviato a %1$d di %2$d destinatari. La cartella temporanea è stata conservata per riprovare.</item>
     </plurals>
+    <string name="inventory_gift_bundle_result_retained_cleanup_failed">La cartella temporanea è stata conservata nel tuo inventario perché non è stato possibile spostarla nel Cestino.</string>
+    <string name="inventory_gift_bundle_result_retained_local_copy">La cartella regalo è stata conservata nel tuo inventario.</string>
+    <string name="inventory_gift_bundle_result_retained_no_trash">Questa griglia non ha una cartella Cestino, quindi la cartella temporanea è stata conservata nel tuo inventario.</string>
+    <string name="inventory_gift_bundle_result_retained_nocopy">La cartella temporanea è stata conservata nel tuo inventario per proteggere gli oggetti non copiabili fino al completamento del trasferimento.</string>
     <string name="inventory_gift_bundle_section_items">Oggetti e permessi</string>
     <string name="inventory_gift_bundle_section_package">Pacchetto regalo</string>
     <string name="inventory_gift_bundle_section_recipients">Destinatari (%1$d)</string>

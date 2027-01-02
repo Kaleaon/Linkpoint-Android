@@ -103,6 +103,7 @@ fun ThemedBottomSheet(
     title: String,
     modifier: Modifier = Modifier,
     sheetState: SheetState? = null,
+    titleTestTag: String? = null,
     subtitle: String? = null,
     subtitleTestTag: String? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
@@ -135,6 +136,7 @@ fun ThemedBottomSheet(
         modifier = modifier,
         sheetState = sheetState,
         title = title,
+        titleTestTag = titleTestTag,
         subtitle = subtitle,
         subtitleTestTag = subtitleTestTag,
         accentColor = accentColor,
@@ -203,6 +205,7 @@ fun ThemedBottomSheet(
         modifier = modifier,
         sheetState = sheetState,
         title = null,
+        titleTestTag = null,
         subtitle = null,
         subtitleTestTag = null,
         accentColor = accentColor,
@@ -384,6 +387,7 @@ private fun ThemedBottomSheetImpl(
     modifier: Modifier,
     sheetState: SheetState?,
     title: String?,
+    titleTestTag: String?,
     subtitle: String?,
     subtitleTestTag: String?,
     accentColor: Color,
@@ -476,6 +480,7 @@ private fun ThemedBottomSheetImpl(
     val currentHandleDismissRequest by rememberUpdatedState(handleDismissRequest)
     val currentHandleClose by rememberUpdatedState(handleClose)
     val currentTitle by rememberUpdatedState(title)
+    val currentTitleTestTag by rememberUpdatedState(titleTestTag)
     val currentSubtitle by rememberUpdatedState(subtitle)
     val currentSubtitleTestTag by rememberUpdatedState(subtitleTestTag)
     val currentAccentColor by rememberUpdatedState(accentColor)
@@ -552,7 +557,7 @@ private fun ThemedBottomSheetImpl(
             right = if (currentCanDismiss) {
                 app.linkpoint.viewer.ui.SoftKeyAction(
                     label = currentSheetCloseSoftKeyLabel,
-                    sound = null,
+                    sound = null, // ui-audio-primitive: currentHandleDismissRequest emits sheet close transition audio
                     allowDuringTextInput = true,
                     onInvoke = currentHandleDismissRequest,
                 )
@@ -644,6 +649,7 @@ private fun ThemedBottomSheetImpl(
                     if (activeTitle != null) {
                         ThemedToolPanel(
                             title = activeTitle,
+                            titleTestTag = currentTitleTestTag,
                             subtitle = currentSubtitle,
                             subtitleTestTag = currentSubtitleTestTag,
                             accentColor = currentAccentColor,
@@ -1135,24 +1141,12 @@ private fun ThemedBottomSheetImpl(
                                     }
                                 },
                         ) { measurables, constraints ->
-                            val maxW = constraints.maxWidth
-                            val maxH = constraints.maxHeight
-                            val paneLeft = (splitWorldPaneBounds.leftPx - anchorHostOriginInWindow.x)
-                                .roundToInt()
-                                .coerceIn(0, maxW)
-                            val paneTop = (splitWorldPaneBounds.topPx - anchorHostOriginInWindow.y)
-                                .roundToInt()
-                                .coerceIn(0, maxH)
-                            val paneWidth = splitWorldPaneBounds.widthPx
-                                .roundToInt()
-                                .coerceIn(0, (maxW - paneLeft).coerceAtLeast(0))
-                            val paneHeight = splitWorldPaneBounds.heightPx
-                                .roundToInt()
-                                .coerceIn(0, (maxH - paneTop).coerceAtLeast(0))
-                            val placeable = measurables.first().measure(
-                                Constraints.fixed(width = paneWidth, height = paneHeight),
-                            )
-                            layout(maxW, maxH) {
+                            val paneLeft = (splitWorldPaneBounds.leftPx - anchorHostOriginInWindow.x).roundToInt().coerceIn(0, constraints.maxWidth)
+                            val paneTop = (splitWorldPaneBounds.topPx - anchorHostOriginInWindow.y).roundToInt().coerceIn(0, constraints.maxHeight)
+                            val paneWidth = splitWorldPaneBounds.widthPx.roundToInt().coerceIn(0, (constraints.maxWidth - paneLeft).coerceAtLeast(0))
+                            val paneHeight = splitWorldPaneBounds.heightPx.roundToInt().coerceIn(0, (constraints.maxHeight - paneTop).coerceAtLeast(0))
+                            val placeable = measurables.first().measure(Constraints.fixed(width = paneWidth, height = paneHeight))
+                            layout(constraints.maxWidth, constraints.maxHeight) {
                                 placeable.place(x = paneLeft, y = paneTop)
                             }
                         }

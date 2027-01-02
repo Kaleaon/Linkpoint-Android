@@ -53,6 +53,18 @@ internal fun resolveDesktopShadowElevationInternal(
     else -> (shadow.blurRadius / 3f).coerceIn(1.dp, maxElevation)
 }
 
+private fun isPipBoyTerminalBar(
+    desktopAdaptation: DesktopAdaptation,
+    layout: LayoutPack?,
+): Boolean = if (layout != null) {
+    layout.navChrome == NavChrome.PIP_BOY
+} else {
+    val pipBoyWindowChrome = LayoutPacks.PIP_BOY.desktopAdaptation.windowChrome
+    desktopAdaptation.windowChrome.headerStyle == DesktopHeaderStyle.TERMINAL_BAR &&
+        desktopAdaptation.windowChrome.borderWidth == pipBoyWindowChrome.borderWidth &&
+        desktopAdaptation.windowChrome.panelRadius == pipBoyWindowChrome.panelRadius
+}
+
 /**
  * Pure, JVM-testable resolver for [DesktopMenuBarTokens] (all 6 fields) and
  * [DesktopSweepTokens] (`elbowWidth`, `titleCapRadius`, `accentBand`, `showElbowBar`).
@@ -64,6 +76,7 @@ internal fun resolveDesktopMenuBarChromeInternal(
     isChamfer: Boolean = false,
     flatOverlayChrome: Boolean = false,
     chamferMode: ChamferMode? = null,
+    layout: LayoutPack? = null,
 ): ResolvedDesktopMenuBarChrome {
     val menuBar = desktopAdaptation.menuBar
     val sweep = desktopAdaptation.sweep
@@ -105,6 +118,10 @@ internal fun resolveDesktopMenuBarChromeInternal(
         titleCapShape = titleCapShape,
         accentBand = sweep.accentBand,
         showElbowBar = sweep.showElbowBar,
+        showPipBoyTelemetryRule = isPipBoyTerminalBar(
+            desktopAdaptation = desktopAdaptation,
+            layout = layout,
+        ),
     )
 }
 
@@ -161,6 +178,10 @@ internal fun resolveDesktopTaskbarChromeInternal(
         useMonospaceDockLabels = !isMetroTaskbar,
         activeLabelFontWeight = if (isMetroTaskbar) FontWeight.Bold else FontWeight.SemiBold,
         inactiveLabelFontWeight = if (isMetroTaskbar) FontWeight.Light else FontWeight.Normal,
+        showPipBoyTelemetryRule = isPipBoyTerminalBar(
+            desktopAdaptation = desktopAdaptation,
+            layout = layout,
+        ),
     )
 }
 

@@ -27,6 +27,7 @@ sealed class BulkSpoolWriteResult {
  */
 object BulkUploadSpooler {
     const val SPOOL_DIR_NAME = "bulk_upload_spool"
+    const val LEGACY_SOUND_STUDIO_CHUNKS_DIR_NAME = "sound_studio_chunks"
     const val DEFAULT_MIN_FREE_SPACE_BYTES: Long = InboundShareStager.DEFAULT_MIN_FREE_SPACE_BYTES
 
     private val activeSpoolDirPaths: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -123,14 +124,19 @@ object BulkUploadSpooler {
         return runCatching { dir.deleteRecursively() }.getOrDefault(false)
     }
 
-    /** Returns total bytes currently occupied by regular files under `cacheDir/bulk_upload_spool/`. */
+    /**
+     * Returns total bytes currently occupied by regular files under `cacheDir/bulk_upload_spool/`
+     * and any pre-existing legacy `cacheDir/sound_studio_chunks/` directory.
+     */
     fun spooledBytesUsed(cacheDir: File): Long {
-        val spoolRoot = File(cacheDir, SPOOL_DIR_NAME)
-        if (!spoolRoot.isDirectory) return 0L
         var total = 0L
-        for (entry in spoolRoot.walkTopDown()) {
-            if (entry.isFile) {
-                total += entry.length().coerceAtLeast(0L)
+        for (dirName in listOf(SPOOL_DIR_NAME, LEGACY_SOUND_STUDIO_CHUNKS_DIR_NAME)) {
+            val root = File(cacheDir, dirName)
+            if (!root.isDirectory) continue
+            for (entry in root.walkTopDown()) {
+                if (entry.isFile) {
+                    total += entry.length().coerceAtLeast(0L)
+                }
             }
         }
         return total
@@ -138,8 +144,9 @@ object BulkUploadSpooler {
 
     /**
      * Reclaims up to [bytesToFree] bytes from stale spool files and directories under
-     * `cacheDir/bulk_upload_spool/` oldest-first, preserving [keepDirPath] and any directory
-     * currently registered in [activeSpoolDirPaths], and removing empty stale spool directories.
+     * `cacheDir/bulk_upload_spool/` and any pre-existing legacy `cacheDir/sound_studio_chunks/`
+     * directory oldest-first, preserving [keepDirPath] and any directory currently registered in
+     * [activeSpoolDirPaths], and removing empty stale/legacy directories.
      */
     fun reclaimStaleBytes(
         cacheDir: File,
@@ -148,28 +155,42 @@ object BulkUploadSpooler {
     ): PurgeResult {
         if (bytesToFree <= 0L) return PurgeResult()
         val spoolRoot = File(cacheDir, SPOOL_DIR_NAME)
-        if (!spoolRoot.isDirectory) return PurgeResult()
+        val legacyRoot = File(cacheDir, LEGACY_SOUND_STUDIO_CHUNKS_DIR_NAME)
+        if (!spoolRoot.isDirectory && !legacyRoot.isDirectory) return PurgeResult()
         val keepDirCanonical = keepDirPath
             ?.takeIf { it.isNotBlank() }
             ?.let { path -> canonicalPathOrAbsolute(File(path)) }
 
         val candidates = ArrayList<File>()
         val staleDirs = ArrayList<File>()
-        for (entry in spoolRoot.listFiles().orEmpty()) {
-            val candidatePath = canonicalPathOrAbsolute(entry)
-            if (entry.isDirectory) {
-                if ((keepDirCanonical != null && candidatePath == keepDirCanonical) || candidatePath in activeSpoolDirPaths) {
-                    continue
-                }
-                val _ = staleDirs.add(entry)
-                for (child in entry.listFiles().orEmpty()) {
-                    if (child.isFile) {
-                        val _ = candidates.add(child)
+        if (spoolRoot.isDirectory) {
+            for (entry in spoolRoot.listFiles().orEmpty()) {
+                val candidatePath = canonicalPathOrAbsolute(entry)
+                if (entry.isDirectory) {
+                    if ((keepDirCanonical != null && candidatePath == keepDirCanonical) || candidatePath in activeSpoolDirPaths) {
+                        continue
                     }
+                    val _ = staleDirs.add(entry)
+                    for (child in entry.listFiles().orEmpty()) {
+                        if (child.isFile) {
+                            val _ = candidates.add(child)
+                        }
+                    }
+                } else if (entry.isFile) {
+                    val _ = candidates.add(entry)
                 }
-            } else if (entry.isFile) {
-                val _ = candidates.add(entry)
             }
+        }
+        val legacyDirsToPrune = ArrayList<File>()
+        if (legacyRoot.isDirectory) {
+            for (entry in legacyRoot.walkTopDown()) {
+                if (entry.isFile) {
+                    val _ = candidates.add(entry)
+                } else if (entry.isDirectory) {
+                    val _ = legacyDirsToPrune.add(entry)
+                }
+            }
+            legacyDirsToPrune.sortByDescending { it.path.length }
         }
 
         candidates.sortBy { it.lastModified() }
@@ -188,38 +209,59 @@ object BulkUploadSpooler {
                 val _ = runCatching { dir.delete() }
             }
         }
+        for (dir in legacyDirsToPrune) {
+            if (dir.listFiles().orEmpty().isEmpty()) {
+                val _ = runCatching { dir.delete() }
+            }
+        }
         return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
     }
 
     /**
-     * Deletes stale spool files and session directories under `cacheDir/bulk_upload_spool/`,
-     * preserving [keepDirPath] and any directory currently registered in [activeSpoolDirPaths].
+     * Deletes stale spool files and session directories under `cacheDir/bulk_upload_spool/`
+     * as well as any pre-existing legacy `cacheDir/sound_studio_chunks/` files and empty
+     * directories, preserving [keepDirPath] and any directory currently registered in
+     * [activeSpoolDirPaths].
      */
     fun cleanupStaleDirs(
         cacheDir: File,
         keepDirPath: String? = null,
     ): Int {
         val spoolRoot = File(cacheDir, SPOOL_DIR_NAME)
-        if (!spoolRoot.isDirectory) return 0
+        val legacyRoot = File(cacheDir, LEGACY_SOUND_STUDIO_CHUNKS_DIR_NAME)
+        if (!spoolRoot.isDirectory && !legacyRoot.isDirectory) return 0
         val keepDirCanonical = keepDirPath
             ?.takeIf { it.isNotBlank() }
             ?.let { path -> canonicalPathOrAbsolute(File(path)) }
         var deleted = 0
-        for (entry in spoolRoot.listFiles().orEmpty()) {
-            val candidatePath = canonicalPathOrAbsolute(entry)
-            if (entry.isDirectory) {
-                if ((keepDirCanonical != null && candidatePath == keepDirCanonical) || candidatePath in activeSpoolDirPaths) {
-                    continue
-                }
-                for (child in entry.listFiles().orEmpty()) {
-                    if (runCatching { child.delete() }.getOrDefault(false)) {
+        if (spoolRoot.isDirectory) {
+            for (entry in spoolRoot.listFiles().orEmpty()) {
+                val candidatePath = canonicalPathOrAbsolute(entry)
+                if (entry.isDirectory) {
+                    if ((keepDirCanonical != null && candidatePath == keepDirCanonical) || candidatePath in activeSpoolDirPaths) {
+                        continue
+                    }
+                    for (child in entry.listFiles().orEmpty()) {
+                        if (runCatching { child.delete() }.getOrDefault(false)) {
+                            deleted++
+                        }
+                    }
+                    val _ = runCatching { entry.delete() }
+                } else if (entry.isFile) {
+                    if (runCatching { entry.delete() }.getOrDefault(false)) {
                         deleted++
                     }
                 }
-                val _ = runCatching { entry.delete() }
-            } else if (entry.isFile) {
-                if (runCatching { entry.delete() }.getOrDefault(false)) {
-                    deleted++
+            }
+        }
+        if (legacyRoot.isDirectory) {
+            for (entry in legacyRoot.walkBottomUp()) {
+                if (entry.isFile) {
+                    if (runCatching { entry.delete() }.getOrDefault(false)) {
+                        deleted++
+                    }
+                } else if (entry.isDirectory) {
+                    val _ = runCatching { entry.delete() }
                 }
             }
         }
