@@ -633,6 +633,46 @@
     <string name="social_logs_sync_dm_summary">ローカルログに書き込まず最近の Second Life 1対1 IM をセッションメモリに統合します</string>
     <string name="social_logs_sync_dm_title">サーバーのダイレクトメッセージ履歴を同期</string>
     <string name="social_logs_unknown_error">不明なエラー</string>
+    <string name="social_meetup_availability_overlap">オンライン時間帯の重なり</string>
+    <string name="social_meetup_best_windows_title">おすすめの時間帯</string>
+    <string name="social_meetup_confidence_high">信頼度: 高</string>
+    <plurals name="social_meetup_confidence_low_samples">
+        <item quantity="other">信頼度: 低（サンプル %1$d件）</item>
+    </plurals>
+    <string name="social_meetup_confidence_medium">信頼度: 中</string>
+    <string name="social_meetup_empty_history_notice">ローカル在席履歴はまだありません。フレンドがオンラインになると傾向がここに表示されます。下から手動で時刻を選ぶこともできます。</string>
+    <string name="social_meetup_filter_all_days">すべての曜日</string>
+    <string name="social_meetup_filter_weekdays">平日</string>
+    <string name="social_meetup_filter_weekends">週末</string>
+    <plurals name="social_meetup_friends_subtitle">
+        <item quantity="other">%1$s · フレンド %2$d人</item>
+    </plurals>
+    <string name="social_meetup_hour_bar_cd">ローカル %1$s、SLT %2$s、%4$d人中%3$d人がオンライン傾向</string>
+    <string name="social_meetup_invite_after_arrival">到着後にフレンドを招待</string>
+    <string name="social_meetup_invite_copied_feedback">SLT招待をクリップボードにコピーしました。</string>
+    <string name="social_meetup_invite_sent_feedback">SLT招待を送信してクリップボードにコピーしました。</string>
+    <string name="social_meetup_kit_none">なし</string>
+    <string name="social_meetup_legend_low">少</string>
+    <string name="social_meetup_legend_peak">多</string>
+    <string name="social_meetup_look_preset_value">ルックプリセット: %1$s</string>
+    <plurals name="social_meetup_low_confidence_samples">
+        <item quantity="other">初期推定 · サンプル %1$d件</item>
+    </plurals>
+    <string name="social_meetup_outfit_value">アウトフィット: %1$s</string>
+    <string name="social_meetup_pick_look_preset_title">ルックプリセットを選択</string>
+    <string name="social_meetup_pick_outfit_title">アウトフィットを選択</string>
+    <string name="social_meetup_plan_title">ミートアップを計画</string>
+    <string name="social_meetup_ready_kit_title">イベント準備キット</string>
+    <string name="social_meetup_schedule_action">ミートアップを予約</string>
+    <string name="social_meetup_scheduled_feedback">イベント準備キット付きでリマインダーを予約しました。</string>
+    <string name="social_meetup_send_slt_invite">SLT招待を送信</string>
+    <string name="social_meetup_slt_hour_suffix">SLT時刻 %1$s</string>
+    <string name="social_meetup_title_label">ミートアップ名</string>
+    <string name="social_meetup_tracking_disabled_notice">ローカル在席履歴がオフです。設定でオンにするか、下から任意の時刻を手動で選べます。</string>
+    <string name="social_meetup_usually_online_badge">%2$d人中%1$d人がオンライン傾向</string>
+    <string name="social_meetup_venue_label">会場またはSLURL</string>
+    <string name="social_meetup_venue_placeholder">リージョン名または secondlife:// SLURL</string>
+    <string name="social_meetup_window_subtitle">%1$s – %2$s SLT · %4$d人中%3$d人 · %5$s</string>
     <plurals name="social_people_friend_rez_day_in_days">
         <item quantity="other">レズ記念日まであと %1$d 日</item>
     </plurals>

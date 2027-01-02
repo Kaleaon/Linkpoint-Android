@@ -165,6 +165,10 @@
     <string name="frame_rate_cap_summary">バッテリーセーバーとは独立してビューポートのFPSを制限し、描画解像度や視覚効果を維持します。より低い省電力制限は引き続き優先されます。</string>
     <string name="friend_presence_alerts_desc">フレンドのログイン・ログアウト通知の表示方法を設定します。コンタクトセットのルールはミュートや強調表示されたフレンドに引き続き優先されます。</string>
     <string name="friend_presence_alerts_title">フレンドのオンライン通知</string>
+    <string name="friend_presence_clear_history_action">在席履歴を削除</string>
+    <string name="friend_presence_clear_history_done">保存された在席履歴を削除しました。</string>
+    <string name="friend_presence_history_desc">フレンドのオンライン時間帯をこの端末内のみに保存し、ミートアップ計画に表示します。オフにすると保存済み履歴を削除します。</string>
+    <string name="friend_presence_history_title">ローカル在席履歴</string>
     <string name="friend_presence_local_chat_desc">フレンドのオンライン・オフライン通知をローカルチャットに表示する</string>
     <string name="friend_presence_local_chat_preview">システム: Aria Linden がオンラインになりました</string>
     <string name="friend_presence_local_chat_title">ローカルチャット通知</string>

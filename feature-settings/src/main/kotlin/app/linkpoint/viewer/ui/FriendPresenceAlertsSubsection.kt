@@ -2,19 +2,32 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.audio.UiSoundEffectiveSource
 import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
@@ -63,6 +76,9 @@ fun FriendPresenceAlertsSubsection(
     testTagPrefix: String,
     modifier: Modifier = Modifier,
     soundSummary: String? = null,
+    historyEnabled: Boolean = true,
+    onHistoryEnabledChange: ((Boolean) -> Unit)? = null,
+    onClearHistory: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Column(
@@ -125,6 +141,47 @@ fun FriendPresenceAlertsSubsection(
                     vertical = LocalLinkpointDensity.current.rowVerticalPadding,
                 ),
             )
+        }
+        if (onHistoryEnabledChange != null) {
+            var historyClearedNotice by remember { mutableStateOf(false) }
+            ThemedSwitchRow(
+                title = stringResource(FeatureSettingsR.string.friend_presence_history_title),
+                summary = stringResource(FeatureSettingsR.string.friend_presence_history_desc),
+                checked = historyEnabled,
+                onCheckedChange = { enabled ->
+                    historyClearedNotice = false
+                    onHistoryEnabledChange(enabled)
+                },
+                modifier = Modifier.testTag("${testTagPrefix}_history_toggle"),
+            )
+            if (onClearHistory != null) {
+                ThemedButton(
+                    onClick = {
+                        onClearHistory()
+                        historyClearedNotice = true
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("${testTagPrefix}_clear_history_btn"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.DeleteOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                    Text(stringResource(FeatureSettingsR.string.friend_presence_clear_history_action))
+                }
+                if (historyClearedNotice) {
+                    Text(
+                        text = stringResource(FeatureSettingsR.string.friend_presence_clear_history_done),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("${testTagPrefix}_clear_history_done"),
+                    )
+                }
+            }
         }
     }
 }

@@ -165,6 +165,10 @@
     <string name="frame_rate_cap_summary">Ограничивает FPS области просмотра независимо от режима энергосбережения без снижения разрешения рендеринга или визуальных эффектов. Более строгие лимиты питания сохраняют приоритет.</string>
     <string name="friend_presence_alerts_desc">Настройте отображение уведомлений о входе и выходе друзей. Правила наборов контактов по-прежнему имеют приоритет для заглушённых или выделенных друзей.</string>
     <string name="friend_presence_alerts_title">Уведомления о присутствии друзей</string>
+    <string name="friend_presence_clear_history_action">Очистить историю присутствия</string>
+    <string name="friend_presence_clear_history_done">Сохранённая история присутствия очищена.</string>
+    <string name="friend_presence_history_desc">Сохранять часы онлайна друзей только на этом устройстве для тепловой карты встреч. Отключение очищает историю.</string>
+    <string name="friend_presence_history_title">Локальная история присутствия</string>
     <string name="friend_presence_local_chat_desc">Публиковать уведомления о входе и выходе друзей в локальный чат</string>
     <string name="friend_presence_local_chat_preview">Система: Aria Linden теперь в сети</string>
     <string name="friend_presence_local_chat_title">Уведомления в локальном чате</string>

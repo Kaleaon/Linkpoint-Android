@@ -165,6 +165,10 @@
     <string name="frame_rate_cap_summary">Begrenzt die Viewport-FPS unabhängig vom Energiesparmodus, ohne Renderauflösung oder visuelle Effekte zu verringern. Niedrigere Energiegrenzen haben weiterhin Vorrang.</string>
     <string name="friend_presence_alerts_desc">Steuere, wie An- und Abmeldebenachrichtigungen von Freunden erscheinen. Kontaktset-Regeln überschreiben weiterhin stummgeschaltete oder hervorgehobene Freunde.</string>
     <string name="friend_presence_alerts_title">Freundes-Präsenzwarnungen</string>
+    <string name="friend_presence_clear_history_action">Präsenzverlauf löschen</string>
+    <string name="friend_presence_clear_history_done">Gespeicherter Präsenzverlauf wurde gelöscht.</string>
+    <string name="friend_presence_history_desc">Online-Zeiten von Freunden nur lokal auf diesem Gerät für die Treffen-Heatmap speichern. Deaktivieren löscht gespeicherte Daten.</string>
+    <string name="friend_presence_history_title">Lokaler Präsenzverlauf</string>
     <string name="friend_presence_local_chat_desc">Online- und Offline-Hinweise von Freunden im lokalen Chat posten</string>
     <string name="friend_presence_local_chat_preview">System: Aria Linden ist jetzt online</string>
     <string name="friend_presence_local_chat_title">Hinweise im lokalen Chat</string>

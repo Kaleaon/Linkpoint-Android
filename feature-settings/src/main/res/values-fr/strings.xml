@@ -165,6 +165,10 @@
     <string name="frame_rate_cap_summary">Plafonne les FPS de la vue indépendamment de l\'économiseur de batterie sans réduire la résolution ni les effets visuels. Les limites d\'énergie plus basses restent prioritaires.</string>
     <string name="friend_presence_alerts_desc">Contrôlez comment apparaissent les alertes de connexion et déconnexion des amis. Les règles des groupes de contacts restent prioritaires pour les amis en sourdine ou mis en avant.</string>
     <string name="friend_presence_alerts_title">Alertes de présence des amis</string>
+    <string name="friend_presence_clear_history_action">Effacer l\'historique de présence</string>
+    <string name="friend_presence_clear_history_done">Historique de présence effacé.</string>
+    <string name="friend_presence_history_desc">Enregistre les heures en ligne de vos amis uniquement sur cet appareil pour la carte de rencontres. Le désactiver efface l\'historique.</string>
+    <string name="friend_presence_history_title">Historique local de présence</string>
     <string name="friend_presence_local_chat_desc">Publier les avis de connexion et déconnexion des amis dans le chat local</string>
     <string name="friend_presence_local_chat_preview">Système : Aria Linden est maintenant en ligne</string>
     <string name="friend_presence_local_chat_title">Avis dans le chat local</string>

@@ -77,13 +77,12 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
             if (!initialized) {
                 initialized = true
                 prevOnline = friends.associate { it.id to it.online }
+                scheduleFriendPresenceHistoryRecording(friends, session.mutedIds.value, System.currentTimeMillis())
                 return@collect
             }
             val muted = session.mutedIds.value
             val activeContactSets = contactSetState.value
-            val newlyOnline = friends.filter { f ->
-                f.online == true && prevOnline[f.id] != true
-            }
+            val newlyOnline = friends.filter { f -> f.online == true && prevOnline[f.id] != true }
             val newlyOffline = friends.filter { f ->
                 f.online == false && prevOnline[f.id] == true
             }
@@ -95,6 +94,7 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
             val doNotDisturb = session.doNotDisturb.value
 
             val now = System.currentTimeMillis()
+            scheduleFriendPresenceHistoryRecording(newlyOnline, muted, now)
             val localizedApp = LocalizedContextProvider.wrap(app)
             val onlineBody = localizedApp.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.FRIEND_PRESENCE_ONLINE))
             val offlineBody = localizedApp.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.FRIEND_PRESENCE_OFFLINE))
@@ -737,4 +737,24 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
         }
     }
     teleportRallyController.startObservers()
+}
+
+private fun ViewerHost.scheduleFriendPresenceHistoryRecording(
+    candidates: List<app.linkpoint.core.model.Friend>,
+    mutedIds: Set<UUID>,
+    observedAtMs: Long,
+) {
+    if (!friendPresenceHistoryEnabled.value || candidates.isEmpty()) return
+    val trackableOnlineIds = candidates.mapNotNull { friend ->
+        if (friend.online == true && friend.id !in mutedIds) friend.id else null
+    }
+    if (trackableOnlineIds.isEmpty()) return
+    val gridScope = connectedPersistenceScope()?.gridKey ?: activeGridCacheKey.value
+    val _ = scope.launch(persistenceIoDispatcher) {
+        recordFriendPresenceOnline(
+            gridScope = gridScope,
+            friendIds = trackableOnlineIds,
+            timestampMs = observedAtMs,
+        )
+    }
 }

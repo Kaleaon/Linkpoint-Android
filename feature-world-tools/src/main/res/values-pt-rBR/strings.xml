@@ -1307,6 +1307,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_grid_host">Hospedeiro da grade: %1$s</string>
     <string name="shell_root_teleport_to_slurl">Teletransporte para SLurl?</string>
     <string name="shell_script_debug_clipboard_label">Depuração de script</string>
+    <string name="social_conference_plan_meetup">Planejar encontro</string>
     <string name="social_conference_selected_hint">Selecione 2 ou mais residentes</string>
     <string name="social_conference_start">Iniciar conferência</string>
     <string name="social_conference_start_count">Iniciar conferência (%1$d)</string>

@@ -165,6 +165,10 @@
     <string name="frame_rate_cap_summary">Limita gli FPS della vista indipendentemente dal Risparmio energetico senza ridurre la risoluzione o gli effetti visivi. I limiti di consumo inferiori hanno comunque la priorità.</string>
     <string name="friend_presence_alerts_desc">Controlla come appaiono gli avvisi di accesso e disconnessione degli amici. Le regole dei Set di contatti continuano a prevalere per amici silenziati o in evidenza.</string>
     <string name="friend_presence_alerts_title">Avvisi di presenza amici</string>
+    <string name="friend_presence_clear_history_action">Cancella cronologia presenze</string>
+    <string name="friend_presence_clear_history_done">Cronologia presenze cancellata.</string>
+    <string name="friend_presence_history_desc">Salva gli orari online degli amici solo su questo dispositivo per la mappa degli incontri. Disattivarla cancella i dati salvati.</string>
+    <string name="friend_presence_history_title">Cronologia locale di presenza</string>
     <string name="friend_presence_local_chat_desc">Pubblica gli avvisi di connessione e disconnessione degli amici nella chat locale</string>
     <string name="friend_presence_local_chat_preview">Sistema: Aria Linden è ora online</string>
     <string name="friend_presence_local_chat_title">Avvisi nella chat locale</string>

@@ -1307,6 +1307,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_grid_host">Anfitrión de rejilla: %1$s</string>
     <string name="shell_root_teleport_to_slurl">¿Telepuerto a SLurl?</string>
     <string name="shell_script_debug_clipboard_label">Depuración de scripts</string>
+    <string name="social_conference_plan_meetup">Planificar encuentro</string>
     <string name="social_conference_selected_hint">Selecciona 2 o más residentes</string>
     <string name="social_conference_start">Iniciar conferencia</string>
     <string name="social_conference_start_count">Iniciar conferencia (%1$d)</string>

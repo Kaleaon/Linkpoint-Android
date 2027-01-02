@@ -1307,6 +1307,7 @@
     <string name="shell_root_grid_host">Hôte de grille : %1$s</string>
     <string name="shell_root_teleport_to_slurl">Téléporter à SLurl ?</string>
     <string name="shell_script_debug_clipboard_label">Débogage de script</string>
+    <string name="social_conference_plan_meetup">Planifier une rencontre</string>
     <string name="social_conference_selected_hint">Sélectionnez 2 résidents ou plus</string>
     <string name="social_conference_start">Démarrer la conférence</string>
     <string name="social_conference_start_count">Démarrer la conférence (%1$d)</string>

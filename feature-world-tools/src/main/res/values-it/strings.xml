@@ -1307,6 +1307,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_grid_host">Host grid: %1$s</string>
     <string name="shell_root_teleport_to_slurl">Teletrasportarti allo SLurl?</string>
     <string name="shell_script_debug_clipboard_label">Debug script</string>
+    <string name="social_conference_plan_meetup">Pianifica incontro</string>
     <string name="social_conference_selected_hint">Seleziona 2 o più residenti</string>
     <string name="social_conference_start">Avvia conferenza</string>
     <string name="social_conference_start_count">Avvia conferenza (%1$d)</string>
