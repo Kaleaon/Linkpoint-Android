@@ -1726,5 +1726,4 @@ class SharedTextureCacheCoordinatorTest : SharedTextureCacheCoordinatorTestBase(
     }
 }
 
-internal fun sharedTextureCoordinatorScope(): CoroutineScope =
-    CoroutineScope(SupervisorJob() + Dispatchers.Default)
+internal fun sharedTextureCoordinatorScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

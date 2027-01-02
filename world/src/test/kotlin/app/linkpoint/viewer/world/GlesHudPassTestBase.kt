@@ -317,7 +317,7 @@ abstract class GlesHudPassTestBase {
         val ops: RecordingHudDrawOps,
         val uploader: RecordingUniformUploader,
         val drawnMeshes: MutableList<GlesMeshBuffer>,
-        val hudPass: GlesHudPass,
+        internal val hudPass: GlesHudPass,
         val program: GlesProgram,
     ) {
         fun close() {
