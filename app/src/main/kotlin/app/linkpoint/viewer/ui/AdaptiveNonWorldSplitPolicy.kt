@@ -427,9 +427,9 @@ internal fun cyclePersistentSidePane(
  * Resolves the active split mode for non-world destinations.
  *
  * Tabletop-posture foldables activate a vertical hinge-aligned split; book-posture foldables
- * (including `600..839.dp`) and wide landscape/square flat viewports (`>= 840.dp` wide and
- * `>= 480.dp` tall) activate a horizontal split; flat portrait tablets (`>= 768.dp x >= 900.dp`)
- * below `840.dp` activate [SplitCockpitMode.PORTRAIT_STACKED].
+ * (including `600..839.dp`) and medium/wide flat viewports (`>= 600.dp` wide and `>= 480.dp` tall)
+ * activate a horizontal split; flat portrait tablets (`>= 768.dp x >= 900.dp`) below `840.dp`
+ * activate [SplitCockpitMode.PORTRAIT_STACKED].
  * Compact-height landscape phones (`< 480.dp` tall) and narrow phone layouts (`< 600.dp`) remain
  * single-pane.
  */

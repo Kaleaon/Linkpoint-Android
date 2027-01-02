@@ -1325,6 +1325,7 @@ private fun ParcelAudioBarActionButton(
         contentColor = iconTint,
         border = resolvedBorder,
         useDefaultBorder = false,
+        // ui-audio-quiet: parcel audio transport button avoids masking stream playback
         playInteractionSound = false,
         modifier = modifier
             .defaultMinSize(
@@ -1442,6 +1443,7 @@ private fun ParcelAudioToggleButton(
         contentColor = iconTint,
         border = resolvedBorder,
         useDefaultBorder = false,
+        // ui-audio-quiet: parcel audio mute switch avoids emitting click audio on mute
         playInteractionSound = false,
         semanticRole = Role.Switch,
         modifier = modifier

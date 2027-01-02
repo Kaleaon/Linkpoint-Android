@@ -81,6 +81,7 @@ import app.linkpoint.viewer.net.MeteredSubsystemCounters
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.net.ThermalPresetCoordinationState
 import app.linkpoint.viewer.net.ThermalPresetCoordinator
+import app.linkpoint.viewer.net.evictConnectionPoolOffMainThread
 import app.linkpoint.viewer.security.LoginCredentialGateway
 import app.linkpoint.viewer.voice.IncomingCallRingtoneController
 import app.linkpoint.viewer.world.DeviceCapabilityProbe
@@ -398,7 +399,7 @@ internal class ViewerHostRuntime(
 
     internal fun evictFallbackHttpPoolIfInitialized() {
         if (fallbackBaseOkHttpClientDelegate.isInitialized()) {
-            fallbackBaseOkHttpClientDelegate.value.connectionPool.evictAll()
+            evictConnectionPoolOffMainThread(fallbackBaseOkHttpClientDelegate.value.connectionPool)
         }
     }
 
@@ -626,6 +627,9 @@ internal class ViewerHostRuntime(
 
     @Volatile
     internal var groupTitleRegionRuleStoreRef: GroupTitleRegionRuleStore? = null
+
+    @Volatile
+    internal var explorationPassportStoreRef: ExplorationPassportStore? = null
 
     internal val inventorySmartCollectionStore: InventorySmartCollectionStore = InventorySmartCollectionStore(app)
 
@@ -1162,6 +1166,7 @@ internal class ViewerHostRuntime(
                 soundController.cancelStereoPanTest()
                 notificationTonePreview.stop()
                 inventorySoundPreview.stop()
+                backgroundNotifications.onAppBackgrounded()
                 scheduleBackgroundWorldTeardown()
             }
             if (inForeground) {

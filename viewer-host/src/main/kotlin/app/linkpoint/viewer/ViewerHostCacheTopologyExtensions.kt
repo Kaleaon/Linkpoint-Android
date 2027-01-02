@@ -10,6 +10,8 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.ContactSetState
+import app.linkpoint.viewer.data.LinkpointBackupAgent
+import app.linkpoint.viewer.data.ResidentVaultCodec
 import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.data.chatAutoReplaceEnabledForAccount
 import app.linkpoint.viewer.data.loadChatAutoReplaceLists
@@ -587,6 +589,12 @@ internal suspend fun ViewerHost.clearAllGridCachesLocked() {
             )
             val _ = SafPendingActionStore.cleanupStaleFiles(
                 cacheDir = app.cacheDir,
+            )
+            val _ = ResidentVaultCodec.cleanupStaleFiles(
+                stagingParentDir = app.cacheDir,
+            )
+            val _ = LinkpointBackupAgent.cleanupStaleFiles(
+                filesDir = app.filesDir,
             )
             recentTeleportLocations.value = emptyList()
             lastSyncedMaturityRating.value = ""

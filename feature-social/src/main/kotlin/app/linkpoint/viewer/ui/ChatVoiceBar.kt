@@ -717,7 +717,7 @@ fun ChatVoiceBar(
                 role = ThemedSurfaceRole.BADGE,
                 useDefaultBorder = false,
                 allowBorderlessInBrutalist = false,
-                playInteractionSound = false,
+                playInteractionSound = false, // ui-audio-quiet: opening voice controls sheet emits modal transition audio
                 containerColor = if (parcelAudioError) cs.errorContainer else cs.surfaceContainerHighest,
                 contentColor = if (parcelAudioError) cs.onErrorContainer else cs.primary,
                 shape = look.chipShape,
