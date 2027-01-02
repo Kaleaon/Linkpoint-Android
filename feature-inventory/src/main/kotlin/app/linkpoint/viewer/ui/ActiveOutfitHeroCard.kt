@@ -62,6 +62,8 @@ fun ActiveOutfitHeroCard(
     onOpenDockedSwitcher: () -> Unit,
     onOpenLayerManager: () -> Unit,
     onRebake: () -> Unit,
+    canCopyList: Boolean = totalCurrentlyWorn > 0,
+    onCopyList: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -204,6 +206,16 @@ fun ActiveOutfitHeroCard(
                     onClick = onOpenLayerManager,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_tab_layers"),
                 )
+                if (onCopyList != null) {
+                    ThemedChip(
+                        label = stringResource(FeatureInventoryR.string.outfits_action_copy_list),
+                        icon = LinkpointIcons.Action.Copy,
+                        enabled = canCopyList,
+                        accessibilityLabel = stringResource(FeatureInventoryR.string.outfits_action_copy_list_cd),
+                        onClick = onCopyList,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_hero_copy_list_button"),
+                    )
+                }
             }
 
             ThemedSearchTextField(

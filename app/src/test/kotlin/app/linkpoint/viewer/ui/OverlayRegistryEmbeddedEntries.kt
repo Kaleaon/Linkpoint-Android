@@ -20,6 +20,7 @@ import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupRoleData
 import app.linkpoint.core.model.InventoryCrawlProgress
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
@@ -51,6 +52,7 @@ import app.linkpoint.viewer.ui.qr.QrPhotoPickerFallbackDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.ZoneOffset
+import java.util.UUID
 
 /**
  * Promoted embedded user-facing overlay entries discovered across `app/src/main/kotlin/app/linkpoint/viewer/ui/`
@@ -958,6 +960,84 @@ internal object OverlayRegistryEmbeddedEntries {
                     initialName = "Ahern Shape v2",
                     onDismiss = {},
                     onSave = {},
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "save_to_outfit_confirm_dialog",
+            displayName = "Save to Outfit Confirmation Dialog",
+            relativeFilePath = "OutfitsFolderActionDialogs.kt",
+            composableSymbol = "SaveToOutfitConfirmDialog",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rootTag = "save_to_outfit_confirm_dialog",
+            rendersAsDialog = true,
+            content = { _ ->
+                SaveToOutfitConfirmDialog(
+                    targetFolder = InventoryFolder(
+                        id = UUID(0L, 101L),
+                        parentId = UUID(0L, 100L),
+                        name = "Neon Nightclub",
+                        typeDefault = 47,
+                        version = 1,
+                    ),
+                    confirmEnabled = true,
+                    onDismiss = {},
+                    onConfirm = {},
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "create_outfit_folder_dialog",
+            displayName = "Create Outfit Folder Dialog",
+            relativeFilePath = "OutfitsFolderActionDialogs.kt",
+            composableSymbol = "CreateOutfitFolderDialog",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rootTag = "outfits_new_folder_dialog",
+            rendersAsDialog = true,
+            content = { host ->
+                CreateOutfitFolderDialog(
+                    host = host,
+                    parentLabel = "My Outfits",
+                    confirmEnabled = true,
+                    onDismiss = {},
+                    onCreate = {},
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "move_outfit_to_folder_dialog",
+            displayName = "Move Outfit to Folder Dialog",
+            relativeFilePath = "OutfitsFolderActionDialogs.kt",
+            composableSymbol = "MoveOutfitToFolderDialog",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rootTag = "move_outfit_folder_dialog",
+            rendersAsDialog = true,
+            content = { _ ->
+                MoveOutfitToFolderDialog(
+                    targetFolder = InventoryFolder(
+                        id = UUID(0L, 101L),
+                        parentId = UUID(0L, 100L),
+                        name = "Neon Nightclub",
+                        typeDefault = 47,
+                        version = 1,
+                    ),
+                    destinations = listOf(
+                        OutfitMoveDestination(
+                            folderId = UUID(0L, 100L),
+                            label = "My Outfits",
+                            depth = 0,
+                            isCurrentParent = true,
+                        ),
+                        OutfitMoveDestination(
+                            folderId = UUID(0L, 102L),
+                            label = "Formal",
+                            depth = 1,
+                            isCurrentParent = false,
+                        ),
+                    ),
+                    confirmEnabled = true,
+                    onDismiss = {},
+                    onMove = { _, _ -> },
                 )
             },
         ),

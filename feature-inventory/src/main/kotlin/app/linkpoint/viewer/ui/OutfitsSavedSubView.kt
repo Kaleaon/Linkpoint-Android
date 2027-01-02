@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.OutfitCategoryFolderNode
@@ -58,6 +59,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 fun OutfitsSavedSubView(
@@ -86,6 +88,9 @@ fun OutfitsSavedSubView(
     onOpenStartersSubView: () -> Unit,
     onDismissStarterBanner: () -> Unit,
     heroHeader: @Composable () -> Unit,
+    onCreateFolder: (() -> Unit)? = null,
+    onSaveToThisOutfit: ((app.linkpoint.core.model.InventoryFolder) -> Unit)? = null,
+    onMoveToFolder: ((app.linkpoint.core.model.InventoryFolder) -> Unit)? = null,
 ) {
     LocalOutfitsRecompositionObserver.current?.onSavedSubViewComposed()
     val pinnedIds by host.pinnedOutfitIds.collectAsStateWithLifecycle()
@@ -348,6 +353,22 @@ fun OutfitsSavedSubView(
                 },
                 compactMode = compactMode,
                 folderPathSubtitle = if (isSearchActive) outfitsSnapshot.outfitFolderRelativePaths[folder.id] else null,
+                onCopyOutfitList = {
+                    actionScope.launch {
+                        copySavedOutfitFolderListToClipboard(
+                            host = host,
+                            ctx = ctx,
+                            folder = folder,
+                            isConnected = isConnected,
+                            loadContentsFailedMsg = loadContentsFailedMsg,
+                            onFailedOutfitIdsChange = onFailedOutfitIdsChange,
+                            onLoadingOutfitIdsChange = onLoadingOutfitIdsChange,
+                            onStatus = onStatus,
+                        )
+                    }
+                },
+                onSaveToThisOutfit = onSaveToThisOutfit?.let { callback -> { callback(folder) } },
+                onMoveToFolder = onMoveToFolder?.let { callback -> { callback(folder) } },
                 modifier = cardModifier,
             )
         }
@@ -422,20 +443,26 @@ fun OutfitsSavedSubView(
                         )
                     }
                 }
-                if (!isSearchActive && visibleCategories.isNotEmpty()) {
+                if (!isSearchActive && (visibleCategories.isNotEmpty() || (myOutfitsId != null && onCreateFolder != null))) {
                     item(key = "sec_outfit_folders", span = { GridItemSpan(maxLineSpan) }) {
-                        ThemedSectionTitle(stringResource(FeatureInventoryR.string.outfits_folder_tree_folders_section, visibleCategories.size))
-                    }
-                    gridItems(
-                        visibleCategories,
-                        key = { "outfit_cat_${it.folder.id}" },
-                        span = if (gridViewMode) null else { _ -> GridItemSpan(maxLineSpan) },
-                    ) { catNode ->
-                        OutfitCategoryFolderCard(
-                            node = catNode,
-                            onOpenFolder = { onCurrentCategoryIdRawChange(catNode.folder.id.toString()) },
-                            testTagPrefix = "outfits",
+                        OutfitsFoldersSectionHeader(
+                            visibleCategoryCount = visibleCategories.size,
+                            canCreateFolder = isConnected && !isOutfitMutationBusy && myOutfitsId != null,
+                            onCreateFolder = onCreateFolder,
                         )
+                    }
+                    if (visibleCategories.isNotEmpty()) {
+                        gridItems(
+                            visibleCategories,
+                            key = { "outfit_cat_${it.folder.id}" },
+                            span = if (gridViewMode) null else { _ -> GridItemSpan(maxLineSpan) },
+                        ) { catNode ->
+                            OutfitCategoryFolderCard(
+                                node = catNode,
+                                onOpenFolder = { onCurrentCategoryIdRawChange(catNode.folder.id.toString()) },
+                                testTagPrefix = "outfits",
+                            )
+                        }
                     }
                 }
                 item(key = "sec_saved_outfits", span = { GridItemSpan(maxLineSpan) }) {
@@ -481,31 +508,14 @@ fun OutfitsSavedSubView(
                 }
                 if (filteredOutfitFolders.isEmpty() && (isSearchActive || visibleCategories.isEmpty()) && !loading) {
                     item(key = "no_saved_outfits", span = { GridItemSpan(maxLineSpan) }) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                        ) {
-                            Text(
-                                when {
-                                    myOutfitsId == null -> stringResource(FeatureInventoryR.string.settings_outfits_no_my_outfits_folder)
-                                    isSearchActive && outfitFolders.isNotEmpty() -> stringResource(ViewerResourceBridge.stringResByName("outfits_no_matching_saved"))
-                                    currentCategoryId != null -> stringResource(ViewerResourceBridge.stringResByName("outfits_folder_tree_empty_folder"))
-                                    else -> stringResource(FeatureInventoryR.string.settings_outfits_no_saved_folders)
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                            if (outfitFolders.isEmpty() && currentCategoryId == null) {
-                                ThemedButton(
-                                    onClick = onOpenStartersSubView,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("outfits_saved_choose_starter_button"),
-                                ) {
-                                    Text(stringResource(ViewerResourceBridge.stringResByName("outfits_choose_starter_avatar")))
-                                }
-                            }
-                        }
+                        OutfitsSavedEmptyState(
+                            myOutfitsId = myOutfitsId,
+                            isSearchActive = isSearchActive,
+                            hasAnyOutfitFolders = outfitFolders.isNotEmpty(),
+                            currentCategoryId = currentCategoryId,
+                            listSpacing = densityTokens.listSpacing,
+                            onOpenStartersSubView = onOpenStartersSubView,
+                        )
                     }
                 }
                 if (gridViewMode) {
@@ -536,30 +546,13 @@ fun OutfitsSavedSubView(
         onDismiss = { showColorMatcher = false },
     )
 
-    val pendingThumbnailFolderId = changeThumbnailTargetFolderId
-    if (pendingThumbnailFolderId != null) {
-        val parsedId = runCatching { UUID.fromString(pendingThumbnailFolderId) }.getOrNull()
-        val latestFolder = if (parsedId != null) {
-            outfitFolders.firstOrNull { it.id == parsedId }
-                ?: host.session.inventory.collectAsStateWithLifecycle().value.folders[parsedId]
-        } else {
-            null
-        }
-        if (latestFolder != null) {
-            ChangeThumbnailSheet(
-                host = host,
-                target = ChangeThumbnailTarget.OutfitFolder(latestFolder),
-                onDismiss = { changeThumbnailTargetFolderId = null },
-                onStatusMessage = { msg, isErr ->
-                    onStatus(OutfitStatusMessage(msg, isError = isErr))
-                },
-            )
-        } else {
-            LaunchedEffect(pendingThumbnailFolderId) {
-                changeThumbnailTargetFolderId = null
-            }
-        }
-    }
+    OutfitsSavedThumbnailSheetHost(
+        host = host,
+        outfitFolders = outfitFolders,
+        pendingThumbnailFolderId = changeThumbnailTargetFolderId,
+        onDismiss = { changeThumbnailTargetFolderId = null },
+        onStatus = onStatus,
+    )
     AttachmentConflictCoordinatorHost(
         host = host,
         coordinator = attachConflictCoordinator,
@@ -567,6 +560,180 @@ fun OutfitsSavedSubView(
         isOutfitMutationBusy = isOutfitMutationBusy,
         onStatus = onStatus,
     )
+}
+
+private suspend fun copySavedOutfitFolderListToClipboard(
+    host: ViewerHost,
+    ctx: android.content.Context,
+    folder: InventoryFolder,
+    isConnected: Boolean,
+    loadContentsFailedMsg: String,
+    onFailedOutfitIdsChange: ((Set<UUID>) -> Set<UUID>) -> Unit,
+    onLoadingOutfitIdsChange: ((Set<UUID>) -> Set<UUID>) -> Unit,
+    onStatus: (OutfitStatusMessage) -> Unit,
+) {
+    var invNow = host.session.inventory.value
+    if (folder.id !in invNow.loaded) {
+        if (!isConnected) {
+            onStatus(
+                OutfitStatusMessage(
+                    text = ctx.getString(FeatureInventoryR.string.settings_outfits_error_not_connected_grid),
+                    isError = true,
+                ),
+            )
+            return
+        }
+        onFailedOutfitIdsChange { it - folder.id }
+        onLoadingOutfitIdsChange { it + folder.id }
+        val fetchErr = try {
+            executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
+                host.session.fetchInventoryFolders(listOf(folder.id))
+            }
+        } finally {
+            onLoadingOutfitIdsChange { it - folder.id }
+        }
+        if (fetchErr != null) {
+            onFailedOutfitIdsChange { it + folder.id }
+            onStatus(OutfitStatusMessage(fetchErr, isError = true))
+            return
+        }
+        invNow = host.session.inventory.value
+    }
+    val formatted = formatSavedOutfitClipboardList(
+        inv = invNow,
+        items = invNow.items[folder.id].orEmpty(),
+    )
+    if (formatted.itemCount == 0) {
+        onStatus(
+            OutfitStatusMessage(
+                text = ctx.getString(FeatureInventoryR.string.outfits_copy_saved_list_empty, folder.name),
+                isError = false,
+            ),
+        )
+        return
+    }
+    val copied = copyPlainTextToClipboard(
+        context = ctx,
+        label = folder.name,
+        text = formatted.text,
+    )
+    onStatus(
+        if (copied) {
+            OutfitStatusMessage(
+                text = ctx.resources.getQuantityString(
+                    FeatureInventoryR.plurals.outfits_copy_saved_list_status,
+                    formatted.itemCount,
+                    formatted.itemCount,
+                    folder.name,
+                ),
+                isError = false,
+            )
+        } else {
+            OutfitStatusMessage(
+                text = ctx.getString(FeatureInventoryR.string.outfits_copy_list_failed),
+                isError = true,
+            )
+        },
+    )
+}
+
+@Composable
+private fun OutfitsFoldersSectionHeader(
+    visibleCategoryCount: Int,
+    canCreateFolder: Boolean,
+    onCreateFolder: (() -> Unit)?,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        ThemedSectionTitle(
+            stringResource(FeatureInventoryR.string.outfits_folder_tree_folders_section, visibleCategoryCount),
+            modifier = Modifier.weight(1f),
+        )
+        if (onCreateFolder != null) {
+            ThemedChip(
+                label = stringResource(FeatureInventoryR.string.outfits_action_new_folder),
+                icon = LinkpointIcons.Inventory.FolderCreate,
+                enabled = canCreateFolder,
+                accessibilityLabel = stringResource(FeatureInventoryR.string.outfits_action_new_folder_cd),
+                onClick = onCreateFolder,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("outfits_new_folder_button"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun OutfitsSavedEmptyState(
+    myOutfitsId: UUID?,
+    isSearchActive: Boolean,
+    hasAnyOutfitFolders: Boolean,
+    currentCategoryId: UUID?,
+    listSpacing: Dp,
+    onOpenStartersSubView: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(listSpacing),
+    ) {
+        Text(
+            when {
+                myOutfitsId == null -> stringResource(FeatureInventoryR.string.settings_outfits_no_my_outfits_folder)
+                isSearchActive && hasAnyOutfitFolders -> stringResource(ViewerResourceBridge.stringResByName("outfits_no_matching_saved"))
+                currentCategoryId != null -> stringResource(ViewerResourceBridge.stringResByName("outfits_folder_tree_empty_folder"))
+                else -> stringResource(FeatureInventoryR.string.settings_outfits_no_saved_folders)
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        if (!hasAnyOutfitFolders && currentCategoryId == null) {
+            ThemedButton(
+                onClick = onOpenStartersSubView,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("outfits_saved_choose_starter_button"),
+            ) {
+                Text(stringResource(ViewerResourceBridge.stringResByName("outfits_choose_starter_avatar")))
+            }
+        }
+    }
+}
+
+@Composable
+private fun OutfitsSavedThumbnailSheetHost(
+    host: ViewerHost,
+    outfitFolders: List<InventoryFolder>,
+    pendingThumbnailFolderId: String?,
+    onDismiss: () -> Unit,
+    onStatus: (OutfitStatusMessage) -> Unit,
+) {
+    if (pendingThumbnailFolderId == null) return
+    val parsedId = runCatching { UUID.fromString(pendingThumbnailFolderId) }.getOrNull()
+    val latestFolder = if (parsedId != null) {
+        outfitFolders.firstOrNull { it.id == parsedId }
+            ?: host.session.inventory.collectAsStateWithLifecycle().value.folders[parsedId]
+    } else {
+        null
+    }
+    if (latestFolder != null) {
+        ChangeThumbnailSheet(
+            host = host,
+            target = ChangeThumbnailTarget.OutfitFolder(latestFolder),
+            onDismiss = onDismiss,
+            onStatusMessage = { msg, isErr ->
+                onStatus(OutfitStatusMessage(msg, isError = isErr))
+            },
+        )
+    } else {
+        LaunchedEffect(pendingThumbnailFolderId) {
+            onDismiss()
+        }
+    }
 }
 
 @Composable
@@ -583,6 +750,15 @@ fun OutfitsAndWornFolderActionDialogs(
     deleteTarget: app.linkpoint.core.model.InventoryFolder?,
     onDismissDelete: () -> Unit,
     onStatus: (OutfitStatusMessage) -> Unit,
+    outfitsSnapshot: OutfitsInventorySnapshot = OutfitsInventorySnapshot(),
+    currentCategoryId: UUID? = null,
+    breadcrumbTrail: List<OutfitCategoryFolderNode> = emptyList(),
+    saveToOutfitTarget: app.linkpoint.core.model.InventoryFolder? = null,
+    onDismissSaveToOutfit: () -> Unit = {},
+    showCreateFolderDialog: Boolean = false,
+    onDismissCreateFolder: () -> Unit = {},
+    moveFolderTarget: app.linkpoint.core.model.InventoryFolder? = null,
+    onDismissMoveFolder: () -> Unit = {},
 ) {
     editTagsTarget?.let { target ->
         val outfitTagsByFolder by host.outfitTagsByFolder.collectAsStateWithLifecycle()
@@ -734,5 +910,144 @@ fun OutfitsAndWornFolderActionDialogs(
                 Text(stringResource(FeatureInventoryR.string.settings_outfits_appearance_removes_this_outfit_folder_and))
             }
         }
+    }
+
+    val pendingSaveToOutfit = saveToOutfitTarget
+    if (pendingSaveToOutfit != null) {
+        val updateInPlaceFallbackMsg = stringResource(FeatureInventoryR.string.outfits_update_in_place_fallback_success)
+        SaveToOutfitConfirmDialog(
+            targetFolder = pendingSaveToOutfit,
+            confirmEnabled = isConnected && !isOutfitMutationBusy,
+            onDismiss = onDismissSaveToOutfit,
+            onConfirm = {
+                if (!isConnected || isOutfitMutationBusy) return@SaveToOutfitConfirmDialog
+                val target = pendingSaveToOutfit
+                onDismissSaveToOutfit()
+                scope.launch {
+                    try {
+                        val res = host.session.updateCurrentOutfitInPlace(target.id)
+                        onStatus(
+                            OutfitStatusMessage(
+                                text = InventoryActionLogic.formatOutfitActionResult(ctx, res) { ok ->
+                                    ok.formatLocalizedDetail(ctx, updateInPlaceFallbackMsg)
+                                },
+                                isError = !res.isSuccess,
+                            ),
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        onStatus(
+                            OutfitStatusMessage(
+                                text = e.toUserFacingError(
+                                    ctx,
+                                    fallbackResId = ViewerResourceBridge.stringResByName("world_lsl_script_editor_status_save_failed", "Save failed"),
+                                ),
+                                isError = true,
+                            ),
+                        )
+                    }
+                }
+            },
+        )
+    }
+
+    if (showCreateFolderDialog) {
+        val rootLabel = stringResource(UiComponentsR.string.outfits_folder_tree_root)
+        val parentId = currentCategoryId ?: outfitsSnapshot.myOutfitsId
+        val parentLabel = breadcrumbTrail.lastOrNull()?.relativePath?.takeIf { it.isNotBlank() } ?: rootLabel
+        CreateOutfitFolderDialog(
+            host = host,
+            parentLabel = parentLabel,
+            confirmEnabled = isConnected && !isOutfitMutationBusy && parentId != null,
+            onDismiss = onDismissCreateFolder,
+            onCreate = { cleanName ->
+                val targetParentId = parentId ?: return@CreateOutfitFolderDialog
+                if (!isConnected || isOutfitMutationBusy) return@CreateOutfitFolderDialog
+                onDismissCreateFolder()
+                scope.launch {
+                    try {
+                        val _ = host.session.createInventoryFolderAsync(
+                            parentId = targetParentId,
+                            name = cleanName,
+                            folderType = -1,
+                        )
+                        onStatus(
+                            OutfitStatusMessage(
+                                text = ctx.getString(FeatureInventoryR.string.outfits_new_folder_created_status, cleanName),
+                                isError = false,
+                            ),
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        val fallback = ctx.getString(FeatureInventoryR.string.outfits_new_folder_failed_status)
+                        onStatus(
+                            OutfitStatusMessage(
+                                text = e.toUserFacingError(ctx, fallbackMessage = fallback),
+                                isError = true,
+                            ),
+                        )
+                    }
+                }
+            },
+        )
+    }
+
+    val pendingMove = moveFolderTarget
+    if (pendingMove != null) {
+        val inv by host.session.inventory.collectAsStateWithLifecycle()
+        val rootLabel = stringResource(UiComponentsR.string.outfits_folder_tree_root)
+        val destinations = remember(inv, outfitsSnapshot, pendingMove, rootLabel) {
+            buildOutfitMoveDestinations(
+                inv = inv,
+                snapshot = outfitsSnapshot,
+                folderToMove = pendingMove,
+                rootLabel = rootLabel,
+            )
+        }
+        MoveOutfitToFolderDialog(
+            targetFolder = pendingMove,
+            destinations = destinations,
+            confirmEnabled = isConnected && !isOutfitMutationBusy,
+            onDismiss = onDismissMoveFolder,
+            onMove = { destinationId, destinationLabel ->
+                if (!isConnected || isOutfitMutationBusy) return@MoveOutfitToFolderDialog
+                val target = pendingMove
+                val liveInv = host.session.inventory.value
+                if (!isValidOutfitMoveDestination(liveInv, target.id, destinationId)) {
+                    onDismissMoveFolder()
+                    onStatus(
+                        OutfitStatusMessage(
+                            text = ctx.getString(FeatureInventoryR.string.outfits_move_folder_invalid_destination),
+                            isError = true,
+                        ),
+                    )
+                    return@MoveOutfitToFolderDialog
+                }
+                onDismissMoveFolder()
+                scope.launch {
+                    try {
+                        host.session.moveInventoryFolderAsync(target.id, destinationId)
+                        onStatus(
+                            OutfitStatusMessage(
+                                text = ctx.getString(FeatureInventoryR.string.outfits_move_folder_success_status, target.name, destinationLabel),
+                                isError = false,
+                            ),
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        val fallback = ctx.getString(FeatureInventoryR.string.outfits_move_folder_failed_status, target.name)
+                        onStatus(
+                            OutfitStatusMessage(
+                                text = e.toUserFacingError(ctx, fallbackMessage = fallback),
+                                isError = true,
+                            ),
+                        )
+                    }
+                }
+            },
+        )
     }
 }
