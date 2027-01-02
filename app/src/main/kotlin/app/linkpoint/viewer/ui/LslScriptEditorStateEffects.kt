@@ -125,6 +125,7 @@ internal fun rememberLslScriptDictationBindings(
     }
 
     fun startScriptDictation() {
+        if (readOnly) return
         dictationBaseValue = editorValueProvider()
         dictationHasPreview = false
         dictationSessionActive = true
@@ -148,6 +149,21 @@ internal fun rememberLslScriptDictationBindings(
             dictationSessionActive = false
             dictationController.cancel()
             if (dictationHasPreview && !readOnly) {
+                onEditorValueChange(dictationBaseValue)
+                updateSource(dictationBaseValue.text)
+            }
+            dictationHasPreview = false
+            if (!statusIsErrorProvider()) {
+                onStatusChange(null, false)
+            }
+        }
+    }
+
+    LaunchedEffect(readOnly) {
+        if (readOnly && hasActiveDictation()) {
+            dictationSessionActive = false
+            dictationController.cancel()
+            if (dictationHasPreview) {
                 onEditorValueChange(dictationBaseValue)
                 updateSource(dictationBaseValue.text)
             }
@@ -235,7 +251,7 @@ internal fun rememberLslScriptDictationBindings(
         onToggleDictation = {
             if (dictationState is DictationState.Listening) {
                 dictationController.stopListening()
-            } else {
+            } else if (!readOnly) {
                 dictateMicRequester.request()
             }
         },
@@ -660,8 +676,10 @@ internal fun rememberLslScriptFileTransferActions(
     }
 
     val launchOpenScriptFile: () -> Unit = {
-        val _ = openScriptFileLauncher.safeLaunch(ScriptFileTransferLogic.OPEN_DOCUMENT_MIME_TYPES) {
-            onStatusChange(context.getString(R.string.picker_file_unavailable), true)
+        if (filePermissions.canLoadFromFile) {
+            val _ = openScriptFileLauncher.safeLaunch(ScriptFileTransferLogic.OPEN_DOCUMENT_MIME_TYPES) {
+                onStatusChange(context.getString(R.string.picker_file_unavailable), true)
+            }
         }
     }
 

@@ -189,7 +189,7 @@ private fun LslScriptEditorDialogContent(
                 context = ui.context,
                 objectId = objectId,
                 itemId = itemId,
-                readOnly = readOnly,
+                readOnly = ui.effectiveReadOnly,
                 isDirty = ui.isDirty,
                 running = ui.running,
                 onRunningChange = ui.onRunningChange,
@@ -210,7 +210,7 @@ private fun LslScriptEditorDialogContent(
             host = host,
             objectId = objectId,
             itemId = itemId,
-            readOnly = readOnly,
+            readOnly = ui.effectiveReadOnly,
             adaptiveDialogTwoColumn = adaptiveSheetSpec.twoColumn,
             ui = ui,
         )
