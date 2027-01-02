@@ -77,14 +77,17 @@ PROTOCOL_JARGON_DENYLIST_RE = re.compile(
     r")\b"
 )
 # Explicit key-based allowlist for developer-only console/settings screens,
-# network-proxy controls, performance overlays, MCP control center, and
-# expanded technical-detail diagnostic labels.
+# network-proxy controls, performance overlays, MCP control center, outbound
+# webhook HMAC signing controls, and expanded technical-detail diagnostic labels.
 PROTOCOL_JARGON_KEY_ALLOWLIST: frozenset[str] = frozenset(
     {
+        "automation_outbound_sign_hmac_label",
         "core_syschat_updated_pbr_terrain",
         "diagnostics_network_panel_subtitle",
         "diagnostics_udp_inbound_label",
         "diagnostics_udp_outbound_label",
+        "outbound_bridge_hmac_secret_label",
+        "outbound_bridge_webhook_secret_input",
         "qr_mcp_include_secrets_summary",
         "settings_cellular_data_saver_breakdown_udp",
         "settings_connection_max_bandwidth_summary",
