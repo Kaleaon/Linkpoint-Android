@@ -239,6 +239,7 @@ jobs:
             --results-dir core/build/test-results/liveTest \
             --latency-dir core/build/reports/live-latency \
             --latency-baseline tools/ci/opensim_live_latency_baseline.json \
+            --check-instrumentation-root . \
             --fail-on-latency-regression \
             "${EXTRA_FLAGS[@]}" \
             --opensim-log /tmp/linkpoint-opensim/opensim.log \
@@ -392,6 +393,7 @@ jobs:
             --results-dir core/build/test-results/liveTest \
             --latency-dir "build/opensim-workload-latency-reports/${WORKLOAD_PROFILE}" \
             --latency-baseline tools/ci/opensim_workload_latency_baseline.json \
+            --check-instrumentation-root . \
             --test-name "${WORKLOAD_PROFILE}" \
             --min-latency-samples "${WORKLOAD_SAMPLES}" \
             --fail-on-latency-regression \
