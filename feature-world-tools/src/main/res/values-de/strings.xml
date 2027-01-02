@@ -114,7 +114,7 @@
     <string name="combat_settings_hps_regen_label">Lebensregeneration HPS (0–100)</string>
     <string name="combat_settings_invuln_time_error">Geben Sie eine Unverwundbarkeitsdauer zwischen 0 und 300 Sekunden ein.</string>
     <string name="combat_settings_invuln_time_label">Unverwundbarkeitsdauer (0–300 s)</string>
-    <string name="combat_settings_legacy_fallback_banner">Die Combat-2.0-Funktion ist in dieser Region nicht verfügbar. Nur „Kampf aktivieren“ wird über alte Regionseinstellungen angewendet.</string>
+    <string name="combat_settings_legacy_fallback_banner">Combat-2.0-Einstellungen werden in dieser Region nicht unterstützt. Hier ist nur Kampf aktivieren verfügbar.</string>
     <string name="combat_settings_on_death_home">Nach Hause teleportieren</string>
     <string name="combat_settings_on_death_label">Bei Tod</string>
     <string name="combat_settings_on_death_stay">An Ort und Stelle bleiben</string>
@@ -426,14 +426,14 @@
     <string name="eep_admin_confirm_reset_region_title">Regionsumgebung zurücksetzen?</string>
     <string name="eep_admin_default_name">Standardumgebung</string>
     <string name="eep_admin_disabled_disconnected">Verbinde dich mit einer Region, um geteilte EEP-Umgebungen zu verwalten.</string>
-    <string name="eep_admin_disabled_no_capability">Dieser Simulator unterstützt die Fähigkeit ExtEnvironment nicht.</string>
+    <string name="eep_admin_disabled_no_capability">Diese Region unterstützt keine geteilten Umgebungseinstellungen. Versuche es in einer Region mit aktivierten geteilten Umgebungen erneut.</string>
     <string name="eep_admin_disabled_parcel_permission">Du hast keine Berechtigung, die Umgebung dieser Parzelle zu ändern.</string>
     <string name="eep_admin_disabled_region_disallows_override">Diese Region erlaubt Parzellenbesitzern nicht, die Regionsumgebung zu überschreiben.</string>
     <string name="eep_admin_disabled_rlva">Umgebungsänderungen sind durch RLVa eingeschränkt.</string>
     <string name="eep_admin_error_apply_failed">Anwenden des Umgebungs-Assets fehlgeschlagen.</string>
     <string name="eep_admin_error_override_failed">Aktualisieren der Parzellen-Überschreibung fehlgeschlagen.</string>
     <string name="eep_admin_error_reset_failed">Zurücksetzen der geteilten Umgebung fehlgeschlagen.</string>
-    <string name="eep_admin_meta_day_length_ext">Tageslänge: %1$s · Quelle: ExtEnvironment</string>
+    <string name="eep_admin_meta_day_length_ext">Tageslänge: %1$s · Quelle: Geteilte Umgebung</string>
     <string name="eep_admin_meta_default_source">Quelle: Simulator-Standard</string>
     <string name="eep_admin_meta_local_override_note">Eine lokale persönliche Himmelsüberschreibung ist aktiv.</string>
     <string name="eep_admin_parcel_name_fallback">Benutzerdefinierte Parzellenumgebung</string>

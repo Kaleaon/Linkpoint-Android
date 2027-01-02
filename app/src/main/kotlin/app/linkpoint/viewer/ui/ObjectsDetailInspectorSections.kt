@@ -286,6 +286,7 @@ internal fun ObjectsDetailActionRow(
                 LocaleFormatters.formatLinden(salePrice),
             )
             val rlvaBuyBlockedFallback = stringResource(FeatureWorldToolsR.string.core_notice_rlva_buy_restricted)
+            // ui-audio-modal-intentional: suppresses tap audio when opening buy sheet while keeping tap audio on blocked/error branch
             ThemedButton(
                 onClick = {
                     if (!isConnected) {
@@ -297,6 +298,7 @@ internal fun ObjectsDetailActionRow(
                     }
                 },
                 enabled = isConnected,
+                playInteractionSound = !isConnected || commerceRlva.buyBlockedByRlva,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

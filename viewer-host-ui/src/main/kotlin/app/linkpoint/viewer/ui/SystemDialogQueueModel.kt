@@ -8,6 +8,7 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RegionRestartAlertParser
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.viewer.data.IgnoredAlertRecord
 
 /**
  * Pure detector identifying region restart / simulator shutdown estate alerts from
@@ -78,6 +79,7 @@ object SystemDialogQueueBuilder {
         doNotDisturb: Boolean,
         isZen: Boolean = false,
         experiencePermissions: List<ExperiencePermissionPrompt> = emptyList(),
+        suppressedAlertKeys: Set<String> = emptySet(),
     ): List<SystemDialogMoment> {
         val moments = mutableListOf<SystemDialogMoment>()
 
@@ -118,8 +120,14 @@ object SystemDialogQueueBuilder {
                 moments += SystemDialogMoment.ExperiencePermission(it)
             }
 
-            // 6. General simulator alerts
-            generalAlerts.forEach { moments += SystemDialogMoment.SimulatorAlert(it) }
+            // 6. General simulator alerts (filtered against suppressed alert keys; restarts & caution alerts are never suppressed)
+            generalAlerts
+                .filterNot { alert ->
+                    suppressedAlertKeys.isNotEmpty() &&
+                        IgnoredAlertRecord.canSuppress(alert) &&
+                        IgnoredAlertRecord.alertKeyFor(alert) in suppressedAlertKeys
+                }
+                .forEach { moments += SystemDialogMoment.SimulatorAlert(it) }
 
             // 7. Script dialogs (llDialog / llTextBox)
             dialogs.forEach { moments += SystemDialogMoment.ScriptDialogPrompt(it) }
