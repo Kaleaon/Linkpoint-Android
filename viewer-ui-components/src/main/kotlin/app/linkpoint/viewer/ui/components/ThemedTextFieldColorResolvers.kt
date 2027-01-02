@@ -388,10 +388,17 @@ fun resolveThemedTextFieldShape(
 
 /**
  * Resolves the inset depth needed for a retro sunken input well's inner focus or error indicator
- * to clear the bevel rings drawn by [Modifier.sunkenWellBevel].
+ * to clear the bevel rings drawn by [Modifier.sunkenWellBevel], including High Contrast stroke
+ * expansion from [resolveBevel3DStrokeWidth].
  */
-fun resolveRetroTextFieldBevelInset(retroBevel: RetroControlBevelTokens): Dp {
-    val bevelStroke = retroBevel.thickness.coerceAtMost(1.5.dp)
+fun resolveRetroTextFieldBevelInset(
+    retroBevel: RetroControlBevelTokens,
+    highContrast: Boolean = false,
+): Dp {
+    val bevelStroke = resolveBevel3DStrokeWidth(
+        retroBevel.thickness.coerceAtMost(1.5.dp),
+        highContrast,
+    )
     return if (retroBevel.doubleBevel) bevelStroke * 2 else bevelStroke
 }
 

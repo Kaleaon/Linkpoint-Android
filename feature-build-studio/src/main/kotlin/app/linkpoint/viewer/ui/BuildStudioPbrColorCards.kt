@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -233,7 +234,15 @@ fun PbrColorCard(
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
         ) {
-            cardContent(PaddingValues(density.cardPadding))
+            cardContent(
+                PaddingValues(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.cardPadding,
+                    ),
+                    vertical = density.cardPadding,
+                ),
+            )
         }
     }
 }

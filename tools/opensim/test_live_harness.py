@@ -1512,8 +1512,15 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
             fake_sim.load_oar.assert_called_once()
             fake_sim.stop.assert_called_once()
 
+            prewarm_calls = [c for c in gradle_calls if c[1] and c[1].get("OPENSIM_PBR_PREWARM_ONLY") == "1"]
+            self.assertEqual(len(prewarm_calls), 1)
+            self.assertNotIn("OPENSIM_WORKLOAD_REPORT", prewarm_calls[0][1])
+
             live_test_calls = [c for c in gradle_calls if c[1] and "OPENSIM_WORKLOAD_REPORT" in c[1]]
             self.assertEqual(len(live_test_calls), 3)
+            for _, sample_env in live_test_calls:
+                self.assertEqual(sample_env.get("OPENSIM_DENSE_PBR_REQUIRE_PRELOADED_BINDINGS"), "1")
+                self.assertNotIn("OPENSIM_PBR_PREWARM_ONLY", sample_env)
             expected_dir = os.path.abspath(os.path.join(report_dir, "dense-pbr"))
             expected_paths = [
                 os.path.join(expected_dir, f"sample-{idx}.json")

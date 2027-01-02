@@ -101,6 +101,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     active2dDragGuide: Hud2dActiveDragGuide? = null,
     topBannerBoundsDp: HudRect? = null,
     dockedTrailingDrawerActive: Boolean = false,
+    movementPadScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val performHaptic = rememberHapticPerformer()
@@ -312,6 +313,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                             autoSlowEnabled = vehicleAutoSlowEnabled,
                             autoSlowTriggered = vehicleAutoSlowTriggered,
                             onToggleAutoSlow = onToggleVehicleAutoSlow,
+                            scale = movementPadScale,
                         )
                     }
 

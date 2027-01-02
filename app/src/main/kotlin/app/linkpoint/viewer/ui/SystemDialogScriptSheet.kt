@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
@@ -229,9 +230,8 @@ internal fun ScriptDialogSheetContent(
         }
 
         if (activeRecording != null && !showHistoryTab) {
-            ThemedSurface(
+            ThemedCard(
                 shape = look.cardShape,
-                role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerHigh,
                 contentColor = cs.onSurface,
                 border = look.borderStroke(color = cs.tertiary),
@@ -241,7 +241,6 @@ internal fun ScriptDialogSheetContent(
             ) {
                 val frostedCs = MaterialTheme.colorScheme
                 Column(
-                    modifier = Modifier.padding(look.densityTokens.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
                 ) {
                     val stepCount = activeRecording.steps.size
