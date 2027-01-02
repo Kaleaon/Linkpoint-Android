@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1085,11 +1086,15 @@ fun AvatarHealthCrowdDietCard(
             )
 
             AdaptiveActionButtonGroup(
+                modifier = Modifier
+                    .selectableGroup()
+                    .testTag("avatar_health_crowd_diet_preset_row"),
                 horizontalSpacing = densityTokens.listSpacing,
             ) { itemModifier ->
                 ThemedChip(
                     selected = crowdDietState.preset == CrowdDietPreset.UNDER_80K_ARC,
                     enabled = !crowdDietState.isBusy,
+                    role = Role.RadioButton,
                     onClick = { onSelectPreset(CrowdDietPreset.UNDER_80K_ARC) },
                     label = {
                         Text(
@@ -1105,6 +1110,7 @@ fun AvatarHealthCrowdDietCard(
                 ThemedChip(
                     selected = crowdDietState.preset == CrowdDietPreset.TRIM_HEAVY_SCRIPTS,
                     enabled = !crowdDietState.isBusy,
+                    role = Role.RadioButton,
                     onClick = { onSelectPreset(CrowdDietPreset.TRIM_HEAVY_SCRIPTS) },
                     label = {
                         Text(

@@ -8,7 +8,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Reversible inventory mutation command captured prior to execution.
@@ -218,6 +220,7 @@ class InventoryUndoCoordinator(
 
     private val _state = MutableStateFlow(InventoryUndoState(maxCapacity = maxCapacity))
     val state: StateFlow<InventoryUndoState> = _state.asStateFlow()
+    private val operationMutexRef = AtomicReference(Mutex())
 
     /**
      * Records a completed reversible mutation, evicting the oldest entry if the undo stack
@@ -268,79 +271,87 @@ class InventoryUndoCoordinator(
         _state.update { current ->
             InventoryUndoState(maxCapacity = maxCapacity, scopeGeneration = current.scopeGeneration + 1L)
         }
+        operationMutexRef.set(Mutex())
     }
 
     suspend fun undo(
         executor: InventoryUndoExecutor,
         expectedCommand: InventoryUndoCommand? = null,
     ): InventoryUndoOutcome {
-        val initial = _state.value
-        val command = initial.undoStack.lastOrNull() ?: return InventoryUndoOutcome.NothingToApply
-        // A contextual Undo must never apply a different, later inventory mutation.
-        if (expectedCommand != null && command !== expectedCommand) return InventoryUndoOutcome.NothingToApply
-        val inv = executor.currentInventory()
-        return try {
-            val outcome = executeInverse(command, inv, executor)
-            if (expectedCommand != null) {
+        val mutex = operationMutexRef.get()
+        if (!mutex.tryLock()) return InventoryUndoOutcome.NothingToApply
+        try {
+            if (operationMutexRef.get() !== mutex) return InventoryUndoOutcome.NothingToApply
+            val initial = _state.value
+            val command = initial.undoStack.lastOrNull() ?: return InventoryUndoOutcome.NothingToApply
+            // A contextual Undo must never apply a different, later inventory mutation.
+            if (expectedCommand != null && command !== expectedCommand) return InventoryUndoOutcome.NothingToApply
+            val inv = executor.currentInventory()
+            return try {
+                val outcome = executeInverse(command, inv, executor)
+                if (expectedCommand != null) {
+                    when (outcome) {
+                        is InventoryUndoOutcome.Applied -> finishContextualUndo(command, initial.scopeGeneration, applied = true)
+                        is InventoryUndoOutcome.StaleTarget -> finishContextualUndo(command, initial.scopeGeneration, applied = false)
+                        else -> Unit
+                    }
+                    return outcome
+                }
                 when (outcome) {
-                    is InventoryUndoOutcome.Applied -> finishContextualUndo(command, initial.scopeGeneration, applied = true)
-                    is InventoryUndoOutcome.StaleTarget -> finishContextualUndo(command, initial.scopeGeneration, applied = false)
-                    else -> Unit
-                }
-                return outcome
-            }
-            when (outcome) {
-                is InventoryUndoOutcome.Applied -> {
-                    _state.update { current ->
-                        if (current.scopeGeneration != initial.scopeGeneration) return@update current
-                        val nextUndo = if (current.undoStack.lastOrNull() == command) {
-                            current.undoStack.dropLast(1)
-                        } else {
-                            current.undoStack
+                    is InventoryUndoOutcome.Applied -> {
+                        _state.update { current ->
+                            if (current.scopeGeneration != initial.scopeGeneration) return@update current
+                            val nextUndo = if (current.undoStack.lastOrNull() == command) {
+                                current.undoStack.dropLast(1)
+                            } else {
+                                current.undoStack
+                            }
+                            current.copy(
+                                undoStack = nextUndo,
+                                redoStack = (current.redoStack + command).takeLast(maxCapacity),
+                            )
                         }
-                        current.copy(
-                            undoStack = nextUndo,
-                            redoStack = (current.redoStack + command).takeLast(maxCapacity),
-                        )
                     }
-                }
 
-                is InventoryUndoOutcome.StaleTarget -> {
-                    _state.update { current ->
-                        if (current.scopeGeneration != initial.scopeGeneration) return@update current
-                        val nextUndo = if (current.undoStack.lastOrNull() == command) {
-                            current.undoStack.dropLast(1)
-                        } else {
-                            current.undoStack
+                    is InventoryUndoOutcome.StaleTarget -> {
+                        _state.update { current ->
+                            if (current.scopeGeneration != initial.scopeGeneration) return@update current
+                            val nextUndo = if (current.undoStack.lastOrNull() == command) {
+                                current.undoStack.dropLast(1)
+                            } else {
+                                current.undoStack
+                            }
+                            current.copy(undoStack = nextUndo)
                         }
-                        current.copy(undoStack = nextUndo)
                     }
-                }
 
-                is InventoryUndoOutcome.NothingToApply,
-                is InventoryUndoOutcome.Failed,
-                -> Unit
-            }
-            outcome
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IllegalArgumentException) {
-            if (expectedCommand != null) {
-                finishContextualUndo(command, initial.scopeGeneration, applied = false)
-                return InventoryUndoOutcome.Failed(command = command, isRedo = false, cause = e)
-            }
-            _state.update { current ->
-                if (current.scopeGeneration != initial.scopeGeneration) return@update current
-                val nextUndo = if (current.undoStack.lastOrNull() == command) {
-                    current.undoStack.dropLast(1)
-                } else {
-                    current.undoStack
+                    is InventoryUndoOutcome.NothingToApply,
+                    is InventoryUndoOutcome.Failed,
+                    -> Unit
                 }
-                current.copy(undoStack = nextUndo)
+                outcome
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalArgumentException) {
+                if (expectedCommand != null) {
+                    finishContextualUndo(command, initial.scopeGeneration, applied = false)
+                    return InventoryUndoOutcome.Failed(command = command, isRedo = false, cause = e)
+                }
+                _state.update { current ->
+                    if (current.scopeGeneration != initial.scopeGeneration) return@update current
+                    val nextUndo = if (current.undoStack.lastOrNull() == command) {
+                        current.undoStack.dropLast(1)
+                    } else {
+                        current.undoStack
+                    }
+                    current.copy(undoStack = nextUndo)
+                }
+                InventoryUndoOutcome.Failed(command = command, isRedo = false, cause = e)
+            } catch (e: Exception) {
+                InventoryUndoOutcome.Failed(command = command, isRedo = false, cause = e)
             }
-            InventoryUndoOutcome.Failed(command = command, isRedo = false, cause = e)
-        } catch (e: Exception) {
-            InventoryUndoOutcome.Failed(command = command, isRedo = false, cause = e)
+        } finally {
+            mutex.unlock()
         }
     }
 
@@ -366,59 +377,66 @@ class InventoryUndoCoordinator(
     }
 
     suspend fun redo(executor: InventoryUndoExecutor): InventoryUndoOutcome {
-        val initial = _state.value
-        val command = initial.redoStack.lastOrNull() ?: return InventoryUndoOutcome.NothingToApply
-        val inv = executor.currentInventory()
-        return try {
-            val outcome = executeForward(command, inv, executor)
-            when (outcome) {
-                is InventoryUndoOutcome.Applied -> {
-                    _state.update { current ->
-                        if (current.scopeGeneration != initial.scopeGeneration) return@update current
-                        val nextRedo = if (current.redoStack.lastOrNull() == command) {
-                            current.redoStack.dropLast(1)
-                        } else {
-                            current.redoStack
+        val mutex = operationMutexRef.get()
+        if (!mutex.tryLock()) return InventoryUndoOutcome.NothingToApply
+        try {
+            if (operationMutexRef.get() !== mutex) return InventoryUndoOutcome.NothingToApply
+            val initial = _state.value
+            val command = initial.redoStack.lastOrNull() ?: return InventoryUndoOutcome.NothingToApply
+            val inv = executor.currentInventory()
+            return try {
+                val outcome = executeForward(command, inv, executor)
+                when (outcome) {
+                    is InventoryUndoOutcome.Applied -> {
+                        _state.update { current ->
+                            if (current.scopeGeneration != initial.scopeGeneration) return@update current
+                            val nextRedo = if (current.redoStack.lastOrNull() == command) {
+                                current.redoStack.dropLast(1)
+                            } else {
+                                current.redoStack
+                            }
+                            current.copy(
+                                undoStack = (current.undoStack + command).takeLast(maxCapacity),
+                                redoStack = nextRedo,
+                            )
                         }
-                        current.copy(
-                            undoStack = (current.undoStack + command).takeLast(maxCapacity),
-                            redoStack = nextRedo,
-                        )
                     }
-                }
 
-                is InventoryUndoOutcome.StaleTarget -> {
-                    _state.update { current ->
-                        if (current.scopeGeneration != initial.scopeGeneration) return@update current
-                        val nextRedo = if (current.redoStack.lastOrNull() == command) {
-                            current.redoStack.dropLast(1)
-                        } else {
-                            current.redoStack
+                    is InventoryUndoOutcome.StaleTarget -> {
+                        _state.update { current ->
+                            if (current.scopeGeneration != initial.scopeGeneration) return@update current
+                            val nextRedo = if (current.redoStack.lastOrNull() == command) {
+                                current.redoStack.dropLast(1)
+                            } else {
+                                current.redoStack
+                            }
+                            current.copy(redoStack = nextRedo)
                         }
-                        current.copy(redoStack = nextRedo)
                     }
-                }
 
-                is InventoryUndoOutcome.NothingToApply,
-                is InventoryUndoOutcome.Failed,
-                -> Unit
-            }
-            outcome
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IllegalArgumentException) {
-            _state.update { current ->
-                if (current.scopeGeneration != initial.scopeGeneration) return@update current
-                val nextRedo = if (current.redoStack.lastOrNull() == command) {
-                    current.redoStack.dropLast(1)
-                } else {
-                    current.redoStack
+                    is InventoryUndoOutcome.NothingToApply,
+                    is InventoryUndoOutcome.Failed,
+                    -> Unit
                 }
-                current.copy(redoStack = nextRedo)
+                outcome
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalArgumentException) {
+                _state.update { current ->
+                    if (current.scopeGeneration != initial.scopeGeneration) return@update current
+                    val nextRedo = if (current.redoStack.lastOrNull() == command) {
+                        current.redoStack.dropLast(1)
+                    } else {
+                        current.redoStack
+                    }
+                    current.copy(redoStack = nextRedo)
+                }
+                InventoryUndoOutcome.Failed(command = command, isRedo = true, cause = e)
+            } catch (e: Exception) {
+                InventoryUndoOutcome.Failed(command = command, isRedo = true, cause = e)
             }
-            InventoryUndoOutcome.Failed(command = command, isRedo = true, cause = e)
-        } catch (e: Exception) {
-            InventoryUndoOutcome.Failed(command = command, isRedo = true, cause = e)
+        } finally {
+            mutex.unlock()
         }
     }
 

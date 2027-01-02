@@ -93,12 +93,12 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -1626,7 +1626,7 @@ private fun LindenSalesMinThresholdRow(
             style = MaterialTheme.typography.labelMedium,
             color = cs.onSurfaceVariant,
         )
-        ThemedFlowActionRow(
+        ThemedRadioChipGroup(
             horizontalSpacing = density.compactSpacing,
             verticalSpacing = density.compactSpacing,
         ) {
@@ -1636,7 +1636,7 @@ private fun LindenSalesMinThresholdRow(
                 } else {
                     LocaleFormatters.formatLinden(preset)
                 }
-                ThemedChip(
+                RadioChip(
                     selected = thresholdLinden == preset,
                     onClick = { onThresholdSelected(preset) },
                     label = { Text(label) },
@@ -1644,7 +1644,7 @@ private fun LindenSalesMinThresholdRow(
                 )
             }
             if (thresholdLinden !in LINDEN_SALES_THRESHOLD_PRESETS) {
-                ThemedChip(
+                RadioChip(
                     selected = true,
                     onClick = { onThresholdSelected(thresholdLinden) },
                     label = { Text(LocaleFormatters.formatLinden(thresholdLinden)) },

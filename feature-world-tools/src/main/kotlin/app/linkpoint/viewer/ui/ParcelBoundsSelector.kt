@@ -614,126 +614,25 @@ fun ParcelBoundsSelectorSection(
                             )
                         },
                 ) {
-                    val canvasW = size.width
-                    val canvasH = size.height
-                    if (canvasW <= 0f || canvasH <= 0f) return@Canvas
-
-                    // 1. Terrain tile background
-                    val bmp = terrainTile
-                    if (bmp != null && bmp.width > 0 && bmp.height > 0) {
-                        val srcLeft = ((viewWest / ParcelSelectionBounds.REGION_SIZE_METERS) * bmp.width)
-                            .roundToInt().coerceIn(0, bmp.width - 1)
-                        val srcTop = (((ParcelSelectionBounds.REGION_SIZE_METERS - viewNorth) / ParcelSelectionBounds.REGION_SIZE_METERS) * bmp.height)
-                            .roundToInt().coerceIn(0, bmp.height - 1)
-                        val srcW = ((visibleSpan / ParcelSelectionBounds.REGION_SIZE_METERS) * bmp.width)
-                            .roundToInt().coerceIn(1, bmp.width - srcLeft)
-                        val srcH = ((visibleSpan / ParcelSelectionBounds.REGION_SIZE_METERS) * bmp.height)
-                            .roundToInt().coerceIn(1, bmp.height - srcTop)
-                        drawImage(
-                            image = bmp,
-                            srcOffset = IntOffset(srcLeft, srcTop),
-                            srcSize = IntSize(srcW, srcH),
-                            dstOffset = IntOffset.Zero,
-                            dstSize = IntSize(canvasW.roundToInt().coerceAtLeast(1), canvasH.roundToInt().coerceAtLeast(1)),
-                        )
-                    }
-
-                    fun regionXToPx(rx: Float): Float = ((rx - viewWest) / visibleSpan) * canvasW
-                    fun regionYToPx(ry: Float): Float = (1f - (ry - viewSouth) / visibleSpan) * canvasH
-
-                    // 2. Subtle 16m reference grid lines (or 4m lines when zoomed in >= 2x)
-                    val gridStep = if (zoom >= 2f) 4f else 16f
-                    var gx = 0f
-                    while (gx <= ParcelSelectionBounds.REGION_SIZE_METERS) {
-                        val xPx = regionXToPx(gx)
-                        if (xPx in 0f..canvasW) {
-                            drawLine(gridLineColor, Offset(xPx, 0f), Offset(xPx, canvasH), strokeWidth = 1f)
-                        }
-                        val yPx = regionYToPx(gx)
-                        if (yPx in 0f..canvasH) {
-                            drawLine(gridLineColor, Offset(0f, yPx), Offset(canvasW, yPx), strokeWidth = 1f)
-                        }
-                        gx += gridStep
-                    }
-
-                    // 3. Live 64x64 ParcelOverlay cells and borders
-                    if (parcelOverlay.hasAnyData) {
-                        val minCellX = (viewWest / ParcelSelectionBounds.GRID_STEP_METERS)
-                            .toInt().coerceIn(0, ParcelOverlayGrid.GRID_SIZE - 1)
-                        val maxCellX = ((viewWest + visibleSpan) / ParcelSelectionBounds.GRID_STEP_METERS)
-                            .toInt().coerceIn(0, ParcelOverlayGrid.GRID_SIZE - 1)
-                        val minCellY = (viewSouth / ParcelSelectionBounds.GRID_STEP_METERS)
-                            .toInt().coerceIn(0, ParcelOverlayGrid.GRID_SIZE - 1)
-                        val maxCellY = ((viewSouth + visibleSpan) / ParcelSelectionBounds.GRID_STEP_METERS)
-                            .toInt().coerceIn(0, ParcelOverlayGrid.GRID_SIZE - 1)
-
-                        for (cy in minCellY..maxCellY) {
-                            val cellSouthY = cy * ParcelSelectionBounds.GRID_STEP_METERS
-                            val cellNorthY = cellSouthY + ParcelSelectionBounds.GRID_STEP_METERS
-                            val topPx = regionYToPx(cellNorthY)
-                            val bottomPx = regionYToPx(cellSouthY)
-                            val cellH = (bottomPx - topPx).coerceAtLeast(1f)
-                            for (cx in minCellX..maxCellX) {
-                                val cellWestX = cx * ParcelSelectionBounds.GRID_STEP_METERS
-                                val cellEastX = cellWestX + ParcelSelectionBounds.GRID_STEP_METERS
-                                val leftPx = regionXToPx(cellWestX)
-                                val rightPx = regionXToPx(cellEastX)
-                                val cellW = (rightPx - leftPx).coerceAtLeast(1f)
-
-                                val tint = when (parcelOverlay.ownershipAt(cx, cy)) {
-                                    ParcelOverlayFlags.OWNERSHIP_SELF -> selfColor
-                                    ParcelOverlayFlags.OWNERSHIP_GROUP -> groupColor
-                                    ParcelOverlayFlags.OWNERSHIP_OWNED -> otherColor
-                                    ParcelOverlayFlags.OWNERSHIP_FOR_SALE -> forSaleColor
-                                    ParcelOverlayFlags.OWNERSHIP_AUCTION -> auctionColor
-                                    else -> null
-                                }
-                                if (tint != null) {
-                                    drawRect(
-                                        color = tint,
-                                        topLeft = Offset(leftPx, topPx),
-                                        size = Size(cellW, cellH),
-                                    )
-                                }
-                                if (parcelOverlay.hasWestBorder(cx, cy)) {
-                                    drawLine(
-                                        color = borderColor,
-                                        start = Offset(leftPx, topPx),
-                                        end = Offset(leftPx, bottomPx),
-                                        strokeWidth = 2f,
-                                    )
-                                }
-                                if (parcelOverlay.hasSouthBorder(cx, cy)) {
-                                    drawLine(
-                                        color = borderColor,
-                                        start = Offset(leftPx, bottomPx),
-                                        end = Offset(rightPx, bottomPx),
-                                        strokeWidth = 2f,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 4. Selected 4m-snapped rectangle
-                    val sel = selectedBounds
-                    if (sel != null) {
-                        val left = regionXToPx(sel.west)
-                        val right = regionXToPx(sel.east)
-                        val top = regionYToPx(sel.north)
-                        val bottom = regionYToPx(sel.south)
-                        drawRect(
-                            color = selectionFill,
-                            topLeft = Offset(left, top),
-                            size = Size((right - left).coerceAtLeast(2f), (bottom - top).coerceAtLeast(2f)),
-                        )
-                        drawRect(
-                            color = selectionStroke,
-                            topLeft = Offset(left, top),
-                            size = Size((right - left).coerceAtLeast(2f), (bottom - top).coerceAtLeast(2f)),
-                            style = Stroke(width = 2.5.dp.toPx()),
-                        )
-                    }
+                    drawParcelBoundsGrid(
+                        terrainTile = terrainTile,
+                        viewWest = viewWest,
+                        viewSouth = viewSouth,
+                        viewNorth = viewNorth,
+                        visibleSpan = visibleSpan,
+                        zoom = zoom,
+                        parcelOverlay = parcelOverlay,
+                        selectedBounds = selectedBounds,
+                        gridLineColor = gridLineColor,
+                        selfColor = selfColor,
+                        groupColor = groupColor,
+                        otherColor = otherColor,
+                        forSaleColor = forSaleColor,
+                        auctionColor = auctionColor,
+                        borderColor = borderColor,
+                        selectionFill = selectionFill,
+                        selectionStroke = selectionStroke,
+                    )
                 }
 
                 // 5. Avatar position marker in a dedicated draw-phase overlay so movement does not recompose the grid
@@ -748,41 +647,15 @@ fun ParcelBoundsSelectorSection(
                 )
 
                 // North indicator badge
-                val northBadgeStyle = resolveParcelNorthBadgeStyle(
-                    colorScheme = cs,
-                    look = LocalLinkpointLook.current,
+                ParcelBoundsNorthBadge(
+                    cs = cs,
+                    modifier = Modifier.align(Alignment.TopCenter),
                 )
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
-                    useDefaultBorder = northBadgeStyle.useDefaultBorder,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(LocalLinkpointDensity.current.compactSpacing),
-                    shape = northBadgeStyle.shape,
-                    containerColor = northBadgeStyle.containerColor,
-                ) {
-                    Text(
-                        text = stringResource(FeatureWorldToolsR.string.world_map_mini_north),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = cs.inverseOnSurface,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
-                    )
-                }
             }
         }
 
         // Compact legend row
-        ThemedFlowActionRow(
-            modifier = Modifier.testTag("parcel_bounds_legend_row"),
-            horizontalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
-            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            ParcelLegendDot(color = cs.primary, label = stringResource(FeatureWorldToolsR.string.settings_parcel_bounds_legend_self))
-            ParcelLegendDot(color = cs.tertiary, label = stringResource(FeatureWorldToolsR.string.settings_parcel_bounds_legend_group))
-            ParcelLegendDot(color = cs.secondary, label = stringResource(FeatureWorldToolsR.string.settings_parcel_bounds_legend_other))
-            ParcelLegendDot(color = cs.error, label = stringResource(FeatureWorldToolsR.string.settings_parcel_bounds_legend_avatar))
-        }
+        ParcelBoundsLegendRow(cs = cs)
 
         // Selected bounds and area readout
         ParcelBoundsSelectionSummaryCard(
@@ -798,6 +671,113 @@ fun ParcelBoundsSelectorSection(
             onSubdivide = { pendingAction = ParcelBoundaryAction.SUBDIVIDE },
             onJoin = { pendingAction = ParcelBoundaryAction.JOIN },
         )
+
+        val region by host.session.region.collectAsStateWithLifecycle()
+        val terrainTargetParcel = inspectedParcel ?: parcel
+        val canTerraformSelection = remember(
+            terrainTargetParcel,
+            region,
+            groups,
+            estateCovenant,
+            rlvaEnabled,
+            rlvaRestrictions,
+            host.session.selfId,
+        ) {
+            rlvaLandEditBlockReason == null &&
+                host.session.canTerraformCurrentParcel(parcel = terrainTargetParcel, region = region)
+        }
+        var selectedTerrainAction by remember { mutableStateOf(app.linkpoint.core.model.TerraformAction.FLATTEN) }
+        var terrainBrushSize by remember { androidx.compose.runtime.mutableIntStateOf(1) }
+        var pendingTerrainApply by remember {
+            mutableStateOf<Pair<app.linkpoint.core.model.TerraformAction, ParcelSelectionBounds>?>(null)
+        }
+
+        ParcelSelectionTerrainPanel(
+            selectedAction = selectedTerrainAction,
+            onSelectAction = { selectedTerrainAction = it },
+            brushSize = terrainBrushSize,
+            onSelectBrushSize = { terrainBrushSize = it },
+            selectedBounds = selectedBounds,
+            region = region,
+            isConnected = isConnected,
+            canTerraform = canTerraformSelection,
+            rlvaLandEditBlockReason = rlvaLandEditBlockReason,
+            onApply = {
+                val bounds = selectedBounds ?: return@ParcelSelectionTerrainPanel
+                if (selectedTerrainAction == app.linkpoint.core.model.TerraformAction.REVERT ||
+                    bounds.areaSqm > PARCEL_TERRAIN_CONFIRM_AREA_THRESHOLD_SQM
+                ) {
+                    pendingTerrainApply = selectedTerrainAction to bounds
+                } else {
+                    onFeedback(
+                        applyParcelSelectionTerrain(
+                            ctx = ctx,
+                            host = host,
+                            action = selectedTerrainAction,
+                            bounds = bounds,
+                            brushSize = terrainBrushSize,
+                            targetParcel = terrainTargetParcel,
+                            region = region,
+                            isConnected = isConnected,
+                        ),
+                    )
+                }
+            },
+            onUndo = { onFeedback(undoParcelSelectionTerrain(ctx = ctx, host = host)) },
+        )
+
+        val terrainConfirm = pendingTerrainApply
+        if (terrainConfirm != null) {
+            val (terrainAction, terrainBounds) = terrainConfirm
+            val formattedArea = BuyLandModalDefaults.formatWholeNumber(terrainBounds.areaSqm)
+            val actionLabel = stringResource(terrainAction.labelRes())
+            val isRevert = terrainAction == app.linkpoint.core.model.TerraformAction.REVERT
+            ConfirmDestructiveDialog(
+                title = if (isRevert) {
+                    stringResource(FeatureWorldToolsR.string.settings_parcel_bounds_terrain_confirm_revert_title)
+                } else {
+                    stringResource(FeatureWorldToolsR.string.settings_parcel_bounds_terrain_confirm_apply_title, actionLabel)
+                },
+                message = if (isRevert) {
+                    stringResource(
+                        FeatureWorldToolsR.string.settings_parcel_bounds_terrain_confirm_revert_message,
+                        formattedArea,
+                        terrainBounds.west.toInt(),
+                        terrainBounds.south.toInt(),
+                        terrainBounds.east.toInt(),
+                        terrainBounds.north.toInt(),
+                    )
+                } else {
+                    stringResource(
+                        FeatureWorldToolsR.string.settings_parcel_bounds_terrain_confirm_apply_message,
+                        actionLabel,
+                        formattedArea,
+                        terrainBounds.west.toInt(),
+                        terrainBounds.south.toInt(),
+                        terrainBounds.east.toInt(),
+                        terrainBounds.north.toInt(),
+                    )
+                },
+                confirmLabel = stringResource(FeatureWorldToolsR.string.settings_parcel_bounds_terrain_apply, actionLabel),
+                onConfirm = {
+                    pendingTerrainApply = null
+                    onFeedback(
+                        applyParcelSelectionTerrain(
+                            ctx = ctx,
+                            host = host,
+                            action = terrainAction,
+                            bounds = terrainBounds,
+                            brushSize = terrainBrushSize,
+                            targetParcel = terrainTargetParcel,
+                            region = region,
+                            isConnected = isConnected,
+                        ),
+                    )
+                },
+                onDismiss = { pendingTerrainApply = null },
+                confirmTestTag = "parcel_confirm_terrain_apply",
+            )
+        }
     }
 
     val actionToConfirm = pendingAction
@@ -838,6 +818,145 @@ fun ParcelBoundsSelectorSection(
             },
             onDismiss = { pendingAction = null },
             confirmTestTag = if (isSubdivide) "parcel_confirm_subdivide" else "parcel_confirm_join",
+        )
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawParcelBoundsGrid(
+    terrainTile: androidx.compose.ui.graphics.ImageBitmap?,
+    viewWest: Float,
+    viewSouth: Float,
+    viewNorth: Float,
+    visibleSpan: Float,
+    zoom: Float,
+    parcelOverlay: ParcelOverlayGrid,
+    selectedBounds: ParcelSelectionBounds?,
+    gridLineColor: Color,
+    selfColor: Color,
+    groupColor: Color,
+    otherColor: Color,
+    forSaleColor: Color,
+    auctionColor: Color,
+    borderColor: Color,
+    selectionFill: Color,
+    selectionStroke: Color,
+) {
+    val canvasW = size.width
+    val canvasH = size.height
+    if (canvasW <= 0f || canvasH <= 0f) return
+
+    // 1. Terrain tile background
+    if (terrainTile != null && terrainTile.width > 0 && terrainTile.height > 0) {
+        val srcLeft = ((viewWest / ParcelSelectionBounds.REGION_SIZE_METERS) * terrainTile.width)
+            .roundToInt().coerceIn(0, terrainTile.width - 1)
+        val srcTop = (((ParcelSelectionBounds.REGION_SIZE_METERS - viewNorth) / ParcelSelectionBounds.REGION_SIZE_METERS) * terrainTile.height)
+            .roundToInt().coerceIn(0, terrainTile.height - 1)
+        val srcW = ((visibleSpan / ParcelSelectionBounds.REGION_SIZE_METERS) * terrainTile.width)
+            .roundToInt().coerceIn(1, terrainTile.width - srcLeft)
+        val srcH = ((visibleSpan / ParcelSelectionBounds.REGION_SIZE_METERS) * terrainTile.height)
+            .roundToInt().coerceIn(1, terrainTile.height - srcTop)
+        drawImage(
+            image = terrainTile,
+            srcOffset = IntOffset(srcLeft, srcTop),
+            srcSize = IntSize(srcW, srcH),
+            dstOffset = IntOffset.Zero,
+            dstSize = IntSize(canvasW.roundToInt().coerceAtLeast(1), canvasH.roundToInt().coerceAtLeast(1)),
+        )
+    }
+
+    fun regionXToPx(rx: Float): Float = ((rx - viewWest) / visibleSpan) * canvasW
+    fun regionYToPx(ry: Float): Float = (1f - (ry - viewSouth) / visibleSpan) * canvasH
+
+    // 2. Subtle 16m reference grid lines (or 4m lines when zoomed in >= 2x)
+    val gridStep = if (zoom >= 2f) 4f else 16f
+    var gx = 0f
+    while (gx <= ParcelSelectionBounds.REGION_SIZE_METERS) {
+        val xPx = regionXToPx(gx)
+        if (xPx in 0f..canvasW) {
+            drawLine(gridLineColor, Offset(xPx, 0f), Offset(xPx, canvasH), strokeWidth = 1f)
+        }
+        val yPx = regionYToPx(gx)
+        if (yPx in 0f..canvasH) {
+            drawLine(gridLineColor, Offset(0f, yPx), Offset(canvasW, yPx), strokeWidth = 1f)
+        }
+        gx += gridStep
+    }
+
+    // 3. Live 64x64 ParcelOverlay cells and borders
+    if (parcelOverlay.hasAnyData) {
+        val minCellX = (viewWest / ParcelSelectionBounds.GRID_STEP_METERS)
+            .toInt().coerceIn(0, ParcelOverlayGrid.GRID_SIZE - 1)
+        val maxCellX = ((viewWest + visibleSpan) / ParcelSelectionBounds.GRID_STEP_METERS)
+            .toInt().coerceIn(0, ParcelOverlayGrid.GRID_SIZE - 1)
+        val minCellY = (viewSouth / ParcelSelectionBounds.GRID_STEP_METERS)
+            .toInt().coerceIn(0, ParcelOverlayGrid.GRID_SIZE - 1)
+        val maxCellY = ((viewSouth + visibleSpan) / ParcelSelectionBounds.GRID_STEP_METERS)
+            .toInt().coerceIn(0, ParcelOverlayGrid.GRID_SIZE - 1)
+
+        for (cy in minCellY..maxCellY) {
+            val cellSouthY = cy * ParcelSelectionBounds.GRID_STEP_METERS
+            val cellNorthY = cellSouthY + ParcelSelectionBounds.GRID_STEP_METERS
+            val topPx = regionYToPx(cellNorthY)
+            val bottomPx = regionYToPx(cellSouthY)
+            val cellH = (bottomPx - topPx).coerceAtLeast(1f)
+            for (cx in minCellX..maxCellX) {
+                val cellWestX = cx * ParcelSelectionBounds.GRID_STEP_METERS
+                val cellEastX = cellWestX + ParcelSelectionBounds.GRID_STEP_METERS
+                val leftPx = regionXToPx(cellWestX)
+                val rightPx = regionXToPx(cellEastX)
+                val cellW = (rightPx - leftPx).coerceAtLeast(1f)
+
+                val tint = when (parcelOverlay.ownershipAt(cx, cy)) {
+                    ParcelOverlayFlags.OWNERSHIP_SELF -> selfColor
+                    ParcelOverlayFlags.OWNERSHIP_GROUP -> groupColor
+                    ParcelOverlayFlags.OWNERSHIP_OWNED -> otherColor
+                    ParcelOverlayFlags.OWNERSHIP_FOR_SALE -> forSaleColor
+                    ParcelOverlayFlags.OWNERSHIP_AUCTION -> auctionColor
+                    else -> null
+                }
+                if (tint != null) {
+                    drawRect(
+                        color = tint,
+                        topLeft = Offset(leftPx, topPx),
+                        size = Size(cellW, cellH),
+                    )
+                }
+                if (parcelOverlay.hasWestBorder(cx, cy)) {
+                    drawLine(
+                        color = borderColor,
+                        start = Offset(leftPx, topPx),
+                        end = Offset(leftPx, bottomPx),
+                        strokeWidth = 2f,
+                    )
+                }
+                if (parcelOverlay.hasSouthBorder(cx, cy)) {
+                    drawLine(
+                        color = borderColor,
+                        start = Offset(leftPx, bottomPx),
+                        end = Offset(rightPx, bottomPx),
+                        strokeWidth = 2f,
+                    )
+                }
+            }
+        }
+    }
+
+    // 4. Selected 4m-snapped rectangle
+    if (selectedBounds != null) {
+        val left = regionXToPx(selectedBounds.west)
+        val right = regionXToPx(selectedBounds.east)
+        val top = regionYToPx(selectedBounds.north)
+        val bottom = regionYToPx(selectedBounds.south)
+        drawRect(
+            color = selectionFill,
+            topLeft = Offset(left, top),
+            size = Size((right - left).coerceAtLeast(2f), (bottom - top).coerceAtLeast(2f)),
+        )
+        drawRect(
+            color = selectionStroke,
+            topLeft = Offset(left, top),
+            size = Size((right - left).coerceAtLeast(2f), (bottom - top).coerceAtLeast(2f)),
+            style = Stroke(width = 2.5.dp.toPx()),
         )
     }
 }
@@ -923,6 +1042,48 @@ private fun ParcelBoundaryActionButtons(
             }
             Text(stringResource(FeatureWorldToolsR.string.settings_parcel_bounds_join))
         }
+    }
+}
+
+@Composable
+private fun ParcelBoundsNorthBadge(
+    cs: androidx.compose.material3.ColorScheme,
+    modifier: Modifier = Modifier,
+) {
+    val northBadgeStyle = resolveParcelNorthBadgeStyle(
+        colorScheme = cs,
+        look = LocalLinkpointLook.current,
+    )
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        useDefaultBorder = northBadgeStyle.useDefaultBorder,
+        modifier = modifier.padding(LocalLinkpointDensity.current.compactSpacing),
+        shape = northBadgeStyle.shape,
+        containerColor = northBadgeStyle.containerColor,
+    ) {
+        Text(
+            text = stringResource(FeatureWorldToolsR.string.world_map_mini_north),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = cs.inverseOnSurface,
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun ParcelBoundsLegendRow(
+    cs: androidx.compose.material3.ColorScheme,
+) {
+    ThemedFlowActionRow(
+        modifier = Modifier.testTag("parcel_bounds_legend_row"),
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
+        verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        ParcelLegendDot(color = cs.primary, label = stringResource(FeatureWorldToolsR.string.settings_parcel_bounds_legend_self))
+        ParcelLegendDot(color = cs.tertiary, label = stringResource(FeatureWorldToolsR.string.settings_parcel_bounds_legend_group))
+        ParcelLegendDot(color = cs.secondary, label = stringResource(FeatureWorldToolsR.string.settings_parcel_bounds_legend_other))
+        ParcelLegendDot(color = cs.error, label = stringResource(FeatureWorldToolsR.string.settings_parcel_bounds_legend_avatar))
     }
 }
 

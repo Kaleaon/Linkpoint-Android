@@ -59,10 +59,10 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -166,15 +166,15 @@ fun DisplayAccessibilityColorVisionSection(
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
-        FlowRow(
+        ThemedRadioChipGroup(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("settings_color_vision_mode_group"),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.compactSpacing,
         ) {
             for (mode in ColorVisionMode.entries) {
-                ThemedChip(
+                RadioChip(
                     selected = colorVisionMode == mode,
                     onClick = { onSelectMode(mode) },
                     label = { Text(colorVisionModeLabel(mode)) },

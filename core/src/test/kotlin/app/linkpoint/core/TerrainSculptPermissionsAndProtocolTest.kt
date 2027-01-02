@@ -5,6 +5,7 @@ import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelGroupPowers
 import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.ParcelSelectionBounds
 import app.linkpoint.core.model.RegionFlags
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TerraformAction
@@ -265,6 +266,126 @@ class TerrainSculptPermissionsAndProtocolTest {
 
         assertFalse(session.canTerraformCurrentParcel())
         assertFalse(session.terraformLand(TerraformAction.RAISE, target = Vec3(100f, 120f, 23.5f)))
+    }
+
+    @Test
+    fun terraformLandSelectionSendsExactSelectedBoundsClampedToActiveRegionBounds() {
+        val (session, socket) = configureConnectedSession(
+            parcel = sampleParcel(localId = 19, ownerId = selfId),
+            region = sampleRegion(blockTerraform = false, sizeX = 256, sizeY = 256),
+            agentPos = Vec3(40f, 50f, 21f),
+        )
+
+        // Exact 4m-aligned rectangle inside standard 256m region with explicit parcel override.
+        val inspectedParcel = sampleParcel(localId = 42, ownerId = selfId)
+        val sent = session.terraformLandSelection(
+            action = TerraformAction.FLATTEN,
+            bounds = ParcelSelectionBounds(west = 64f, south = 96f, east = 96f, north = 128f),
+            brushSize = 2,
+            seconds = 0.5f,
+            height = 24.5f,
+            parcel = inspectedParcel,
+        )
+        assertTrue(sent)
+
+        val msg = receiveModifyLand(socket)
+        assertEquals(TerraformAction.FLATTEN.code, msg.action)
+        assertEquals(2, msg.brushSize)
+        assertEquals(0.5f, msg.seconds, 1e-4f)
+        assertEquals(24.5f, msg.height, 1e-4f)
+        assertEquals(42, msg.localId)
+        assertEquals(64f, msg.west, 1e-4f)
+        assertEquals(96f, msg.south, 1e-4f)
+        assertEquals(96f, msg.east, 1e-4f)
+        assertEquals(128f, msg.north, 1e-4f)
+
+        // Bounds extending past standard 256m region clamp to [0, 256].
+        val clampedSent = session.terraformLandSelection(
+            action = TerraformAction.REVERT,
+            bounds = ParcelSelectionBounds(west = -12f, south = 200f, east = 300f, north = 320f),
+            brushSize = 5, // clamps to 2
+            seconds = 9.0f, // clamps to 2.0f
+        )
+        assertTrue(clampedSent)
+
+        val clampedMsg = receiveModifyLand(socket)
+        assertEquals(TerraformAction.REVERT.code, clampedMsg.action)
+        assertEquals(2, clampedMsg.brushSize)
+        assertEquals(2.0f, clampedMsg.seconds, 1e-4f)
+        assertEquals(21f, clampedMsg.height, 1e-4f)
+        assertEquals(19, clampedMsg.localId)
+        assertEquals(0f, clampedMsg.west, 1e-4f)
+        assertEquals(200f, clampedMsg.south, 1e-4f)
+        assertEquals(256f, clampedMsg.east, 1e-4f)
+        assertEquals(256f, clampedMsg.north, 1e-4f)
+
+        // OpenSim 512x512 varregion preserves coordinates above 256m up to 512m.
+        setRegion(session, sampleRegion(blockTerraform = false, sizeX = 512, sizeY = 512))
+        val varregionSent = session.terraformLandSelection(
+            action = TerraformAction.RAISE,
+            bounds = ParcelSelectionBounds(west = 300f, south = 400f, east = 420f, north = 560f),
+            brushSize = 0,
+            seconds = 0.01f, // clamps to 0.05f
+        )
+        assertTrue(varregionSent)
+
+        val varMsg = receiveModifyLand(socket)
+        assertEquals(TerraformAction.RAISE.code, varMsg.action)
+        assertEquals(0, varMsg.brushSize)
+        assertEquals(0.05f, varMsg.seconds, 1e-4f)
+        assertEquals(300f, varMsg.west, 1e-4f)
+        assertEquals(400f, varMsg.south, 1e-4f)
+        assertEquals(420f, varMsg.east, 1e-4f)
+        assertEquals(512f, varMsg.north, 1e-4f)
+    }
+
+    @Test
+    fun terraformLandSelectionRejectsInvalidBoundsBlockedRegionUnauthorizedParcelAndDisconnected() {
+        val (session, _) = configureConnectedSession(
+            parcel = sampleParcel(localId = 8, ownerId = selfId),
+            region = sampleRegion(blockTerraform = false, sizeX = 256, sizeY = 256),
+            agentPos = Vec3(100f, 120f, 23.5f),
+        )
+
+        // Inverted, degenerate, non-finite, and completely out-of-region bounds are rejected.
+        assertFalse(session.terraformLandSelection(TerraformAction.FLATTEN, ParcelSelectionBounds(64f, 32f, 32f, 64f)))
+        assertFalse(session.terraformLandSelection(TerraformAction.FLATTEN, ParcelSelectionBounds(32f, 64f, 64f, 64f)))
+        assertFalse(session.terraformLandSelection(TerraformAction.FLATTEN, ParcelSelectionBounds(Float.NaN, 0f, 32f, 32f)))
+        assertFalse(session.terraformLandSelection(TerraformAction.FLATTEN, ParcelSelectionBounds(0f, 0f, Float.POSITIVE_INFINITY, 32f)))
+        assertFalse(session.terraformLandSelection(TerraformAction.FLATTEN, ParcelSelectionBounds(300f, 0f, 320f, 32f)))
+
+        // Parcel without permission is rejected.
+        val unauthorizedParcel = sampleParcel(localId = 9, ownerId = otherId, parcelFlags = 0L)
+        assertFalse(
+            session.terraformLandSelection(
+                action = TerraformAction.LOWER,
+                bounds = ParcelSelectionBounds(16f, 16f, 32f, 32f),
+                parcel = unauthorizedParcel,
+            ),
+        )
+
+        // Region blockTerraform = true is rejected.
+        setRegion(session, sampleRegion(blockTerraform = true))
+        assertFalse(
+            session.terraformLandSelection(
+                action = TerraformAction.RAISE,
+                bounds = ParcelSelectionBounds(16f, 16f, 32f, 32f),
+            ),
+        )
+
+        // Disconnected session is rejected without throwing.
+        setRegion(session, sampleRegion(blockTerraform = false))
+        val stateField = ViewerSession::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val stateFlow = stateField.get(session) as MutableStateFlow<ConnectionState>
+        stateFlow.value = ConnectionState.DISCONNECTED
+        assertFalse(
+            session.terraformLandSelection(
+                action = TerraformAction.SMOOTH,
+                bounds = ParcelSelectionBounds(16f, 16f, 32f, 32f),
+            ),
+        )
     }
 
     @Test
