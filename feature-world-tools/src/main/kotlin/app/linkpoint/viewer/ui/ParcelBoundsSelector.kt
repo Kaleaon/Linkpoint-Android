@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -78,8 +79,6 @@ import app.linkpoint.viewer.ui.components.edgeDragGestureExclusion
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.StateFlow
@@ -899,10 +898,9 @@ private fun ParcelBoundaryActionButtons(
                 .testTag("parcel_subdivide_btn"),
         ) {
             if (inFlightAction == ParcelBoundaryAction.SUBDIVIDE) {
-                CrystalLoader(
+                ThemedCircularProgressIndicator(
                     modifier = Modifier.size(16.dp).testTag("parcel_subdivide_progress"),
-                    variant = CrystalLoaderVariant.Inline,
-                    bounded = true,
+                    contentDescription = null,
                 )
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             }
@@ -917,10 +915,9 @@ private fun ParcelBoundaryActionButtons(
                 .testTag("parcel_join_btn"),
         ) {
             if (inFlightAction == ParcelBoundaryAction.JOIN) {
-                CrystalLoader(
+                ThemedCircularProgressIndicator(
                     modifier = Modifier.size(16.dp).testTag("parcel_join_progress"),
-                    variant = CrystalLoaderVariant.Inline,
-                    bounded = true,
+                    contentDescription = null,
                 )
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             }

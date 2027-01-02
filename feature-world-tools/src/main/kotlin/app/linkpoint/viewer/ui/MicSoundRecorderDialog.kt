@@ -78,13 +78,12 @@ import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -1206,10 +1205,9 @@ private fun MicRecorderConfirmButton(
         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("mic_record_use_btn"),
     ) {
         if (isEncodingWav) {
-            CrystalLoader(
-                size = 18.dp,
-                variant = CrystalLoaderVariant.Inline,
-                modifier = Modifier.testTag("mic_record_use_busy"),
+            ThemedCircularProgressIndicator(
+                modifier = Modifier.testTag("mic_record_use_busy").size(18.dp),
+                contentDescription = null,
             )
             Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(stringResource(FeatureWorldToolsR.string.upload_mic_encoding))
