@@ -503,7 +503,8 @@ data class HudOverlayLayoutSettings(
  * 3. Action Cluster (`showActionCluster`)
  * 4. Bottom Chat Bar (`showBottomChatBar`)
  * 5. Mini-Map (`showMiniMap`, backed by legacy `minimap_visible`)
- * 6. Performance / Diagnostics overlays (`performanceMonitorEnabled`, `showRenderStats`,
+ * 6. Performance / Diagnostics overlays (`performanceOverlaysMasterVisible`, backed by
+ *    `hud_show_performance_overlays`, gating `performanceMonitorEnabled`, `showRenderStats`,
  *    `showLagMeter`, backed by legacy `performance_monitor_enabled`, `show_render_stats`,
  *    and `show_lag_meter`)
  * 7. Inline CAM/GFX Strip (`showInlineCamGfxOverlay`)
@@ -519,6 +520,7 @@ data class HudClusterVisibilitySettings(
     val showActionCluster: Boolean = DEFAULT_SHOW_ACTION_CLUSTER,
     val showBottomChatBar: Boolean = DEFAULT_SHOW_BOTTOM_CHAT_BAR,
     val showMiniMap: Boolean = DEFAULT_SHOW_MINIMAP,
+    val performanceOverlaysMasterVisible: Boolean = DEFAULT_PERFORMANCE_OVERLAYS_MASTER_VISIBLE,
     val performanceMonitorEnabled: Boolean = DEFAULT_PERFORMANCE_MONITOR_ENABLED,
     val showRenderStats: Boolean = DEFAULT_SHOW_RENDER_STATS,
     val showLagMeter: Boolean = DEFAULT_SHOW_LAG_METER,
@@ -529,9 +531,9 @@ data class HudClusterVisibilitySettings(
     val showHopItinerary: Boolean = DEFAULT_SHOW_HOP_ITINERARY,
     val soundRadarMode: SoundRadarMode = DEFAULT_SOUND_RADAR_MODE,
 ) {
-    /** True when any performance or telemetry overlay (Perf Monitor, Render Stats, or Lag Meter) is enabled. */
+    /** True when the Performance Overlays cluster is enabled and at least one telemetry overlay (Perf Monitor, Render Stats, or Lag Meter) is enabled. */
     val showPerformanceOverlays: Boolean
-        get() = performanceMonitorEnabled || showRenderStats || showLagMeter
+        get() = performanceOverlaysMasterVisible && (performanceMonitorEnabled || showRenderStats || showLagMeter)
 
     /** True when the full-viewport Sound Radar overlay is enabled (`AUTO_WHEN_MUTED` or `ALWAYS_ON`). */
     val showSoundRadar: Boolean
@@ -563,6 +565,7 @@ data class HudClusterVisibilitySettings(
         const val DEFAULT_SHOW_ACTION_CLUSTER = true
         const val DEFAULT_SHOW_BOTTOM_CHAT_BAR = true
         const val DEFAULT_SHOW_MINIMAP = false
+        const val DEFAULT_PERFORMANCE_OVERLAYS_MASTER_VISIBLE = true
         const val DEFAULT_PERFORMANCE_MONITOR_ENABLED = false
         const val DEFAULT_SHOW_RENDER_STATS = false
         const val DEFAULT_SHOW_LAG_METER = false

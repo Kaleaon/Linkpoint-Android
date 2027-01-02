@@ -342,6 +342,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_DESKTOP_CAMERA_HUD, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_HOP_ITINERARY, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_PERFORMANCE_OVERLAYS, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("hud_macro_strip_visible", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("lsl_bridge_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("lsl_bridge_flight_assist_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))

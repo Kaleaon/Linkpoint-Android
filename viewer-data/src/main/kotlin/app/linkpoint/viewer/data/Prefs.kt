@@ -521,6 +521,7 @@ class Prefs private constructor(
         const val KEY_HUD_SHOW_DESKTOP_CAMERA_HUD = "hud_show_desktop_camera_hud"
         const val KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY = "hud_show_inline_cam_gfx_overlay"
         const val KEY_HUD_SHOW_HOP_ITINERARY = "hud_show_hop_itinerary"
+        const val KEY_HUD_SHOW_PERFORMANCE_OVERLAYS = "hud_show_performance_overlays"
         const val KEY_HUD_2D_CLUSTER_POSITIONS = "hud_2d_cluster_positions"
         const val KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE = "hud_2d_cluster_positions_landscape"
         const val KEY_HUD_ONE_HANDED_MODE = "hud_one_handed_mode"

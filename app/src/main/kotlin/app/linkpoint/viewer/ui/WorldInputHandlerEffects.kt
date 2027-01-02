@@ -374,9 +374,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
         }
         while (true) {
             val hasActiveStatsConsumer =
-                host.performanceMonitorEnabled.value ||
-                    host.showRenderStats.value ||
-                    host.showLagMeter.value ||
+                host.hudClusterVisibility.value.showPerformanceOverlays ||
                     host.mcpStatus.value is McpRuntimeStatus.Running ||
                     host.latestWorldStats.subscriptionCount.value > 0
             if (hasActiveStatsConsumer) {
