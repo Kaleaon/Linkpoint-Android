@@ -273,8 +273,6 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             {
                 "VoiceUi.kt",
                 "WearAccessibilityPrimitives.kt",
-                "components/AccessibleToggleAndMenuControls.kt",
-                "components/ConfirmDestructiveDialog.kt",
             }
         ),
         docked_sheet_and_canonical_shell_files=(

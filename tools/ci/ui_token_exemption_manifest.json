@@ -139,9 +139,7 @@
   ],
   "raw_font_scale_allowed_files": [
     "VoiceUi.kt",
-    "WearAccessibilityPrimitives.kt",
-    "components/AccessibleToggleAndMenuControls.kt",
-    "components/ConfirmDestructiveDialog.kt"
+    "WearAccessibilityPrimitives.kt"
   ],
   "docked_sheet_and_canonical_shell_files": [
     "CanonicalPackShells.kt",
