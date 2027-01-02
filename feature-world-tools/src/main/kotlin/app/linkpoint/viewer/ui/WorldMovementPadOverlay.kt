@@ -175,7 +175,7 @@ fun BoxScope.WorldMovementPadOverlay(
                 if (useExternalPlacement) {
                     Modifier
                 } else {
-                    computeMovementPadPlacementModifier(
+                    Modifier.computeMovementPadPlacementModifier(
                         boxScope = this@WorldMovementPadOverlay,
                         bottomSlots = bottomSlots,
                         screenPadding = LocalLinkpointDensity.current.screenPadding,
@@ -904,7 +904,7 @@ private fun WorldMovementPadContainer(
     content(isRecessed)
 }
 
-private fun computeMovementPadPlacementModifier(
+private fun Modifier.computeMovementPadPlacementModifier(
     boxScope: BoxScope,
     bottomSlots: WorldHudBottomSlots,
     screenPadding: Dp,
@@ -925,7 +925,7 @@ private fun computeMovementPadPlacementModifier(
     } else {
         cardPadding
     }
-    Modifier
+    this@computeMovementPadPlacementModifier
         .align(bottomSlots.movementPadAlignment)
         .padding(
             start = baseHorizontalPad,
