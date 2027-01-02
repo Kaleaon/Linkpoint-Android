@@ -529,6 +529,137 @@ class WorldHudEscapeFocusReturnTest {
         )
     }
 
+    @Test
+    fun `invokePlanetBackAction releases viewport focus in non-touch move mode before requesting leave confirm`() {
+        var releaseCount = 0
+        var leaveConfirmCount = 0
+
+        invokePlanetBackAction(
+            isTouchMode = false,
+            hudControlFocused = false,
+            showLeaveConfirm = false,
+            textInputFocused = false,
+            onReleaseViewportFocusToHud = { releaseCount++ },
+            onRequestLeaveConfirm = { leaveConfirmCount++ },
+        )
+        assertEquals(1, releaseCount)
+        assertEquals(0, leaveConfirmCount)
+
+        invokePlanetBackAction(
+            isTouchMode = false,
+            hudControlFocused = true,
+            showLeaveConfirm = false,
+            textInputFocused = false,
+            onReleaseViewportFocusToHud = { releaseCount++ },
+            onRequestLeaveConfirm = { leaveConfirmCount++ },
+        )
+        assertEquals(1, releaseCount)
+        assertEquals(1, leaveConfirmCount)
+
+        invokePlanetBackAction(
+            isTouchMode = true,
+            hudControlFocused = false,
+            showLeaveConfirm = false,
+            textInputFocused = false,
+            onReleaseViewportFocusToHud = { releaseCount++ },
+            onRequestLeaveConfirm = { leaveConfirmCount++ },
+        )
+        assertEquals(1, releaseCount)
+        assertEquals(2, leaveConfirmCount)
+    }
+
+    @Test
+    fun `planet right soft key releases viewport focus in non-touch move mode then opens leave confirm`() {
+        val softKeyHost = SoftKeyHost()
+        var isTouchMode by mutableStateOf(false)
+        var isInPip by mutableStateOf(false)
+        var hudControlFocused by mutableStateOf(false)
+        var showLeaveConfirm by mutableStateOf(false)
+        var textInputFocused by mutableStateOf(false)
+        var releaseCount = 0
+        var leaveConfirmCount = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                    RegisterPlanetSoftKeys(
+                        isTouchMode = isTouchMode,
+                        isInPip = isInPip,
+                        hudControlFocused = hudControlFocused,
+                        showLeaveConfirm = showLeaveConfirm,
+                        textInputFocused = textInputFocused,
+                        onRequestViewportFocus = { hudControlFocused = false },
+                        onReleaseViewportFocusToHud = {
+                            releaseCount++
+                            hudControlFocused = true
+                        },
+                        onRequestLeaveConfirm = {
+                            leaveConfirmCount++
+                            showLeaveConfirm = true
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Non-touch Move mode: 1st right soft key releases focus to HUD instead of opening leave confirm.
+        assertEquals("HUD", softKeyHost.activeEntry.value?.left?.label)
+        assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertTrue(hudControlFocused)
+        assertFalse(showLeaveConfirm)
+        assertEquals(1, releaseCount)
+        assertEquals(0, leaveConfirmCount)
+        assertEquals("Move", softKeyHost.activeEntry.value?.left?.label)
+
+        // Non-touch HUD mode: 2nd right soft key opens leave confirm and disables Planet soft keys.
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertTrue(showLeaveConfirm)
+        assertEquals(1, releaseCount)
+        assertEquals(1, leaveConfirmCount)
+        assertEquals(null, softKeyHost.activeEntry.value)
+
+        // Dismiss leave confirm and switch to touch mode: right soft key opens leave confirm directly.
+        composeRule.runOnIdle {
+            showLeaveConfirm = false
+            hudControlFocused = false
+            isTouchMode = true
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertFalse(hudControlFocused)
+        assertTrue(showLeaveConfirm)
+        assertEquals(1, releaseCount)
+        assertEquals(2, leaveConfirmCount)
+
+        // PiP or focused text input disables Planet soft keys.
+        composeRule.runOnIdle {
+            showLeaveConfirm = false
+            isInPip = true
+        }
+        composeRule.waitForIdle()
+        assertEquals(null, softKeyHost.activeEntry.value)
+
+        composeRule.runOnIdle {
+            isInPip = false
+            textInputFocused = true
+        }
+        composeRule.waitForIdle()
+        assertEquals(null, softKeyHost.activeEntry.value)
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun `non-touch D-pad flow toggles focus between viewport and HUD via Menu SoftKeys and Back`() {

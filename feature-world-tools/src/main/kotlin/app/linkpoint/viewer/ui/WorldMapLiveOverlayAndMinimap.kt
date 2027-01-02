@@ -150,12 +150,23 @@ fun WorldMapLiveOverlayContent(
     val reticleHalo = pinPalette.halo
     val reticleInk = cs.primary
     val friendBeaconInk = cs.tertiary
-    val waypointTextMeasurer = rememberTextMeasurer()
-    val waypointLabelStyle = MaterialTheme.typography.labelSmall.copy(
-        fontFamily = look.monoFontFamily,
-        fontWeight = FontWeight.Bold,
-        color = cs.onPrimary,
-    )
+    val waypointTextMeasurer = rememberTextMeasurer(cacheSize = 32)
+    val labelSmall = MaterialTheme.typography.labelSmall
+    val intermediateWaypointLabelStyle = remember(labelSmall, look.monoFontFamily, pinPalette.activeRoute) {
+        labelSmall.copy(
+            fontFamily = look.monoFontFamily,
+            fontWeight = FontWeight.Bold,
+            color = pinPalette.activeRoute,
+        )
+    }
+    val terminalWaypointLabelStyle = remember(labelSmall, look.monoFontFamily, cs.onPrimary) {
+        labelSmall.copy(
+            fontFamily = look.monoFontFamily,
+            fontWeight = FontWeight.Bold,
+            color = cs.onPrimary,
+        )
+    }
+    val routePath = remember { Path() }
     val visitedRegionBorderWidth = resolveThemedCanvasStrokeWidth(look, 1.25.dp)
     val activeRouteStrokeWidth = resolveThemedCanvasStrokeWidth(look, 3.5.dp)
     val routeWaypointStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.25.dp)
@@ -237,14 +248,14 @@ fun WorldMapLiveOverlayContent(
         // Contiguous active route orthogonal polyline + numbered waypoint nodes
         val routeWaypoints = activeRoute?.waypoints.orEmpty()
         if (!suppressExplorationOverlays && overlayLayers.showActiveRoute && routeWaypoints.size >= 2) {
-            val screenPoints = routeWaypoints.map { wp ->
-                viewport.gridToScreen(wp.gridX + 0.5f, wp.gridY + 0.5f, cw, ch)
-            }
-            val routePath = Path().apply {
-                moveTo(screenPoints.first().x, screenPoints.first().y)
-                for (i in 1 until screenPoints.size) {
-                    lineTo(screenPoints[i].x, screenPoints[i].y)
-                }
+            routePath.reset()
+            val startWp = routeWaypoints[0]
+            val startPt = viewport.gridToScreen(startWp.gridX + 0.5f, startWp.gridY + 0.5f, cw, ch)
+            routePath.moveTo(startPt.x, startPt.y)
+            for (i in 1 until routeWaypoints.size) {
+                val wp = routeWaypoints[i]
+                val pt = viewport.gridToScreen(wp.gridX + 0.5f, wp.gridY + 0.5f, cw, ch)
+                routePath.lineTo(pt.x, pt.y)
             }
             drawPath(
                 path = routePath,
@@ -258,11 +269,13 @@ fun WorldMapLiveOverlayContent(
             )
             val showNumbers = displayTileSizePx >= 48f
             val nodeRadius = if (showNumbers) 9.5f else 5.5f
-            for (i in 1 until screenPoints.size) {
-                val pt = screenPoints[i]
+            for (i in 1 until routeWaypoints.size) {
+                val wp = routeWaypoints[i]
+                val pt = viewport.gridToScreen(wp.gridX + 0.5f, wp.gridY + 0.5f, cw, ch)
+                val isTerminal = i == routeWaypoints.lastIndex
                 drawCircle(color = reticleHalo, radius = nodeRadius + 2f, center = pt)
                 drawCircle(
-                    color = if (i == screenPoints.lastIndex) pinPalette.activeRoute else cs.surface,
+                    color = if (isTerminal) pinPalette.activeRoute else cs.surface,
                     radius = nodeRadius,
                     center = pt,
                 )
@@ -275,9 +288,7 @@ fun WorldMapLiveOverlayContent(
                 if (showNumbers) {
                     val labelLayout = waypointTextMeasurer.measure(
                         text = i.toString(),
-                        style = waypointLabelStyle.copy(
-                            color = if (i == screenPoints.lastIndex) cs.onPrimary else pinPalette.activeRoute,
-                        ),
+                        style = if (isTerminal) terminalWaypointLabelStyle else intermediateWaypointLabelStyle,
                     )
                     drawText(
                         textLayoutResult = labelLayout,

@@ -18,32 +18,6 @@ import java.util.UUID
 object SpatialPinCodec {
     private const val HEADER_V1 = "v1"
 
-    private fun esc(s: String): String = s.replace("\\", "\\\\")
-        .replace("|", "\\p")
-        .replace("\r", "")
-        .replace("\n", "\\n")
-
-    private fun unesc(s: String): String {
-        val sb = StringBuilder(s.length)
-        var i = 0
-        while (i < s.length) {
-            val ch = s[i]
-            if (ch == '\\' && i + 1 < s.length) {
-                when (s[i + 1]) {
-                    '\\' -> sb.append('\\')
-                    'p' -> sb.append('|')
-                    'n' -> sb.append('\n')
-                    else -> sb.append(s[i + 1])
-                }
-                i += 2
-            } else {
-                sb.append(ch)
-                i++
-            }
-        }
-        return sb.toString()
-    }
-
     fun encode(pins: List<SpatialPin>): String {
         val sb = StringBuilder(pins.size * 140 + 8)
         sb.append(HEADER_V1).append('\n')
@@ -51,13 +25,13 @@ object SpatialPinCodec {
             val clean = pin.sanitized()
             if (clean.id.mostSignificantBits == 0L && clean.id.leastSignificantBits == 0L) continue
             sb.append(clean.id).append('|')
-                .append(esc(clean.gridScope)).append('|')
-                .append(esc(clean.regionName)).append('|')
+                .append(DelimitedTextCodec.escapePipeMultiline(clean.gridScope)).append('|')
+                .append(DelimitedTextCodec.escapePipeMultiline(clean.regionName)).append('|')
                 .append(clean.x).append('|')
                 .append(clean.y).append('|')
                 .append(clean.z).append('|')
-                .append(esc(clean.title)).append('|')
-                .append(esc(clean.note)).append('|')
+                .append(DelimitedTextCodec.escapePipeMultiline(clean.title)).append('|')
+                .append(DelimitedTextCodec.escapePipeMultiline(clean.note)).append('|')
                 .append(clean.category.wireKey).append('|')
                 .append(clean.color.wireKey).append('|')
                 .append(clean.createdAtEpochMs).append('|')
@@ -80,14 +54,14 @@ object SpatialPinCodec {
                 ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
                 ?: continue
             if (!seen.add(id)) continue
-            val gridScope = unesc(parts[1]).trim()
-            val regionName = unesc(parts[2]).trim()
+            val gridScope = DelimitedTextCodec.unescapePipeMultiline(parts[1]).trim()
+            val regionName = DelimitedTextCodec.unescapePipeMultiline(parts[2]).trim()
             if (regionName.isEmpty()) continue
             val x = parts[3].trim().toFloatOrNull()?.takeIf { it.isFinite() } ?: continue
             val y = parts[4].trim().toFloatOrNull()?.takeIf { it.isFinite() } ?: continue
             val z = parts[5].trim().toFloatOrNull()?.takeIf { it.isFinite() } ?: continue
-            val title = unesc(parts[6]).trim()
-            val note = unesc(parts[7])
+            val title = DelimitedTextCodec.unescapePipeMultiline(parts[6]).trim()
+            val note = DelimitedTextCodec.unescapePipeMultiline(parts[7])
             val category = SpatialPinCategory.fromWireKey(parts[8])
             val color = SpatialPinColor.fromWireKey(parts[9])
             val createdAt = parts[10].trim().toLongOrNull() ?: 0L
