@@ -301,7 +301,7 @@ internal fun shouldAllowStereoPreviewForRenderer(
     viewportWidth = viewportWidth,
     deviceTier = deviceTier,
     batterySaver = effectiveBatterySaver,
-    thermalThrottling = powerStateThermalThrottling || appliedThermalTier != ThermalHeadroomTier.NORMAL,
+    thermalThrottling = powerStateThermalThrottling || appliedThermalTier == ThermalHeadroomTier.THROTTLED,
     conserveMode = budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
 )
 
