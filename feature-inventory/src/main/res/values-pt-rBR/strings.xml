@@ -380,6 +380,13 @@
     <string name="inventory_settings_use_shared">Usar ambiente compartilhado</string>
     <string name="inventory_settings_use_shared_desc">Limpa a substituição local e restaura a iluminação da região/terreno</string>
     <string name="inventory_sheet_edit_material">Editar material</string>
+    <string name="inventory_sheet_quick_actions_cd">Ações rápidas</string>
+    <string name="inventory_sheet_quick_move">Mover</string>
+    <string name="inventory_sheet_quick_share">Compartilhar</string>
+    <string name="inventory_sheet_section_create">Criar</string>
+    <string name="inventory_sheet_section_grid_and_dual_pane">Grid e painel duplo</string>
+    <string name="inventory_sheet_section_organize">Organizar</string>
+    <string name="inventory_sheet_section_share_and_links">Compartilhar e links</string>
     <string name="inventory_sheet_view_material">Visualizar material</string>
     <string name="inventory_unprotect_folder">Desproteger pasta</string>
     <string name="link_manager_affected_folders">Visuais e pastas afetados (%1$d)</string>

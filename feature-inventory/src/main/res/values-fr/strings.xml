@@ -380,6 +380,13 @@
     <string name="inventory_settings_use_shared">Utiliser l\'environnement partagé</string>
     <string name="inventory_settings_use_shared_desc">Effacer le remplacement local et restaurer l\'éclairage de la région ou de la parcelle</string>
     <string name="inventory_sheet_edit_material">Modifier le matériau</string>
+    <string name="inventory_sheet_quick_actions_cd">Actions rapides</string>
+    <string name="inventory_sheet_quick_move">Déplacer</string>
+    <string name="inventory_sheet_quick_share">Partager</string>
+    <string name="inventory_sheet_section_create">Créer</string>
+    <string name="inventory_sheet_section_grid_and_dual_pane">Grille et double volet</string>
+    <string name="inventory_sheet_section_organize">Organiser</string>
+    <string name="inventory_sheet_section_share_and_links">Partage et liens</string>
     <string name="inventory_sheet_view_material">Afficher le matériau</string>
     <string name="inventory_unprotect_folder">Retirer la protection du dossier</string>
     <string name="link_manager_affected_folders">Tenues et dossiers concernés (%1$d)</string>

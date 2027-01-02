@@ -961,7 +961,6 @@ internal fun InventoryPropertiesSheet(
                 modifier =
                 Modifier
                     .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
                     .testTag("inventory_properties_description_input"),
             )
 
@@ -1081,7 +1080,6 @@ internal fun InventoryPropertiesSheet(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
                         .testTag("inventory_properties_sale_price_input"),
                 )
             }

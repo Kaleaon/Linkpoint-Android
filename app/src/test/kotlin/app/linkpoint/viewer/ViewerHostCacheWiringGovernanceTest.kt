@@ -526,6 +526,57 @@ class ViewerHostCacheWiringGovernanceTest {
     }
 
     @Test
+    fun imInboxTriageStoreAccountsPerGridPreservesOnManualClearAndReclaimsInactiveUnderLowDiskSpace() {
+        val sp = app.getSharedPreferences("cache_wiring_im_triage_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp = sp, blobStore = FileBackedPrefsBlobStore(tempFolder.newFolder("blobs_im_triage")))
+        val host = ViewerHost(app = app, prefs = prefs)
+        createdHosts += host
+
+        val activeScope = host.activeAccountKey()
+        val inactiveScope = "agni_${"0".repeat(64)}"
+        val peerActive = UUID.randomUUID()
+        val peerInactive = UUID.randomUUID()
+
+        val _ = host.imInboxTriageStore.setPinned(activeScope, peerActive, pinned = true, nowMs = 2_000L)
+        val _ = host.imInboxTriageStore.setPinned(inactiveScope, peerInactive, pinned = true, nowMs = 1_000L)
+        val activeFile = host.imInboxTriageStore.indexFile(activeScope)
+        val inactiveFile = host.imInboxTriageStore.indexFile(inactiveScope)
+        assertTrue(inactiveFile.setLastModified(10_000L))
+        assertTrue(activeFile.setLastModified(20_000L))
+
+        val expectedTotal = host.imInboxTriageStore.totalBytesOnDisk()
+        assertTrue(expectedTotal > 0L)
+
+        val overview = host.caches.overview()
+        assertEquals(
+            expectedTotal,
+            overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_IM_INBOX_TRIAGE],
+        )
+
+        // Manual clear must preserve IM triage pins/snoozes/bookmarks.
+        host.caches.clearAllGrids()
+        assertTrue("Active IM triage file must be preserved on manual clear", activeFile.exists())
+        assertTrue("Inactive IM triage file must be preserved on manual clear", inactiveFile.exists())
+
+        // Tier 4 LOW_DISK_SPACE reclaims IM triage files under disk pressure.
+        host.caches.setDiskSpacePolicy(
+            DiskSpacePolicy(
+                minFreeDiskBytes = Long.MAX_VALUE / 2L,
+                autoPurgeEnabled = true,
+            ),
+        )
+        val tier4 = host.caches.autoPurgeIfNeeded(nowMs = 3_000_000L)
+        assertEquals(PurgeReason.LOW_DISK_SPACE, tier4.reason)
+        assertFalse("Inactive IM triage file must be reclaimed under LOW_DISK_SPACE", inactiveFile.exists())
+        assertEquals(0L, host.imInboxTriageStore.totalBytesOnDisk())
+        assertEquals(
+            0L,
+            host.caches.overview().externalContributorBytes[AssetCacheManager.CONTRIBUTOR_IM_INBOX_TRIAGE] ?: 0L,
+        )
+    }
+
+    @Test
     fun constrainedStartupCapsRuntimeReclassificationAndTrimMemorySweepSafStaleFiles() {
         val sp = app.getSharedPreferences("cache_wiring_tier_trim_${UUID.randomUUID()}", Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
@@ -634,6 +685,7 @@ class ViewerHostCacheWiringGovernanceTest {
             "groupTitleRegionRuleStore" to AssetCacheManager.CONTRIBUTOR_GROUP_TITLE_REGION_RULES,
             "hopItineraryStore" to AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES,
             "hypergridPassportStore" to AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT,
+            "imInboxTriageStore" to AssetCacheManager.CONTRIBUTOR_IM_INBOX_TRIAGE,
             "incidentEvidenceLockerStore" to AssetCacheManager.CONTRIBUTOR_INCIDENT_EVIDENCE_LOCKER,
             "inventoryItemTagStore" to AssetCacheManager.CONTRIBUTOR_INVENTORY_ITEM_TAGS,
             "inventorySmartCollectionStore" to AssetCacheManager.CONTRIBUTOR_INVENTORY_SMART_COLLECTIONS,

@@ -360,6 +360,13 @@
     <string name="inventory_settings_use_shared">共有環境を使用</string>
     <string name="inventory_settings_use_shared_desc">ローカル上書きを解除し、リージョン／区画の照明に戻します</string>
     <string name="inventory_sheet_edit_material">マテリアルを編集</string>
+    <string name="inventory_sheet_quick_actions_cd">クイックアクション</string>
+    <string name="inventory_sheet_quick_move">移動</string>
+    <string name="inventory_sheet_quick_share">共有</string>
+    <string name="inventory_sheet_section_create">作成</string>
+    <string name="inventory_sheet_section_grid_and_dual_pane">グリッドとデュアルペイン</string>
+    <string name="inventory_sheet_section_organize">整理</string>
+    <string name="inventory_sheet_section_share_and_links">共有とリンク</string>
     <string name="inventory_sheet_view_material">マテリアルを表示</string>
     <string name="inventory_unprotect_folder">フォルダーの保護を解除</string>
     <string name="link_manager_affected_folders">影響を受けるアウトフィットとフォルダー (%1$d)</string>

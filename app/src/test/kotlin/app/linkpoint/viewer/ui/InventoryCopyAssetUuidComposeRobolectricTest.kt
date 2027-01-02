@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
@@ -74,6 +75,13 @@ class InventoryCopyAssetUuidComposeRobolectricTest {
         loaded = linkedSetOf(rootId, texturesId),
     )
 
+    private fun expandOrganizeAccordion() {
+        val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_organize")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+    }
+
     @Test
     fun copyAssetUuidRowAppearsDirectlyBelowPropertiesAndInvokesCallbackForFullPermItem() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -116,6 +124,7 @@ class InventoryCopyAssetUuidComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        expandOrganizeAccordion()
 
         val propsNode = composeRule.onNodeWithTag("inventory_sheet_properties").performScrollTo().assertIsDisplayed()
         val copyUuidNode = composeRule.onNodeWithTag("inventory_sheet_copy_asset_uuid").performScrollTo().assertIsDisplayed()
@@ -182,6 +191,7 @@ class InventoryCopyAssetUuidComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        expandOrganizeAccordion()
 
         val _ = composeRule.onNodeWithTag("inventory_sheet_copy_asset_uuid")
             .performScrollTo()
@@ -237,6 +247,7 @@ class InventoryCopyAssetUuidComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        expandOrganizeAccordion()
 
         val _ = composeRule.onNodeWithTag("inventory_sheet_copy_asset_uuid")
             .performScrollTo()
@@ -292,6 +303,7 @@ class InventoryCopyAssetUuidComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        expandOrganizeAccordion()
 
         composeRule.onNodeWithTag("inventory_sheet_copy_asset_uuid").assertDoesNotExist()
     }
@@ -348,6 +360,7 @@ class InventoryCopyAssetUuidComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        expandOrganizeAccordion()
 
         val _ = composeRule.onNodeWithTag("inventory_sheet_copy_asset_uuid")
             .performScrollTo()
