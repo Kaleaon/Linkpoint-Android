@@ -195,6 +195,8 @@ internal class PrefsHudAndOverlayLayoutsDelegate(
             soundRadarScale = host.sp.getFloat("hud_scale_sound_radar", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
             sideToolbarScale = host.sp.getFloat("hud_scale_side_toolbar", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
             oneHandedMode = OneHandedHudMode.fromKey(host.sp.getString(Prefs.KEY_HUD_ONE_HANDED_MODE, null)),
+            gridDensity = Hud2dGridDensity.fromKey(host.sp.getString(Prefs.KEY_HUD_2D_GRID_DENSITY, null)),
+            snapToGrid = host.sp.getBoolean(Prefs.KEY_HUD_2D_SNAP_TO_GRID, HudOverlayLayoutSettings.DEFAULT_SNAP_TO_GRID),
         ).normalized()
         set(v) {
             val normalized = v.normalized()
@@ -228,6 +230,8 @@ internal class PrefsHudAndOverlayLayoutsDelegate(
                 putFloat("hud_scale_sound_radar", normalized.soundRadarScale)
                 putFloat("hud_scale_side_toolbar", normalized.sideToolbarScale)
                 putString(Prefs.KEY_HUD_ONE_HANDED_MODE, normalized.oneHandedMode.key)
+                putString(Prefs.KEY_HUD_2D_GRID_DENSITY, normalized.gridDensity.key)
+                putBoolean(Prefs.KEY_HUD_2D_SNAP_TO_GRID, normalized.snapToGrid)
             }
         }
 
