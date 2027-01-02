@@ -76,4 +76,24 @@ class SettingsCanvasStrokeTokenMigrationTest {
         assertTrue("Blocked Area badge must preserve dashing in HC Terminal", blockedBadgeSpec.dashed)
         assertTrue("Blocked Area badge width must be >= 2dp in HC Terminal", blockedBadgeSpec.strokeWidth >= 2.dp)
     }
+
+    @Test
+    fun controllerSilhouetteBackdropTokensObeyTerminalAndHighContrastContracts() {
+        val ink = Palettes.byKey("ink")
+        val termStdCs = buildLinkpointColorScheme(ink, LayoutPacks.TERMINAL, highContrast = false)
+        val termStdExtra = buildLinkpointExtraColors(ink, LayoutPacks.TERMINAL, highContrast = false)
+        val termStdLook = LookResolver.resolve(LayoutPacks.TERMINAL, termStdCs, termStdExtra, highContrast = false)
+
+        assertEquals(termStdCs.primary, termStdLook.wireframeInactiveBorderColor(termStdCs))
+        assertEquals(1.dp, resolveThemedCanvasStrokeWidth(termStdLook, 1.dp))
+        assertEquals(1.dp, resolveThemedCanvasStrokeWidth(termStdLook, 2.dp))
+
+        val termHcCs = buildLinkpointColorScheme(ink, LayoutPacks.TERMINAL, highContrast = true)
+        val termHcExtra = buildLinkpointExtraColors(ink, LayoutPacks.TERMINAL, highContrast = true)
+        val termHcLook = LookResolver.resolve(LayoutPacks.TERMINAL, termHcCs, termHcExtra, highContrast = true)
+
+        assertEquals(termHcCs.primary, termHcLook.wireframeInactiveBorderColor(termHcCs))
+        assertTrue(resolveThemedCanvasStrokeWidth(termHcLook, 1.dp) >= 2.dp)
+        assertTrue(resolveThemedCanvasStrokeWidth(termHcLook, 2.dp) >= 2.dp)
+    }
 }

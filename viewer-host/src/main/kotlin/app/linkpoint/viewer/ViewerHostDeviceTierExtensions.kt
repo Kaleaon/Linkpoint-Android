@@ -65,6 +65,21 @@ internal fun ViewerHost.applyRuntimeDeviceTierStoreAndControllerLimits(
     merchantReplyTemplateStore.updateLimits(
         maxTotalBytes = nextDefaults.merchantReplyTemplateMaxBytes,
     )
+    incidentEvidenceLockerStore.updateLimits(
+        maxDossiersPerAccount = nextDefaults.incidentEvidenceLockerMaxDossiersPerAccount,
+        maxTotalBytes = nextDefaults.incidentEvidenceLockerMaxBytes,
+    )
+    explorationPassportStore.updateLimits(
+        maxEntriesPerAccount = nextDefaults.explorationPassportMaxEntriesPerAccount,
+        maxTotalBytes = nextDefaults.explorationPassportMaxBytes,
+    )
+    groupTitleRegionRuleStore.updateLimits(
+        maxTotalBytes = nextDefaults.groupTitleRegionRulesMaxBytes,
+    )
+    imInboxTriage.updateLimits(
+        maxBookmarksPerAccount = nextDefaults.imInboxTriageMaxBookmarksPerAccount,
+        maxTotalBytes = nextDefaults.imInboxTriageMaxBytes,
+    )
     SafPendingActionStore.updateMaxTotalBytes(
         maxTotalBytes = nextDefaults.safPendingActionMaxBytes,
         cacheDir = app.cacheDir,

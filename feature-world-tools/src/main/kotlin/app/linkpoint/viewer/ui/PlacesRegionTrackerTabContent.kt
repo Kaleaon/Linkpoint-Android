@@ -67,6 +67,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @Composable
@@ -394,14 +395,18 @@ private fun TrackedRegionCard(
             .testTag("region_tracker_card_$regionTagSuffix"),
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val cardHorizontalPadding = resolveThemedCardRuleAwareHorizontalPadding(
+            look = look,
+            defaultHorizontal = density.cardPadding,
+        )
         Box(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
-                        start = if (isOffline) density.cardPadding + density.compactSpacing else density.cardPadding,
+                        start = if (isOffline) cardHorizontalPadding + density.compactSpacing else cardHorizontalPadding,
                         top = density.cardPadding,
-                        end = density.cardPadding,
+                        end = cardHorizontalPadding,
                         bottom = density.cardPadding,
                     ),
                 verticalArrangement = Arrangement.spacedBy(density.itemSpacing),

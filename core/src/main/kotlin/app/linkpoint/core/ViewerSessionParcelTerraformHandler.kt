@@ -85,6 +85,7 @@ internal fun ViewerSession.setParcelForSaleImpl(
     salePrice: Int,
     authBuyerId: UUID? = null,
 ): Boolean {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
     if (_state.value != ConnectionState.CONNECTED || circuit == null) return false
     val cur = _parcel.value ?: return false
     if (cur.localId < 0 || !canSetParcelSale(cur)) return false
@@ -138,6 +139,7 @@ internal fun ViewerSession.requestParcelAccessListsImpl() {
 }
 
 internal fun ViewerSession.updateParcelAccessListImpl(isBanList: Boolean, entries: List<ParcelAccessEntry>): Boolean {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
     val cur = _parcel.value ?: return false
     if (cur.localId < 0 || !canManageParcel(cur)) return false
     requireConnected()
@@ -195,6 +197,7 @@ internal fun ViewerSession.requestParcelExperienceListsImpl() {
  * (`AL_BLOCK_EXPERIENCE`) Experience list via `ParcelAccessListUpdate` and refreshes both lists.
  */
 internal fun ViewerSession.updateParcelExperienceListImpl(blocked: Boolean, experienceIds: List<UUID>): Boolean {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
     val cur = _parcel.value ?: return false
     if (cur.localId < 0 || !canManageParcel(cur)) return false
     if (!_parcelExperiences.value.capabilitiesAvailable) return false
@@ -253,7 +256,8 @@ internal fun ViewerSession.selectParcelObjectsImpl(
     requireConnected()
     val effectiveReturnType = if (ownerIds.isNotEmpty()) ParcelReturnType.LIST else returnType
     circuit!!.send(Messages.parcelSelectObjects(agentId, sessionId, cur.localId, effectiveReturnType, ownerIds))
-    _parcelHighlightedLocalIds.value = emptySet()
+    // Publish highlight before ids: ids are the commit point observers await, so
+    // seeing the new id set must imply the matching highlight state is already set.
     _parcelObjectHighlight.value = ParcelObjectHighlightState(
         parcelLocalId = cur.localId,
         returnType = effectiveReturnType,
@@ -262,16 +266,19 @@ internal fun ViewerSession.selectParcelObjectsImpl(
         primCount = primCount,
         objectCount = 0,
     )
+    _parcelHighlightedLocalIds.value = emptySet()
     return true
 }
 
 /** Clears active 3D parcel object highlight state immediately. */
 internal fun ViewerSession.clearParcelObjectHighlightImpl() {
-    if (_parcelHighlightedLocalIds.value.isNotEmpty()) {
-        _parcelHighlightedLocalIds.value = emptySet()
-    }
+    // Highlight first, ids last (commit point): an observer that sees ids empty
+    // must already see a null highlight, not the stale pre-clear state.
     if (_parcelObjectHighlight.value != null) {
         _parcelObjectHighlight.value = null
+    }
+    if (_parcelHighlightedLocalIds.value.isNotEmpty()) {
+        _parcelHighlightedLocalIds.value = emptySet()
     }
 }
 
@@ -294,6 +301,7 @@ internal fun ViewerSession.requestParcelDwellImpl() {
 
 /** Set the parcel's auto-return timer in minutes (`ParcelSetOtherCleanTime`, Low 200; 0 disables). */
 internal fun ViewerSession.setParcelAutoReturnImpl(minutes: Int): Boolean {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
     val cur = _parcel.value ?: return false
     if (cur.localId < 0 || !canManageParcel(cur)) return false
     requireConnected()

@@ -12,6 +12,7 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.ChatOutboundOptions
+import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.UploadedAssetResult
@@ -42,6 +43,7 @@ import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
+import app.linkpoint.viewer.notifications.ImSnoozeReminderScheduler
 import app.linkpoint.viewer.theme.CustomThemeJsonCodec
 import app.linkpoint.viewer.theme.ThemeValidationResult
 import app.linkpoint.viewer.ui.AppearanceDraftController
@@ -828,7 +830,14 @@ internal class ViewerHostChatDomainImpl(
     override val dismissedImThreads = ImDismissedThreadStore()
 
     /** Account-scoped persisted store and alarm coordinator for IM pins, snoozes, and bookmarks. */
-    override val imInboxTriage = ImInboxTriageController(appContext = runtime.app)
+    override val imInboxTriage = ImInboxTriageController(
+        appContext = runtime.app,
+        store = ImSnoozeReminderScheduler.defaultStore(
+            context = runtime.app,
+            maxBookmarksPerAccount = prefs.deviceTierDefaults.imInboxTriageMaxBookmarksPerAccount,
+            maxTotalBytes = prefs.deviceTierDefaults.imInboxTriageMaxBytes,
+        ),
+    ).also { runtime.imInboxTriageStoreRef = it.store }
 
     /** In-memory session-scoped chat thread selection, filters, transcript search, and scroll anchors. */
     override val chatNavigationState = ChatNavigationStateStore()
@@ -1170,6 +1179,7 @@ internal class ViewerHostChatDomainImpl(
             runtime._effectiveCellularDataSaverPreset.value = thermalState.effectivePreset
 
             val baseStreamingTier = AssetStreamingTier.fromDeviceTier(deviceTierState.value)
+            val baseTextureTier = TextureMemoryTier.fromDeviceTier(deviceTierState.value)
             val resolved = CellularDataSaverPolicy.resolveRuntime(
                 savedMaxTextureDimension = prefs.maxTextureDimension,
                 savedPredictivePreloading = prefs.predictiveTexturePreloading,
@@ -1177,8 +1187,19 @@ internal class ViewerHostChatDomainImpl(
                 baseMeshMaxDecodeConcurrent = baseStreamingTier.meshMaxDecodeConcurrent,
                 saverActive = thermalState.effectiveSaverActive,
                 preset = thermalState.effectivePreset,
+                baseTextureMaxConcurrent = baseTextureTier.maxConcurrent,
+                baseTextureMaxAvatarConcurrent = baseTextureTier.maxAvatarConcurrent,
+                baseTextureMaxPreloadConcurrent = baseTextureTier.maxPreloadConcurrent,
+                baseTextureMaxHttpConcurrent = baseTextureTier.maxHttpConcurrent,
             )
             applyRuntimeMaxTextureDimension(resolved.maxTextureDimension)
+            textures.updateDataSaverConcurrencyCeiling(
+                if (resolved.saverActive) {
+                    resolved.effectivePreset.toTextureConcurrencyLimits()
+                } else {
+                    null
+                },
+            )
             meshes.updateRuntimeConcurrencyLimits(
                 maxConcurrent = resolved.meshMaxConcurrent,
                 maxDecodeConcurrent = resolved.meshMaxDecodeConcurrent,
