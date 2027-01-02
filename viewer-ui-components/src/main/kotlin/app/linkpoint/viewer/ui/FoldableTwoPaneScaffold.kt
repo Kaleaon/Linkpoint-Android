@@ -91,6 +91,7 @@ fun resolveFoldableSplitOverlayInsets(
     leadingPaneBottomDockOnly: Boolean = false,
     hasTrailingTabletopBar: Boolean = false,
     stackVerticallyWhenCompact: Boolean = false,
+    isOccludingHinge: Boolean = false,
 ): FoldableSplitOverlayInsets {
     val overlayStart = overlayInsets.calculateStartPadding(layoutDirection).coerceAtLeast(0.dp)
     val overlayTop = overlayInsets.calculateTopPadding().coerceAtLeast(0.dp)
@@ -104,8 +105,8 @@ fun resolveFoldableSplitOverlayInsets(
     )
     val isVerticalStackedMode = splitMode == SplitCockpitMode.TABLETOP || splitMode == SplitCockpitMode.PORTRAIT_STACKED
     val keepCollapsedSplitRouting =
-        splitMode == SplitCockpitMode.BOOK ||
-            splitMode == SplitCockpitMode.TABLETOP ||
+        (splitMode == SplitCockpitMode.BOOK && isOccludingHinge) ||
+            (splitMode == SplitCockpitMode.TABLETOP && (isOccludingHinge || hasTrailingTabletopBar)) ||
             (splitMode == SplitCockpitMode.PORTRAIT_STACKED && hasTrailingTabletopBar)
     if (!showSecondary && !keepCollapsedSplitRouting) {
         return FoldableSplitOverlayInsets(
@@ -546,7 +547,10 @@ fun FoldableTwoPaneScaffold(
             hasTrailingTabletopBar = false,
             stackVerticallyWhenCompact = stackVerticallyWhenCompact,
         )
-        CompositionLocalProvider(LocalShellOverlayInsets provides singlePaneInsets.primaryOverlayInsets) {
+        CompositionLocalProvider(
+            LocalFoldableLeadingPaneSpanDp provides null,
+            LocalShellOverlayInsets provides singlePaneInsets.primaryOverlayInsets,
+        ) {
             if (trailingHorizontalRail != null) {
                 Row(modifier = modifier.fillMaxSize()) {
                     movablePrimary(Modifier.weight(1f).fillMaxHeight())
@@ -563,9 +567,11 @@ fun FoldableTwoPaneScaffold(
         }
     }
 
+    val keepCollapsedHingeSplit = posture.isOccluding && posture.hingeBoundsPx != null
     val shouldEnterSplitBranch =
         showSecondary ||
-            splitMode == SplitCockpitMode.TABLETOP ||
+            (splitMode == SplitCockpitMode.BOOK && keepCollapsedHingeSplit) ||
+            (splitMode == SplitCockpitMode.TABLETOP && (keepCollapsedHingeSplit || trailingTabletopBar != null)) ||
             (splitMode == SplitCockpitMode.PORTRAIT_STACKED && trailingTabletopBar != null)
     if (!shouldEnterSplitBranch) {
         renderSinglePane()
@@ -636,6 +642,8 @@ fun FoldableTwoPaneScaffold(
                 tabletopLayout.showTrailingTabletopBar &&
                     trailingTabletopBar != null &&
                     !isRelocatingFocusedPaneAboveHinge
+            val pinCollapsedToHinge = !showSecondary && posture.isOccluding && geometry != null
+            val isSplitSpanActive = showSecondary || pinCollapsedToHinge
             val routedOverlayInsets = resolveFoldableSplitOverlayInsets(
                 overlayInsets = shellOverlayInsets,
                 layoutDirection = layoutDirection,
@@ -645,12 +653,13 @@ fun FoldableTwoPaneScaffold(
                 leadingPaneBottomDockOnly = leadingPaneBottomDockOnly,
                 hasTrailingTabletopBar = showTrailingBar,
                 stackVerticallyWhenCompact = stackVerticallyWhenCompact,
+                isOccludingHinge = pinCollapsedToHinge,
             )
             val structuralLeadingSizeDp = geometry?.let { with(density) { it.leadingSizePx.toDp() } }
             val effectiveLeadingSizeDp = tabletopLayout.effectiveLeadingSizePx?.let { with(density) { it.toDp() } }
             val hingeGapDp = with(density) { tabletopLayout.effectiveHingeGapPx.toDp() }
             val containerOriginYDp = with(density) { containerOriginInWindow.y.toDp().value }
-            val paneHeights = if (showSecondary || geometry != null) {
+            val paneHeights = if (isSplitSpanActive) {
                 resolveTabletopPaneHeightsDp(
                     windowHeightDp = structuralWindowHeightDp,
                     posture = posture,
@@ -696,7 +705,7 @@ fun FoldableTwoPaneScaffold(
             } else {
                 routedOverlayInsets.secondaryOverlayInsets
             }
-            val consumeTopSeamBottom = showSecondary || showTrailingBar
+            val consumeTopSeamBottom = isSplitSpanActive || showTrailingBar
             val bottomConsumedSeamSides = if (showTrailingBar) {
                 WindowInsetsSides.Top + WindowInsetsSides.Bottom
             } else {
@@ -709,7 +718,7 @@ fun FoldableTwoPaneScaffold(
             } else {
                 activeTabletopFocusedPane == ScaffoldFocusedPane.SECONDARY
             }
-            val providedLeadingSpanDp = if (showSecondary || geometry != null) structuralLeadingSizeDp else null
+            val providedLeadingSpanDp = if (isSplitSpanActive) structuralLeadingSizeDp else null
             val topInsetsModifier = if (consumeTopSeamBottom || isRelocatingFocusedPaneAboveHinge) {
                 Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
             } else {
@@ -772,7 +781,7 @@ fun FoldableTwoPaneScaffold(
                             }
                         }
                     }
-                    if (showSecondary && !isRelocatingFocusedPaneAboveHinge && hingeGapDp > 0.dp) {
+                    if (isSplitSpanActive && !isRelocatingFocusedPaneAboveHinge && hingeGapDp > 0.dp) {
                         Box(
                             modifier = Modifier
                                 .layoutId("tabletop_hinge")
@@ -850,14 +859,18 @@ fun FoldableTwoPaneScaffold(
                     val topHeight: Int
                     val bottomHeight: Int
                     when {
-                        !showSecondary -> {
+                        !showSecondary && !pinCollapsedToHinge -> {
                             topHeight = availableForPanes
                             bottomHeight = 0
                         }
 
                         effectiveLeadingSizeDp != null -> {
                             topHeight = effectiveLeadingSizeDp.roundToPx().coerceIn(0, availableForPanes)
-                            bottomHeight = (availableForPanes - topHeight).coerceAtLeast(0)
+                            bottomHeight = if (showSecondary) {
+                                (availableForPanes - topHeight).coerceAtLeast(0)
+                            } else {
+                                0
+                            }
                         }
 
                         else -> {
@@ -884,16 +897,6 @@ fun FoldableTwoPaneScaffold(
         }
 
         SplitCockpitMode.BOOK -> {
-            val routedOverlayInsets = resolveFoldableSplitOverlayInsets(
-                overlayInsets = shellOverlayInsets,
-                layoutDirection = layoutDirection,
-                splitMode = splitMode,
-                showSecondary = showSecondary,
-                swapPanesInTabletop = swapPanesInTabletop,
-                leadingPaneBottomDockOnly = leadingPaneBottomDockOnly,
-                hasTrailingTabletopBar = false,
-                stackVerticallyWhenCompact = stackVerticallyWhenCompact,
-            )
             val hingeBounds = posture.hingeBoundsPx
             val minGapDp = resolveMinHingeGapDp(posture)
             val geometry = hingeBounds?.let { bounds ->
@@ -912,6 +915,17 @@ fun FoldableTwoPaneScaffold(
                 renderSinglePane()
                 return
             }
+            val routedOverlayInsets = resolveFoldableSplitOverlayInsets(
+                overlayInsets = shellOverlayInsets,
+                layoutDirection = layoutDirection,
+                splitMode = splitMode,
+                showSecondary = showSecondary,
+                swapPanesInTabletop = swapPanesInTabletop,
+                leadingPaneBottomDockOnly = leadingPaneBottomDockOnly,
+                hasTrailingTabletopBar = false,
+                stackVerticallyWhenCompact = stackVerticallyWhenCompact,
+                isOccludingHinge = posture.isOccluding && geometry != null,
+            )
             val directionalGeometry = geometry?.resolveForLayoutDirection(layoutDirection)
             val leadingSizeDp = directionalGeometry?.let { with(density) { it.startSizePx.toDp() } }
             val hingeGapDp = with(density) {

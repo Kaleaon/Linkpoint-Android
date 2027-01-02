@@ -1190,8 +1190,17 @@ internal fun Main(
         }
     }
 
+    val isBookSplitCollapsed = resolveRootBookSplitCollapsed(
+        destination = destination,
+        splitCockpitEnabled = splitCockpitEnabled,
+        sidePaneVisible = sidePaneVisible,
+        pocketModeEnabled = pocketModeEnabled,
+        zenMode = zenMode,
+    )
+
     CompositionLocalProvider(
         LocalSnackbarHostState provides snack,
+        LocalBookSplitCollapsed provides isBookSplitCollapsed,
         app.linkpoint.viewer.ui.components.LocalWorldSnackbarBottomClearanceState provides worldSnackbarBottomClearanceState,
         LocalWorldInputController provides (LocalWorldInputController.current ?: host.worldInput),
         app.linkpoint.viewer.ui.components.LocalAvatarNamesFlow provides host.session.avatarNames,
@@ -1333,4 +1342,21 @@ internal fun Main(
             onOpenSettingsDestination = openSettingsDestination,
         )
     }
+}
+
+/**
+ * Resolves whether the active root split host has collapsed its secondary pane, allowing outer
+ * `BOOK` shell chrome to unclamp to full width on non-occluding flexible foldables while staying
+ * bounded to the leading half-pane on occluding hinges.
+ */
+internal fun resolveRootBookSplitCollapsed(
+    destination: NavDestination,
+    splitCockpitEnabled: Boolean,
+    sidePaneVisible: Boolean,
+    pocketModeEnabled: Boolean,
+    zenMode: Boolean,
+): Boolean = if (destination == NavDestination.WORLD) {
+    pocketModeEnabled || zenMode || !splitCockpitEnabled
+} else {
+    !sidePaneVisible
 }
