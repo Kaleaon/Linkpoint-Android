@@ -48,12 +48,15 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.audio.SoundChunkPlan
 import app.linkpoint.core.audio.SplitSoundChunk
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -80,11 +83,17 @@ data class SoundStudioMultiChunkExport(
     val loopPlayback: Boolean,
 )
 
-internal fun formatStudioTimestamp(seconds: Float): String {
-    val safeSec = seconds.coerceAtLeast(0f)
+internal fun formatStudioTimestamp(
+    seconds: Float,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String {
+    val safeSec = if (seconds.isFinite()) seconds.coerceAtLeast(0f) else 0f
     val mins = (safeSec / 60f).toInt()
     val remSec = safeSec - (mins * 60f)
-    return String.format(Locale.US, "%d:%04.1f", mins, remSec)
+    return LocaleFormatters.isolateLtr(
+        LocaleFormatters.format("%d:%04.1f", mins, remSec, locale = locale),
+        locale = locale,
+    )
 }
 
 @Composable
@@ -145,6 +154,7 @@ internal fun SoundStudioWaveformScrubber(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             shape = look.tileShape,
+            enabled = enabled,
             containerColor = cs.surfaceContainerLowest,
             modifier = Modifier
                 .fillMaxWidth()
@@ -187,8 +197,18 @@ internal fun SoundStudioWaveformScrubber(
                 ) {
                     val trackWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
                     val handleTouchWidthPx = with(density) { 48.dp.toPx() }
-                    val activeBarColor = cs.primary
-                    val inactiveBarColor = cs.onSurfaceVariant.copy(alpha = 0.35f)
+                    val highContrast = LocalHighContrastEnabled.current || look.highContrast
+                    val activeBarColor = ColorContrast.resolveNonTextAccent(
+                        candidate = cs.primary,
+                        backdrop = cs.surfaceContainerLowest,
+                        highContrast = highContrast,
+                    )
+                    val inactiveBarColor = ColorContrast.resolveNonTextAccent(
+                        candidate = cs.onSurfaceVariant,
+                        backdrop = cs.surfaceContainerLowest,
+                        preferredTintWeight = 0.35f,
+                        highContrast = highContrast,
+                    )
                     val selectionFillColor = cs.themedSurfaceTint(tint = cs.primary, alpha = 0.08f)
                     val dividerColor = cs.secondary
                     val playheadColor = cs.inverseSurface
@@ -458,6 +478,7 @@ internal fun SoundStudioAutoSplitCard(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
+        enabled = enabled,
         containerColor = cs.surfaceContainerLow,
         modifier = modifier
             .fillMaxWidth()

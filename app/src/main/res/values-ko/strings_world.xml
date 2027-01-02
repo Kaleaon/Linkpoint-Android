@@ -506,7 +506,6 @@
     <string name="world_action_arc_triage_jellydoll_active">젤리돌</string>
     <string name="world_action_arc_triage_near_limit">한도 근접</string>
     <string name="world_action_arc_triage_over_limit">한도 초과</string>
-    <string name="world_action_attach_blocked_rlva">RLVa에 의해 부착이 차단되었습니다</string>
     <string name="world_action_attached_object">%1$s을(를) 부착했습니다</string>
     <string name="world_action_backup_object_chip">오브젝트 내보내기</string>
     <string name="world_action_block_particle_owner">파티클 소유자 차단</string>
@@ -551,7 +550,6 @@
     <string name="world_action_stand_blocked_rlva">RLVa에 의해 일어서기가 차단됨</string>
     <string name="world_action_standing_up">일어서는 중</string>
     <string name="world_action_status_beacon_set">3D 비콘 설정됨</string>
-    <string name="world_action_status_detach_blocked_rlva">RLVa에 의해 분리가 차단됨</string>
     <string name="world_action_status_friend_request_sent">친구 요청 전송됨</string>
     <string name="world_action_status_take_copy_sent">복사본 가져오기 요청 전송됨</string>
     <string name="world_action_status_take_sent">가져오기 요청 전송됨</string>
@@ -2024,6 +2022,7 @@
     <string name="world_phototools_quality_battery_saver_note">배터리 절약 모드가 활성화되어 있는 동안 SSAO, TAA 및 SSR이 일시 중지됩니다.</string>
     <string name="world_phototools_quality_es2_note">SSAO, SSR 및 FXAA는 OpenGL ES 3.0+가 필요하며, OpenGL ES 2.0에서도 4x MSAA를 사용할 수 있습니다.</string>
     <string name="world_phototools_quality_gles_note">OpenGL ES 3.0에서 FXAA, 4x MSAA, SSAO 및 SSR이 활성화되며, TAA는 Filament PBR이 필요합니다.</string>
+    <string name="world_phototools_quality_governor_conserve_note">프레임 거버너가 절약 모드인 동안 SSAO, TAA 및 SSR이 일시 중지됩니다.</string>
     <string name="world_phototools_quality_overrides">Snapshot 품질 보증</string>
     <string name="world_phototools_quality_ssao_label">주변 불 (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">스냅 샷에 대한 부스트 반사 (동적 스카이 IBL 필요)</string>
@@ -2463,8 +2462,16 @@
     <string name="world_radial_pie_state_rlva_blocked">RLVa에 의해 차단됨</string>
     <string name="world_radial_pie_state_unavailable">사용 불가</string>
     <string name="world_radial_resident_fallback_id">주민 #%1$d</string>
+    <string name="world_render_metadata_lod">세부 수준 %1$s</string>
+    <string name="world_render_metadata_lod_high">3 (높음)</string>
+    <string name="world_render_metadata_lod_low">1 (낮음)</string>
+    <string name="world_render_metadata_lod_med">2 (중간)</string>
+    <string name="world_render_metadata_lod_min">0 (최소)</string>
     <string name="world_render_metadata_range_label">메타데이터 범위</string>
     <string name="world_render_metadata_section_title">렌더 메타데이터</string>
+    <string name="world_render_metadata_texture_density">%1$d 픽셀/m</string>
+    <string name="world_render_metadata_tris">%1$d 삼각형</string>
+    <string name="world_render_metadata_tris_k">%1$sk 삼각형</string>
     <string name="world_rlva_inventory_locked_message">활성 RLVa 세션으로 인해 현재 인벤토리 접근이 제한되어 있습니다.</string>
     <string name="world_rlva_location_locked_message">활성 RLVa 세션으로 인해 현재 지역 위치 정보가 숨겨져 있습니다.</string>
     <string name="world_rlva_location_locked_title">위치 숨겨짐</string>

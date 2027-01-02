@@ -209,6 +209,7 @@ private fun WorldRendererSceneSyncDelegate.prepareSyncObjectsFrame(
             drawDistanceMeters = skinDrawDist,
             baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
             baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
+            degradationPriority = budget.degradationPriority,
         )
         val effectiveMaxArc = effectiveMaxAvatarComplexity()
         lastEffectiveMaxAvatarComplexity = effectiveMaxArc

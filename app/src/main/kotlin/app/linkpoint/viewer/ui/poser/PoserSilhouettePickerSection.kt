@@ -33,6 +33,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -54,6 +55,8 @@ import app.linkpoint.core.scene.SilhouetteBoneLink
 import app.linkpoint.core.scene.SilhouetteJointNode
 import app.linkpoint.core.scene.SilhouettePoint2D
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -212,7 +215,11 @@ fun PoserSilhouettePickerSection(
                 },
                 value = { valueModifier ->
                     Text(
-                        text = stringResource(R.string.world_poser_modified_badge_legend, modifiedBones.size),
+                        text = pluralStringResource(
+                            R.plurals.world_poser_modified_badge_legend,
+                            modifiedBones.size,
+                            modifiedBones.size,
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.tertiary,
                         maxLines = 1,
@@ -343,19 +350,37 @@ private fun PoserBodySilhouetteCanvas(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val silhouetteBorderColor = look.wireframeInactiveBorderColor(cs)
     val symmetryAxisStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.dp)
     val silhouetteOutlineStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.2.dp)
     val ikEffectorStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.5.dp)
     val groundedRingStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.dp)
+    val boneLinkColor = remember(cs, highContrast) {
+        ColorContrast.resolveNonTextAccent(
+            candidate = cs.outline,
+            backdrop = cs.surfaceContainerHigh,
+            preferredTintWeight = 0.7f,
+            highContrast = highContrast,
+        )
+    }
+    val unselectedJointColor = remember(cs, highContrast) {
+        ColorContrast.resolveNonTextAccent(
+            candidate = cs.onSurfaceVariant,
+            backdrop = cs.surface,
+            preferredTintWeight = 0.65f,
+            highContrast = highContrast,
+        )
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val nodes = PoserBodySilhouetteMap.BODY_JOINTS
     val links = PoserBodySilhouetteMap.BODY_LINKS
     val bodyModifiedCount = remember(modifiedBones) {
         nodes.count { it.boneName in modifiedBones }
     }
-    val canvasCd = stringResource(
-        R.string.world_poser_silhouette_body_cd,
+    val canvasCd = pluralStringResource(
+        R.plurals.world_poser_silhouette_body_cd,
+        bodyModifiedCount,
         selectedBoneLabel,
         bodyModifiedCount,
     )
@@ -478,7 +503,7 @@ private fun PoserBodySilhouetteCanvas(
                 nodeByName = nodeByName,
                 width = w,
                 height = h,
-                color = cs.outline.copy(alpha = 0.7f),
+                color = boneLinkColor,
                 strokeWidth = 2.5.dp.toPx(),
             )
 
@@ -530,7 +555,7 @@ private fun PoserBodySilhouetteCanvas(
                         color = when {
                             isSelected -> cs.primary
                             isModified -> cs.tertiary
-                            else -> cs.onSurfaceVariant.copy(alpha = 0.65f)
+                            else -> unselectedJointColor
                         },
                         radius = r,
                         center = center,
@@ -565,8 +590,25 @@ private fun PoserBentoHandCanvas(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val silhouetteBorderColor = look.wireframeInactiveBorderColor(cs)
     val palmOutlineStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.3.dp)
+    val handBoneLinkColor = remember(cs, highContrast) {
+        ColorContrast.resolveNonTextAccent(
+            candidate = cs.outline,
+            backdrop = cs.surfaceContainerHigh,
+            preferredTintWeight = 0.75f,
+            highContrast = highContrast,
+        )
+    }
+    val handUnselectedJointColor = remember(cs, highContrast) {
+        ColorContrast.resolveNonTextAccent(
+            candidate = cs.onSurfaceVariant,
+            backdrop = cs.surface,
+            preferredTintWeight = 0.65f,
+            highContrast = highContrast,
+        )
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val nodes = remember(side) { PoserBodySilhouetteMap.handJointsFor(side) }
     val links = remember(side) { PoserBodySilhouetteMap.handLinksFor(side) }
@@ -574,8 +616,9 @@ private fun PoserBentoHandCanvas(
     val handModifiedCount = remember(nodes, modifiedBones) {
         nodes.count { it.boneName in modifiedBones }
     }
-    val canvasCd = stringResource(
-        R.string.world_poser_silhouette_hand_cd,
+    val canvasCd = pluralStringResource(
+        R.plurals.world_poser_silhouette_hand_cd,
+        handModifiedCount,
         sideLabel,
         selectedBoneLabel,
         handModifiedCount,
@@ -675,7 +718,7 @@ private fun PoserBentoHandCanvas(
                 nodeByName = nodeByName,
                 width = w,
                 height = h,
-                color = cs.outline.copy(alpha = 0.75f),
+                color = handBoneLinkColor,
                 strokeWidth = 2.4.dp.toPx(),
             )
 
@@ -696,7 +739,7 @@ private fun PoserBentoHandCanvas(
                     color = when {
                         isSelected -> cs.primary
                         isModified -> cs.tertiary
-                        else -> cs.onSurfaceVariant.copy(alpha = 0.65f)
+                        else -> handUnselectedJointColor
                     },
                     radius = r,
                     center = center,

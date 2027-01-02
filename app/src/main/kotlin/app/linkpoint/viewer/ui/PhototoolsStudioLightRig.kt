@@ -234,7 +234,11 @@ internal fun PhototoolsStudioLightRigSection(
         }
 
         // 5. Color Gel Accordion: Swatches + Hue & Tint Strength sliders
-        var gelExpanded by remember { mutableStateOf(false) }
+        var gelExpanded by rememberSaveable {
+            mutableStateOf(
+                isPhototoolsSubPanelSectionDefaultExpanded(PhototoolsSubPanelSectionIds.STUDIO_RIG_COLOR_GEL),
+            )
+        }
         ThemedAccordionSection(
             title = stringResource(R.string.world_phototools_studio_light_gel_label),
             expanded = gelExpanded,
@@ -348,7 +352,11 @@ internal fun PhototoolsStudioLightRigSection(
         }
 
         // 6. Per-slot Intensity, Thermal Notice, Distance, and Color Temperature Accordion
-        var slotTuningExpanded by remember { mutableStateOf(false) }
+        var slotTuningExpanded by rememberSaveable {
+            mutableStateOf(
+                isPhototoolsSubPanelSectionDefaultExpanded(PhototoolsSubPanelSectionIds.STUDIO_RIG_SLOT_TUNING),
+            )
+        }
         ThemedAccordionSection(
             title = stringResource(R.string.world_phototools_studio_light_intensity),
             expanded = slotTuningExpanded,
