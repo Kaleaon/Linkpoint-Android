@@ -72,6 +72,7 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SkinProgressStyleParityComposeRobolectricTest {
 
     @get:Rule
@@ -392,8 +393,8 @@ class SkinProgressStyleParityComposeRobolectricTest {
         assertEquals(expectedLcars.sliderSegmentHeight, look.lcars.sliderSegmentHeight)
         assertEquals(expectedLcars.sliderSegmentGap, look.lcars.sliderSegmentGap)
         assertEquals(expectedLcars.hudSurfaceBorderWidth, look.lcars.hudSurfaceBorderWidth)
-        assertEquals(LcarsChromeTokens.Default.progressCircularStrokeWidth, look.lcars.progressCircularStrokeWidth)
-        assertEquals(LcarsChromeTokens.Default.progressCircularMinStrokeWidth, look.lcars.progressCircularMinStrokeWidth)
+        assertEquals(expectedLcars.progressCircularStrokeWidth, look.lcars.progressCircularStrokeWidth)
+        assertEquals(expectedLcars.progressCircularMinStrokeWidth, look.lcars.progressCircularMinStrokeWidth)
         assertEquals(4.dp, LcarsChromeTokens.Default.progressCircularStrokeWidth)
         assertEquals(2.dp, LcarsChromeTokens.Default.progressCircularMinStrokeWidth)
         assertTrue(look.lcars.progressCircularStrokeWidth > look.lcars.progressCircularMinStrokeWidth)
@@ -690,7 +691,6 @@ class SkinProgressStyleParityComposeRobolectricTest {
         assertTrue("Rotation should advance when decorative motion is allowed (was $allowedRotation)", allowedRotation > 0f)
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun indeterminateSkinProgressIndicatorsStayStaticAndKeepSemanticsWhenDecorativeMotionDisallowed() {
         val packsToVerify = listOf(

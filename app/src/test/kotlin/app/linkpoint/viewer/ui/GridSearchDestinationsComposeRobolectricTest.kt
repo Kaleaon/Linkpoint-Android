@@ -76,7 +76,7 @@ class GridSearchDestinationsComposeRobolectricTest {
         val registry = ScreenSubViewRegistry()
         val ids = registry.entriesFor(ScreenSubViewRegistry.SCREEN_SEARCH).map { it.id }
         assertEquals(
-            listOf("destinations", "places", "land_sales", "events", "groups", "people", "classifieds"),
+            listOf("web", "destinations", "places", "land_sales", "events", "groups", "people", "classifieds"),
             ids,
         )
         assertEquals("places", registry.activeSubView(ScreenSubViewRegistry.SCREEN_SEARCH))
