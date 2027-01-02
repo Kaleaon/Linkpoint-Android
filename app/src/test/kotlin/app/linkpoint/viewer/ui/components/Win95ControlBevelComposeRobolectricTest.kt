@@ -1524,22 +1524,43 @@ class Win95ControlBevelComposeRobolectricTest {
             val extra = buildLinkpointExtraColors(palette, pack)
             val look = LookResolver.resolve(pack, cs, extra)
             val solidBorder = look.borderStroke(cs.primary)
+            val neutralOutlineBorder = BorderStroke(1.dp, cs.outline)
             val gradientBorder = BorderStroke(1.5.dp, Brush.linearGradient(listOf(cs.primary, cs.secondary)))
 
             assertTrue(
-                "$packKey must suppress solid caller border on opaque sharp-bevel surface",
+                "$packKey must suppress neutral outline border on opaque sharp-bevel surface",
+                shouldSuppressSharpBevelSurfaceBorder(
+                    look = look,
+                    border = neutralOutlineBorder,
+                    containerColor = look.cardSurface,
+                    colorScheme = cs,
+                ),
+            )
+            assertTrue(
+                "$packKey must suppress resting null border on opaque sharp-bevel surface",
+                shouldSuppressSharpBevelSurfaceBorder(
+                    look = look,
+                    border = null,
+                    containerColor = look.cardSurface,
+                    colorScheme = cs,
+                ),
+            )
+            assertFalse(
+                "$packKey must preserve explicit semantic border on opaque sharp-bevel surface",
                 shouldSuppressSharpBevelSurfaceBorder(
                     look = look,
                     border = solidBorder,
                     containerColor = look.cardSurface,
+                    colorScheme = cs,
                 ),
             )
             assertFalse(
                 "$packKey must preserve caller border on Color.Transparent container",
                 shouldSuppressSharpBevelSurfaceBorder(
                     look = look,
-                    border = solidBorder,
+                    border = neutralOutlineBorder,
                     containerColor = Color.Transparent,
+                    colorScheme = cs,
                 ),
             )
             assertFalse(
@@ -1548,24 +1569,27 @@ class Win95ControlBevelComposeRobolectricTest {
                     look = look,
                     border = gradientBorder,
                     containerColor = look.cardSurface,
+                    colorScheme = cs,
                 ),
             )
             assertFalse(
                 "$packKey must preserve caller border when allowRuleBorderRouting is false",
                 shouldSuppressSharpBevelSurfaceBorder(
                     look = look,
-                    border = solidBorder,
+                    border = neutralOutlineBorder,
                     containerColor = look.cardSurface,
                     allowRuleBorderRouting = false,
+                    colorScheme = cs,
                 ),
             )
             assertFalse(
                 "$packKey must preserve caller border when allowSurfaceTreatment is false",
                 shouldSuppressSharpBevelSurfaceBorder(
                     look = look,
-                    border = solidBorder,
+                    border = neutralOutlineBorder,
                     containerColor = look.cardSurface,
                     allowSurfaceTreatment = false,
+                    colorScheme = cs,
                 ),
             )
             assertFalse(
@@ -1573,67 +1597,97 @@ class Win95ControlBevelComposeRobolectricTest {
                 shouldSuppressSharpBevelSurfaceBorder(
                     look = look,
                     useDefaultBorder = false,
-                    border = solidBorder,
+                    border = neutralOutlineBorder,
                     containerColor = look.cardSurface,
+                    colorScheme = cs,
                 ),
             )
 
             for (role in ThemedSurfaceRole.entries) {
-                val (styleWithBorder, policyWithBorder) = resolveThemedSurfacePolicy(
+                val (styleWithOutline, policyWithOutline) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = role,
+                    border = neutralOutlineBorder,
+                )
+                assertNull("$packKey $role resolveThemedSurfaceStyle must suppress neutral outline border", styleWithOutline.border)
+                assertNull("$packKey $role resolveThemedSurfacePolicy must suppress neutral outline border", policyWithOutline.surfaceBorder)
+
+                val (styleWithOutlineColor, policyWithOutlineColor) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = role,
+                    borderColor = cs.outlineVariant,
+                )
+                assertNull("$packKey $role resolveThemedSurfaceStyle must suppress neutral outlineVariant borderColor", styleWithOutlineColor.border)
+                assertNull("$packKey $role resolveThemedSurfacePolicy must suppress neutral outlineVariant borderColor", policyWithOutlineColor.surfaceBorder)
+
+                val (styleWithSemanticBorder, policyWithSemanticBorder) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = cs,
                     glassEnabled = true,
                     role = role,
                     border = solidBorder,
                 )
-                assertNull("$packKey $role resolveThemedSurfaceStyle must suppress solid border", styleWithBorder.border)
-                assertNull("$packKey $role resolveThemedSurfacePolicy must suppress solid border", policyWithBorder.surfaceBorder)
-
-                val (styleWithBorderColor, policyWithBorderColor) = resolveThemedSurfacePolicy(
-                    look = look,
-                    colorScheme = cs,
-                    glassEnabled = true,
-                    role = role,
-                    borderColor = cs.primary,
-                )
-                assertNull("$packKey $role resolveThemedSurfaceStyle must suppress borderColor", styleWithBorderColor.border)
-                assertNull("$packKey $role resolveThemedSurfacePolicy must suppress borderColor", policyWithBorderColor.surfaceBorder)
+                assertNotNull("$packKey $role resolveThemedSurfaceStyle must preserve semantic border", styleWithSemanticBorder.border)
+                assertNotNull("$packKey $role resolveThemedSurfacePolicy must preserve semantic border", policyWithSemanticBorder.surfaceBorder)
 
                 val directStyle = resolveThemedSurfaceStyle(
                     look = look,
                     colorScheme = cs,
                     role = role,
-                    border = solidBorder,
+                    border = neutralOutlineBorder,
                 )
-                assertNull("$packKey $role direct resolveThemedSurfaceStyle must suppress solid border", directStyle.border)
+                assertNull("$packKey $role direct resolveThemedSurfaceStyle must suppress neutral outline border", directStyle.border)
             }
 
-            val cardPolicyBorder = resolveThemedCardSurfacePolicy(
+            val cardPolicyOutline = resolveThemedCardSurfacePolicy(
                 look = look,
                 colorScheme = cs,
                 glassEnabled = true,
-                border = solidBorder,
+                border = neutralOutlineBorder,
             )
-            assertNull("$packKey resolveThemedCardSurfacePolicy must suppress solid border", cardPolicyBorder.surfaceBorder)
+            assertNull("$packKey resolveThemedCardSurfacePolicy must suppress neutral outline border", cardPolicyOutline.surfaceBorder)
 
-            val cardPolicyBorderColor = resolveThemedCardSurfacePolicy(
+            val cardPolicyOutlineColor = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                borderColor = cs.outline,
+            )
+            assertNull("$packKey resolveThemedCardSurfacePolicy must suppress neutral outline borderColor", cardPolicyOutlineColor.surfaceBorder)
+
+            val cardPolicySemantic = resolveThemedCardSurfacePolicy(
                 look = look,
                 colorScheme = cs,
                 glassEnabled = true,
                 borderColor = cs.primary,
             )
-            assertNull("$packKey resolveThemedCardSurfacePolicy must suppress borderColor", cardPolicyBorderColor.surfaceBorder)
+            assertNotNull("$packKey resolveThemedCardSurfacePolicy must preserve semantic borderColor", cardPolicySemantic.surfaceBorder)
 
             val directBackdropPolicy = resolveThemedSurfaceBackdropPolicy(
                 surfaceTreatment = SurfaceTreatment.BEVEL,
                 colorScheme = cs,
                 glassEnabled = true,
                 resolvedContainerColor = look.cardSurface,
-                defaultBorder = solidBorder,
+                defaultBorder = neutralOutlineBorder,
+                callerBorder = neutralOutlineBorder,
+                isSharpBevel = true,
+            )
+            assertNull("$packKey resolveThemedSurfaceBackdropPolicy must suppress neutral sharp-bevel border", directBackdropPolicy.surfaceBorder)
+
+            val directSemanticBackdropPolicy = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = SurfaceTreatment.BEVEL,
+                colorScheme = cs,
+                glassEnabled = true,
+                resolvedContainerColor = look.cardSurface,
+                defaultBorder = neutralOutlineBorder,
                 callerBorder = solidBorder,
                 isSharpBevel = true,
             )
-            assertNull("$packKey resolveThemedSurfaceBackdropPolicy must suppress solid sharp-bevel border", directBackdropPolicy.surfaceBorder)
+            assertEquals("$packKey resolveThemedSurfaceBackdropPolicy must preserve semantic sharp-bevel border", solidBorder, directSemanticBackdropPolicy.surfaceBorder)
 
             // Preserved cases: transparent container, non-solid brush, opt-out routing, disabled treatment.
             val (transparentStyle, transparentPolicy) = resolveThemedSurfacePolicy(
@@ -1707,18 +1761,34 @@ class Win95ControlBevelComposeRobolectricTest {
                 border = solidBorder,
             )
             assertEquals("$packKey resolveThemedSurfaceStyle must keep solid border", solidBorder, style.border)
-            if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
-                assertNull("$packKey FROSTED with glass on must continue routing solid border to rim", policyGlassOn.surfaceBorder)
-                assertEquals("$packKey FROSTED rim color must match caller border", cs.primary, policyGlassOn.frostedRimBorderColor)
-                val (_, policyGlassOff) = resolveThemedSurfacePolicy(
-                    look = look,
-                    colorScheme = cs,
-                    glassEnabled = false,
-                    border = solidBorder,
-                )
-                assertEquals("$packKey FROSTED with glass off must keep surfaceBorder", solidBorder, policyGlassOff.surfaceBorder)
-            } else {
-                assertEquals("$packKey resolveThemedSurfacePolicy must keep solid border", solidBorder, policyGlassOn.surfaceBorder)
+            when (look.surfaceTreatment) {
+                SurfaceTreatment.FROSTED -> {
+                    assertNull("$packKey FROSTED with glass on must continue routing solid border to rim", policyGlassOn.surfaceBorder)
+                    assertEquals("$packKey FROSTED rim color must match caller border", cs.primary, policyGlassOn.frostedRimBorderColor)
+                    val (_, policyGlassOff) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = false,
+                        border = solidBorder,
+                    )
+                    assertEquals("$packKey FROSTED with glass off must keep surfaceBorder", solidBorder, policyGlassOff.surfaceBorder)
+                }
+
+                SurfaceTreatment.GLOSS -> {
+                    assertNull("$packKey GLOSS with glass on must continue routing solid border to gloss rim", policyGlassOn.surfaceBorder)
+                    assertEquals("$packKey GLOSS rim color must match caller border", cs.primary, policyGlassOn.glossRimBorderColor)
+                    val (_, policyGlassOff) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = false,
+                        border = solidBorder,
+                    )
+                    assertEquals("$packKey GLOSS with glass off must keep surfaceBorder", solidBorder, policyGlassOff.surfaceBorder)
+                }
+
+                else -> {
+                    assertEquals("$packKey resolveThemedSurfacePolicy must keep solid border", solidBorder, policyGlassOn.surfaceBorder)
+                }
             }
 
             val cardPolicy = resolveThemedCardSurfacePolicy(
@@ -2007,17 +2077,31 @@ class Win95ControlBevelComposeRobolectricTest {
                     startLayoutInfo = childNode.layoutInfo,
                     stopAt = hostNode.layoutInfo,
                 )
-                val bevelCount = collectBevelElementsOnChain(
+                val bevels = collectBevelElementsOnChain(
                     innerNode = childNode,
                     stopAt = hostNode.layoutInfo,
-                ).size
+                )
+                val bevelCount = bevels.size
+                val preservesSemanticSurfaceBorder = hostTag in setOf(
+                    "surface_border_host",
+                    "surface_border_color_host",
+                    "card_border_host",
+                    "card_border_color_host",
+                    "clickable_surface_host",
+                )
 
                 if (isSharpRetro) {
-                    assertEquals("$packKey $hostTag must suppress flat BorderModifier over 3D bevel", 0, borderCount)
-                    assertEquals("$packKey $hostTag must retain Bevel3DFrameElement", 1, bevelCount)
+                    if (preservesSemanticSurfaceBorder) {
+                        assertTrue("$packKey $hostTag must preserve semantic BorderModifier around inset 3D bevel", borderCount >= 1)
+                        assertEquals("$packKey $hostTag must retain Bevel3DFrameElement", 1, bevelCount)
+                        assertTrue("$packKey $hostTag must inset Bevel3DFrameElement inside semantic border", bevels.single().outerInset > 0.dp)
+                    } else {
+                        assertEquals("$packKey $hostTag must suppress flat BorderModifier over 3D bevel", 0, borderCount)
+                        assertEquals("$packKey $hostTag must retain Bevel3DFrameElement", 1, bevelCount)
+                    }
                 } else {
                     assertEquals("$packKey $hostTag must not install sharp Bevel3DFrameElement", 0, bevelCount)
-                    val routedToFrostedRim = packKey == "liquid_glass" && hostTag in setOf(
+                    val routedToShaderRim = (packKey == "liquid_glass" || packKey == "frutiger_aero") && hostTag in setOf(
                         "surface_border_host",
                         "surface_border_color_host",
                         "card_border_host",
@@ -2025,7 +2109,7 @@ class Win95ControlBevelComposeRobolectricTest {
                         "clickable_surface_host",
                         "button_outlined_host",
                     )
-                    if (!routedToFrostedRim) {
+                    if (!routedToShaderRim) {
                         assertTrue("$packKey $hostTag must retain caller BorderModifier", borderCount >= 1)
                     }
                 }
