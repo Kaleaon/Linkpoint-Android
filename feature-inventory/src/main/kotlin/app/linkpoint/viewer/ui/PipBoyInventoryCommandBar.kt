@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventorySearchScope
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
@@ -133,6 +134,7 @@ fun PipBoyInventoryCommandBar(
     onUndo: () -> Unit = {},
     onRedo: () -> Unit = {},
     onFilterQueryChange: (String) -> Unit,
+    onSearchScopeChange: (InventorySearchScope) -> Unit = {},
     onRecentWindowChange: (RecentTimeWindow) -> Unit,
     onToggleDemosOnly: () -> Unit,
     onRequestDemoTrash: (InventoryActionLogic.DemoTrashPlan) -> Unit,
@@ -160,8 +162,6 @@ fun PipBoyInventoryCommandBar(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
     val contrastTokens = remember(cs, lp.isLight, lp.trackOutline, look.highContrast) {
         resolvePipBoyRuntimeContrastTokens(
             colorScheme = cs,
@@ -226,7 +226,7 @@ fun PipBoyInventoryCommandBar(
             .fillMaxWidth()
             .background(cs.surface),
     ) {
-        val findActive = searchExpanded || filterQuery.isNotBlank()
+        val findActive = searchExpanded || filterQuery.isNotBlank() || filterState.searchScope != InventorySearchScope.ALL
         val findLabel = stringResource(FeatureInventoryR.string.inventory_pipboy_cmd_find)
         val sortLabel = stringResource(
             if (sortOrder == InventorySortOrder.NEWEST_FIRST) {
@@ -446,54 +446,16 @@ fun PipBoyInventoryCommandBar(
             }
         }
 
-        if (searchExpanded || filterQuery.isNotBlank()) {
-            ThemedTextField(
-                value = filterQuery,
-                onValueChange = onFilterQueryChange,
-                enabled = !mutationBusy,
-                accessibilityLabel = stringResource(ViewerResourceBridge.stringResByName("offline_hub_inventory_search_label", "Search inventory")),
-                placeholder = {
-                    val allFoldersIndexed = !crawlProgress.isCrawling &&
-                        crawlProgress.totalFolders > 0 &&
-                        crawlProgress.loadedFolders >= crawlProgress.totalFolders
-                    val placeholderRes = if (allFoldersIndexed) {
-                        ViewerResourceBridge.stringResByName("inventory_search_placeholder", "Search all inventory…")
-                    } else {
-                        ViewerResourceBridge.stringResByName("social_info_search_loaded_folders_items", "Search loaded folders & items…")
-                    }
-                    Text(
-                        text = stringResource(placeholderRes),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (filterQuery.isNotEmpty()) {
-                        ThemedIconButton(
-                            onClick = onClearSearchAndFilters,
-                            enabled = !mutationBusy,
-                        ) {
-                            Icon(
-                                LinkpointIcons.Action.ClearInput,
-                                contentDescription = stringResource(ViewerResourceBridge.stringResByName("inventory_share_clear_search_cd", "Clear search")),
-                            )
-                        }
-                    }
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(
-                    onSearch = {
-                        keyboardController?.hide()
-                        focusManager.clearFocus()
-                    },
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("inventory_search_input"),
+        if (findActive) {
+            PipBoyExpandedSearchSection(
+                host = host,
+                crawlProgress = crawlProgress,
+                filterQuery = filterQuery,
+                selectedScope = filterState.searchScope,
+                mutationBusy = mutationBusy,
+                onFilterQueryChange = onFilterQueryChange,
+                onSearchScopeChange = onSearchScopeChange,
+                onClearSearchAndFilters = onClearSearchAndFilters,
             )
         }
 
@@ -630,6 +592,74 @@ fun PipBoyInventoryCommandBar(
 
         ThemedHorizontalDivider(thickness = ruleWidth, color = contrastTokens.sectionDivider)
     }
+}
+
+@Composable
+private fun PipBoyExpandedSearchSection(
+    host: ViewerHost,
+    crawlProgress: InventoryCrawlProgress,
+    filterQuery: String,
+    selectedScope: InventorySearchScope,
+    mutationBusy: Boolean,
+    onFilterQueryChange: (String) -> Unit,
+    onSearchScopeChange: (InventorySearchScope) -> Unit,
+    onClearSearchAndFilters: () -> Unit,
+) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    ThemedTextField(
+        value = filterQuery,
+        onValueChange = onFilterQueryChange,
+        enabled = !mutationBusy,
+        accessibilityLabel = stringResource(ViewerResourceBridge.stringResByName("offline_hub_inventory_search_label", "Search inventory")),
+        placeholder = {
+            val allFoldersIndexed = !crawlProgress.isCrawling &&
+                crawlProgress.totalFolders > 0 &&
+                crawlProgress.loadedFolders >= crawlProgress.totalFolders
+            val placeholderRes = if (allFoldersIndexed) {
+                ViewerResourceBridge.stringResByName("inventory_search_placeholder", "Search all inventory…")
+            } else {
+                ViewerResourceBridge.stringResByName("social_info_search_loaded_folders_items", "Search loaded folders & items…")
+            }
+            Text(
+                text = stringResource(placeholderRes),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+        trailingIcon = {
+            if (filterQuery.isNotEmpty()) {
+                ThemedIconButton(
+                    onClick = onClearSearchAndFilters,
+                    enabled = !mutationBusy,
+                ) {
+                    Icon(
+                        LinkpointIcons.Action.ClearInput,
+                        contentDescription = stringResource(ViewerResourceBridge.stringResByName("inventory_share_clear_search_cd", "Clear search")),
+                    )
+                }
+            }
+        },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(
+            onSearch = {
+                keyboardController?.hide()
+                focusManager.clearFocus()
+            },
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
+            .worldTextInputFocus(host.worldInput)
+            .testTag("inventory_search_input"),
+    )
+    InventorySearchScopeChipStrip(
+        selectedScope = selectedScope,
+        enabled = !mutationBusy,
+        onSelectScope = onSearchScopeChange,
+    )
 }
 
 @Composable
