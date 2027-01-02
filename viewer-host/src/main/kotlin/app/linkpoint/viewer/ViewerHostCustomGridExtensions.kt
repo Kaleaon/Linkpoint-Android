@@ -11,6 +11,7 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.ProbedGridInfo
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
+import app.linkpoint.viewer.data.ExplorationPassportStore
 import app.linkpoint.viewer.data.GroupNoticeComposerStore
 import app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
 import app.linkpoint.viewer.data.GroupTitleRegionRuleStore
@@ -413,9 +414,17 @@ internal suspend fun ViewerHost.refreshCustomGridImpl(
 internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
     gridCacheKey: String,
     exclusiveScopesToPurge: Set<String> = emptySet(),
+    accountIdentitiesToEvict: Set<String> = emptySet(),
     legacyGridKey: String? = null,
     clearDiskCache: () -> Unit = { caches.clearGrid(gridCacheKey) },
 ) {
+    teardownAccountAndGridSideEffects(
+        accountScopes = exclusiveScopesToPurge,
+        accountIdentities = accountIdentitiesToEvict,
+        gridCacheKey = gridCacheKey,
+        clearRecentPeople = true,
+        syncNotificationGroups = false,
+    )
     cancelPendingAppSearchSyncsForGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, gridCacheKey)) {
@@ -443,6 +452,12 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
     }
     val _ = snapshotJournalStore.clearGrid(gridCacheKey)
     val _ = spatialPinStore.clearGrid(gridCacheKey)
+    val _ = explorationPassportStore.clearGrid(gridCacheKey)
+    for (accountScope in exclusiveScopesToPurge) {
+        if (!ExplorationPassportStore.matchesGrid(accountScope, gridCacheKey)) {
+            val _ = explorationPassportStore.clearAccount(accountScope)
+        }
+    }
     val _ = incidentEvidenceLockerStore.clearGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         val _ = incidentEvidenceLockerStore.clearAccount(accountScope)
@@ -584,6 +599,8 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
         val removedCacheKeyInUse = updated.any { GridCacheKey.fromGrid(it) == removedCacheKey } ||
             Grid.ALL.any { GridCacheKey.fromGrid(it) == removedCacheKey }
         val affectedScopes = LinkedHashSet<String>()
+        val affectedIdentities = LinkedHashSet<String>()
+        val removedAccountToneUris = LinkedHashSet<String>()
         val legacyChatKeysByScope = LinkedHashMap<String, String>()
         for (profile in existingSavedAccounts) {
             val profileGrid = profile.gridKey.trim().lowercase(Locale.US)
@@ -595,6 +612,10 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
             if (removedProfile) {
                 val accountScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName, existingCustomGrids)
                 val _ = affectedScopes.add(accountScope)
+                val _ = affectedIdentities.add(profile.normalizedIdentity())
+                profile.notificationToneUri?.trim()?.takeIf(String::isNotEmpty)?.let { uri ->
+                    val _ = removedAccountToneUris.add(uri)
+                }
                 val cleanGrid = profile.gridKey.trim()
                 val cleanName = profile.residentName.trim()
                 if (cleanGrid.isNotEmpty() && cleanName.isNotEmpty()) {
@@ -605,11 +626,11 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
         val survivingScopes = remainingSavedAccounts.mapTo(LinkedHashSet()) { profile ->
             prefs.canonicalAccountScope(profile.gridKey, profile.residentName, updated)
         }
-        val exclusiveScopesToPurge = if (removedCacheKeyInUse) {
-            affectedScopes - survivingScopes
-        } else {
-            affectedScopes
+        val survivingIdentities = remainingSavedAccounts.mapTo(LinkedHashSet()) { profile ->
+            profile.normalizedIdentity()
         }
+        val exclusiveScopesToPurge = affectedScopes - survivingScopes
+        val exclusiveIdentitiesToPurge = affectedIdentities - survivingIdentities
         if (retainedMatchesKey || (!removedCacheKeyInUse && retainedMatchesDeleted)) {
             retainedGrid = null
         }
@@ -626,9 +647,22 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
             }
         }
         savedAccounts.value = remainingSavedAccounts
+        if (exclusiveScopesToPurge.isNotEmpty() || existingSavedAccounts != remainingSavedAccounts) {
+            toneRequestCoordinator.reconcileAccountNotificationChannels(
+                candidateRetiredAccountScopes = exclusiveScopesToPurge,
+                previousAccountToneUris = removedAccountToneUris,
+            )
+        }
         refreshActiveGrid()
         savedPasswordCount.value = prefs.savedPasswordCount()
         cachedFavoritesRevision.value += 1L
+        teardownAccountAndGridSideEffects(
+            accountScopes = exclusiveScopesToPurge,
+            accountIdentities = exclusiveIdentitiesToPurge,
+            gridCacheKey = if (removedCacheKeyInUse) null else removedCacheKey,
+            clearRecentPeople = true,
+            syncNotificationGroups = true,
+        )
         if (wasSelectedGrid || (!removedCacheKeyInUse && wasActiveGrid)) {
             reloadGridScopedPrefs(prefs.activeGridCacheKey, prefs.gridKey)
         }
@@ -652,6 +686,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 val _ = outfitLookbookStore.clearAccount(accountScope)
                                 val _ = snapshotJournalStore.clearAccount(accountScope)
                                 val _ = spatialPinStore.clearAccount(accountScope)
+                                val _ = explorationPassportStore.clearAccount(accountScope)
                                 val _ = incidentEvidenceLockerStore.clearAccount(accountScope)
                                 val _ = scriptDialogShortcutsStore.clearAccount(accountScope)
                                 val _ = gestureSoundboardStore.clearAccount(accountScope)
@@ -703,6 +738,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 purgeUnusedGridStorageLocked(
                                     gridCacheKey = removedCacheKey,
                                     exclusiveScopesToPurge = exclusiveScopesToPurge,
+                                    accountIdentitiesToEvict = exclusiveIdentitiesToPurge,
                                     legacyGridKey = cleanKey,
                                     clearDiskCache = { caches.clearGrid(removedCacheKey) },
                                 )

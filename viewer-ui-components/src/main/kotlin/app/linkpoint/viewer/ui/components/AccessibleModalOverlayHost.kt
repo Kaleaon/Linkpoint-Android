@@ -112,6 +112,7 @@ fun AccessibleModalOverlayHost(
     val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
         SoftKeyAction(
             label = defaultOverlayCloseLabel,
+            // ui-audio-primitive: handleDismiss emits modal close transition audio
             sound = null,
             allowDuringTextInput = true,
             onInvoke = handleDismiss,

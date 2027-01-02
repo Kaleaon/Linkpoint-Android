@@ -227,9 +227,13 @@ object LookResolver {
 
     /**
      * Resolves semantic focus ring stroke style from [LayoutPack.look], matching
-     * `[data-card-look="bevel"][data-head-look="titlebar"]` in `linkpoint-design`.
+     * `[data-card-look="bevel"][data-head-look="titlebar"]` in `linkpoint-design`, while
+     * enforcing [FocusRingStyle.SOLID] in High Contrast mode.
      */
-    fun focusRingStyleFor(layout: LayoutPack): FocusRingStyle = if (layout.look.card == CardStyle.BEVEL && layout.look.head == HeadStyle.TITLEBAR) {
+    fun focusRingStyleFor(
+        layout: LayoutPack,
+        highContrast: Boolean = false,
+    ): FocusRingStyle = if (!highContrast && layout.look.card == CardStyle.BEVEL && layout.look.head == HeadStyle.TITLEBAR) {
         FocusRingStyle.DOTTED
     } else {
         FocusRingStyle.SOLID
@@ -689,12 +693,14 @@ object LookResolver {
         isChamfer: Boolean = false,
         flatOverlayChrome: Boolean = false,
         chamferMode: ChamferMode? = null,
+        layout: LayoutPack? = null,
     ): ResolvedDesktopMenuBarChrome = resolveDesktopMenuBarChromeInternal(
         desktopAdaptation = desktopAdaptation,
         isSharpBevel = isSharpBevel,
         isChamfer = isChamfer,
         flatOverlayChrome = flatOverlayChrome,
         chamferMode = chamferMode,
+        layout = layout,
     )
 
     /**
@@ -1214,7 +1220,7 @@ object LookResolver {
             retroControlBevel = retroControlBevelFor(layout),
             focusRingColor = focusRingColor,
             focusRingHaloColor = focusRingHaloColor,
-            focusRingStyle = focusRingStyleFor(layout),
+            focusRingStyle = focusRingStyleFor(layout, highContrast = highContrast),
             focusRingExtraInset = focusRingExtraInsetFor(layout),
             liquidGlassForeground = liquidGlassForeground,
             liquidGlassSecondaryForeground = liquidGlassSecondaryForeground,

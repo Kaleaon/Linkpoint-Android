@@ -2093,7 +2093,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         steps = json.loads(proc.stdout)
 
         expected_sha = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-        expected_key = "gradle-build-cache-v2-${{ runner.os }}-app-build-${{ needs.verify.outputs.target_sha }}-${{ github.run_attempt }}"
+        expected_key = "gradle-build-cache-v2-${{ runner.os }}-app-build-publish-${{ needs.verify.outputs.target_sha }}-${{ github.run_attempt }}"
         expected_save_key = "gradle-build-cache-v2-${{ runner.os }}-app-build-publish-${{ needs.verify.outputs.target_sha }}-${{ github.run_attempt }}"
 
         setup_gradle_steps = [
@@ -2170,8 +2170,12 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertEqual(
             restore_keys,
             [
+                "gradle-build-cache-v2-${{ runner.os }}-app-build-publish-${{ needs.verify.outputs.target_sha }}-",
+                "gradle-build-cache-v2-${{ runner.os }}-app-build-${{ needs.verify.outputs.target_sha }}-",
+                "gradle-build-cache-v2-${{ runner.os }}-app-build-publish-",
                 "gradle-build-cache-v2-${{ runner.os }}-app-build-",
                 "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                "gradle-build-cache-v2-${{ runner.os }}-lib-debug-",
                 "gradle-build-cache-v2-${{ runner.os }}-core-",
             ],
         )

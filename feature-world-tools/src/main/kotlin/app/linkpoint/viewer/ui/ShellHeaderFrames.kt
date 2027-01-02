@@ -80,8 +80,10 @@ import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHeaderSoundIndicator
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
@@ -354,6 +356,7 @@ fun ShellCompactHeaderOverflowMenu(
         .takeIf { it.isNotEmpty() }
         ?.joinToString(", ")
 
+    val performUiAudio = rememberUiAudioPerformer()
     val headerActions = buildList {
         if (guestHandoffActive) {
             add(
@@ -362,7 +365,6 @@ fun ShellCompactHeaderOverflowMenu(
                     icon = LinkpointIcons.System.Locked,
                     onClick = onUnlockGuestHandoff,
                     testTag = "topbar_guest_handoff_unlock_menu_item",
-                    playInteractionSound = false,
                 ),
             )
         }
@@ -379,6 +381,7 @@ fun ShellCompactHeaderOverflowMenu(
                     }
                 },
                 testTag = "topbar_sound_sheet_menu_item",
+                // ui-audio-quiet: sound sheet emits modal transition audio
                 playInteractionSound = false,
             ),
         )
@@ -386,7 +389,12 @@ fun ShellCompactHeaderOverflowMenu(
             OverflowMenuAction(
                 label = soundLabel,
                 icon = soundIcon,
-                onClick = { state.host.toggleMasterMute() },
+                onClick = {
+                    state.host.toggleMasterMute()
+                    if (!state.host.audioSettings.value.masterMuted) {
+                        performUiAudio(UiInteractionSound.TOGGLE_ON)
+                    }
+                },
                 testTag = "topbar_sound_mute_menu_item",
                 playInteractionSound = false,
             ),
@@ -398,7 +406,6 @@ fun ShellCompactHeaderOverflowMenu(
                     icon = LinkpointIcons.Inventory.Object,
                     onClick = { state.host.setPocketModeEnabled(!pocketModeEnabled) },
                     testTag = "topbar_pocket_mode_menu_item",
-                    playInteractionSound = false,
                 ),
             )
         }
@@ -409,7 +416,6 @@ fun ShellCompactHeaderOverflowMenu(
                     icon = LinkpointIcons.System.PermissionsShield,
                     onClick = onTapPrivacyShield,
                     testTag = "topbar_privacy_shield_menu_item",
-                    playInteractionSound = false,
                 ),
             )
         }
@@ -421,6 +427,7 @@ fun ShellCompactHeaderOverflowMenu(
                         icon = LinkpointIcons.Avatar.AccountCircle,
                         onClick = openAccountHub,
                         testTag = "topbar_account_hub_menu_item",
+                        // ui-audio-quiet: account hub sheet emits modal transition audio
                         playInteractionSound = false,
                     ),
                 )
@@ -431,6 +438,7 @@ fun ShellCompactHeaderOverflowMenu(
                     icon = LinkpointIcons.System.Wallet,
                     onClick = state.onOpenBalance,
                     testTag = "topbar_balance_pill",
+                    // ui-audio-quiet: balance dialog emits modal transition audio
                     playInteractionSound = false,
                 ),
             )
@@ -440,6 +448,7 @@ fun ShellCompactHeaderOverflowMenu(
                     icon = LinkpointIcons.Comms.Notifications,
                     onClick = state.host::openNotificationDrawer,
                     testTag = "topbar_notifications_menu_item",
+                    // ui-audio-quiet: notification drawer emits modal transition audio
                     playInteractionSound = false,
                 ),
             )
@@ -449,6 +458,7 @@ fun ShellCompactHeaderOverflowMenu(
                     icon = LinkpointIcons.System.ThemeStudio,
                     onClick = state.onOpenAppearance,
                     testTag = "topbar_appearance_button",
+                    // ui-audio-quiet: appearance sheet emits modal transition audio
                     playInteractionSound = false,
                 ),
             )
@@ -458,6 +468,7 @@ fun ShellCompactHeaderOverflowMenu(
                     icon = LinkpointIcons.Avatar.AccountCircle,
                     onClick = state.onOpenMyProfile,
                     testTag = "topbar_my_profile_button",
+                    // ui-audio-quiet: profile sheet emits modal transition audio
                     playInteractionSound = false,
                 ),
             )
@@ -468,6 +479,7 @@ fun ShellCompactHeaderOverflowMenu(
                     onClick = { showLogoutConfirm = true },
                     destructive = true,
                     testTag = "topbar_logout_button",
+                    // ui-audio-quiet: logout confirmation dialog emits modal transition audio
                     playInteractionSound = false,
                 ),
             )
@@ -508,6 +520,7 @@ fun ShellCompactHeaderOverflowMenu(
                     contentColor = statusContentColor,
                     applySurfaceTreatment = false,
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = false,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier

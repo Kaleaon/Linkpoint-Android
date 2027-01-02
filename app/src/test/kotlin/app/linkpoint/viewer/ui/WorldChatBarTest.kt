@@ -28,10 +28,10 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.terrain.TerrainPatch
-import app.linkpoint.viewer.readAppLocaleCatalogText
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
 import app.linkpoint.viewer.theme.Palettes
@@ -457,7 +457,9 @@ class WorldChatBarTest {
     fun worldChatBarWiresVoiceDictationControlsAndManifestQuery() {
         val chatBar = readUiPackageSource()
         val manifest = readAppTestSource("src/main/AndroidManifest.xml")
-        val settings = readAppTestSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
+        val settings = KotlinPackageSourceLookup.readAppSource(
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsChatAndPrivacySections.kt",
+        )
 
         assertTrue("WorldChatBar must create ChatVoiceDictationController", chatBar.contains("ChatVoiceDictationController("))
         assertTrue("WorldChatBar must gate mic button on recognition availability", chatBar.contains("isRecognitionAvailable("))
@@ -651,7 +653,7 @@ class WorldChatBarTest {
         val chatBar = readUiPackageSource()
         val worldChatBarBlock = readUiDeclaration("WorldChatBar")
         val miniFeed = readAppTestSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatMiniFeed.kt")
-        val stringsWorld = readAppLocaleCatalogText("src/main/res/values/strings_world.xml")
+        val stringsWorld = KotlinPackageSourceLookup.readAppSource("feature-social/src/main/res/values/strings.xml")
 
         assertTrue("WorldChatBar must collect unreadLocalChat", chatBar.contains("host.session.unreadLocalChat.collectAsStateWithLifecycle()"))
         assertFalse("WorldChatBar must not collect aggregate chatUnreadState at root", "host.session.chatUnreadState" in worldChatBarBlock)
@@ -1145,7 +1147,8 @@ class WorldChatBarTest {
         )
         assertTrue(focusedPolicy.useShaderBackdrop)
         assertEquals(Color.Transparent, focusedPolicy.surfaceColor)
-        assertEquals(focusedAero.border, focusedPolicy.surfaceBorder)
+        assertNull(focusedPolicy.surfaceBorder)
+        assertEquals((focusedAero.border?.brush as? SolidColor)?.value, focusedPolicy.glossRimBorderColor)
 
         // Glass disabled: falls back to non-shader container and preserves unfocused/focused borders.
         val noGlassAero = resolveWorldChatBarSurfaceConfig(
@@ -1397,7 +1400,16 @@ class WorldChatBarTest {
                         glassEnabled,
                         policy.useShaderBackdrop,
                     )
-                    assertEquals("$tag chat bar ThemedSurface border must match config", config.border, policy.surfaceBorder)
+                    if (glassEnabled) {
+                        assertNull("$tag glass-on chat bar routes solid border to glossRimBorderColor", policy.surfaceBorder)
+                        assertEquals(
+                            "$tag glass-on chat bar glossRimBorderColor must match config",
+                            (config.border?.brush as? SolidColor)?.value,
+                            policy.glossRimBorderColor,
+                        )
+                    } else {
+                        assertEquals("$tag chat bar ThemedSurface border must match config", config.border, policy.surfaceBorder)
+                    }
                 }
 
                 // Nearby chat toast pills: every age tier stays >= 0.7f so ThemedSurface runs the single rounded shader pass.
@@ -1460,8 +1472,18 @@ class WorldChatBarTest {
                         containerColor = displayedBackground,
                         clampOpaque = true,
                     )
-                    assertEquals("$tag toast tier $ageFromNewest border", expectedBorder, toastPolicy.surfaceBorder)
-                    val renderedColor = (requireNotNull(toastPolicy.surfaceBorder).brush as SolidColor).value
+                    val renderedColor = if (glassEnabled) {
+                        assertNull("$tag toast tier $ageFromNewest glass-on routes solid border to glossRimBorderColor", toastPolicy.surfaceBorder)
+                        assertEquals(
+                            "$tag toast tier $ageFromNewest glossRimBorderColor",
+                            (expectedBorder.brush as SolidColor).value,
+                            toastPolicy.glossRimBorderColor,
+                        )
+                        requireNotNull(toastPolicy.glossRimBorderColor)
+                    } else {
+                        assertEquals("$tag toast tier $ageFromNewest border", expectedBorder, toastPolicy.surfaceBorder)
+                        (requireNotNull(toastPolicy.surfaceBorder).brush as SolidColor).value
+                    }
                     assertTrue(
                         "$tag toast tier $ageFromNewest rendered border must meet 3.0:1 contrast",
                         ColorContrast.compositedContrastRatio(renderedColor, displayedBackground) >= ColorContrast.WCAG_AA_CHROME,
@@ -2495,14 +2517,20 @@ class WorldChatBarTest {
                 val colorScheme = buildLinkpointColorScheme(palette, pack)
                 val extra = buildLinkpointExtraColors(palette, pack)
                 val look = LookResolver.resolve(pack, colorScheme, extra)
-                val aquaEnvelope = resolveNearbyChatToastAquaGelEnvelope(
-                    colorScheme = colorScheme,
-                    look = look,
-                    extra = extra,
-                )
-                assertTrue("Expected non-empty Aqua gel toast envelope for ${palette.key}/${pack.key}", aquaEnvelope.isNotEmpty())
-
                 for (glassEnabled in listOf(true, false)) {
+                    val aquaPolicy = MacAquaAccessibilityPolicy.from(
+                        highContrast = look.highContrast,
+                        glassEnabled = glassEnabled,
+                        textFloor = look.textFloor,
+                        chromeFloor = look.chromeFloor,
+                    )
+                    val aquaEnvelope = resolveNearbyChatToastAquaGelEnvelope(
+                        colorScheme = colorScheme,
+                        look = look,
+                        extra = extra,
+                        policy = aquaPolicy,
+                    )
+                    assertTrue("Expected non-empty Aqua gel toast envelope for ${palette.key}/${pack.key}", aquaEnvelope.isNotEmpty())
                     val toastColors = resolveNearbyChatToastColors(
                         colorScheme = colorScheme,
                         look = look,

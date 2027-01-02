@@ -748,4 +748,65 @@ class ThemedAccordionSectionRobolectricTest {
             emittedSounds,
         )
     }
+
+    @Test
+    fun terminalLayoutRendersUppercaseTitleLetterSpacingPromptChromeAndHeadingSemantics() {
+        var expanded by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                ThemedAccordionHeader(
+                    title = "Appearance Diagnostics",
+                    summary = "BoM layers and avatar complexity",
+                    expanded = expanded,
+                    onToggle = { expanded = !expanded },
+                    modifier = Modifier.testTag("terminal_accordion_header"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val header = composeRule.onNodeWithTag("terminal_accordion_header")
+        header.assertIsDisplayed()
+        header.assertHeightIsAtLeast(48.dp)
+        header.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        header.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+
+        // Terminal renders uppercase title text with 1.2.sp letter-spacing while preserving
+        // original-case contentDescription for TalkBack.
+        val titleNode = composeRule.onNodeWithText("APPEARANCE DIAGNOSTICS", useUnmergedTree = true)
+        titleNode.assertIsDisplayed()
+        val titleSemantics = titleNode.fetchSemanticsNode()
+        assertEquals(
+            listOf("Appearance Diagnostics"),
+            titleSemantics.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        val layoutResults = mutableListOf<TextLayoutResult>()
+        val getTextLayoutAction = titleSemantics.config.getOrNull(SemanticsActions.GetTextLayoutResult)
+        assertTrue("Expected GetTextLayoutResult semantics action on title", getTextLayoutAction != null)
+        val _ = getTextLayoutAction?.action?.invoke(layoutResults)
+        assertTrue("Expected at least one TextLayoutResult for title", layoutResults.isNotEmpty())
+        assertEquals(1.2f, layoutResults.first().layoutInput.style.letterSpacing.value, 0.01f)
+
+        // Decorative '>' prompt is cleared from TalkBack semantics (not announced in merged or unmerged text).
+        assertEquals(
+            0,
+            composeRule.onAllNodesWithText(">", useUnmergedTree = true).fetchSemanticsNodes().size,
+        )
+        val mergedTexts = header.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)
+            .orEmpty()
+            .map { it.text }
+        assertFalse(
+            "Decorative '>' prompt must not be announced in merged header semantics: $mergedTexts",
+            mergedTexts.any { it.trim() == ">" },
+        )
+
+        header.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected header toggle to expand", expanded)
+        header.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+    }
 }
