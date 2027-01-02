@@ -511,22 +511,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     onClearMultiSelect = {
                                         buildMultiSelectedIds = targetHit?.obj?.localId?.let { listOf(it) } ?: emptyList()
                                     },
-                                    onClose = {
-                                        renderer.arrayGhostPreview = null
-                                        renderer.particlePreviewOverride = null
-                                        activeTool = ActiveWorldTool.NONE
-                                        buildStudioTarget = null
-                                        buildMultiSelectMode = false
-                                        buildMultiSelectedIds = emptyList()
-                                        buildReferenceLocalId = null
-                                        buildEditLinkedMode = false
-                                        buildBoxSelectMode = false
-                                        buildMarqueeRect = null
-                                        buildCopySelectionMode = false
-                                        buildFaceDropperActive = false
-                                        buildFaceDropperSwatchSession = null
-                                        buildFaceDropperPreviousDetent = null
-                                    },
+                                    onClose = { closeBuildStudioTool() },
                                     externalBatchPositionHistory = buildBatchPositionHistory,
                                     externalTransformSyncRevision = buildExternalTransformSyncRevision,
                                     embeddedInSheet = true,
@@ -554,6 +539,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     },
                                     externalStatusBanner = buildFaceDropperStatus,
                                     onUpdateArrayGhostPreview = { renderer.arrayGhostPreview = it },
+                                    onUpdateSitTargetGhostPreview = { renderer.sitTargetGhostPreview = it },
                                     onUpdateParticlePreview = { renderer.particlePreviewOverride = it },
                                     selectedReferenceLocalId = buildReferenceLocalId,
                                     onSelectReferenceLocalId = { buildReferenceLocalId = it },
@@ -577,6 +563,24 @@ internal fun WorldScreenState.WorldDockedToolContent(
             }
         }
     }
+}
+
+private fun WorldScreenState.closeBuildStudioTool() {
+    renderer.arrayGhostPreview = null
+    renderer.sitTargetGhostPreview = null
+    renderer.particlePreviewOverride = null
+    activeTool = ActiveWorldTool.NONE
+    buildStudioTarget = null
+    buildMultiSelectMode = false
+    buildMultiSelectedIds = emptyList()
+    buildReferenceLocalId = null
+    buildEditLinkedMode = false
+    buildBoxSelectMode = false
+    buildMarqueeRect = null
+    buildCopySelectionMode = false
+    buildFaceDropperActive = false
+    buildFaceDropperSwatchSession = null
+    buildFaceDropperPreviousDetent = null
 }
 
 internal fun worldDockedToolAccentColor(

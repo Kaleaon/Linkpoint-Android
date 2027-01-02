@@ -93,6 +93,7 @@ fun BuildStudioSheet(
     externalStatusBanner: Pair<Int, BuildStudioStatus>? = null,
     selectionModes: BuildStudioSelectionModes = BuildStudioSelectionModes(),
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit = {},
+    onUpdateSitTargetGhostPreview: (app.linkpoint.core.scene.SitTargetGhostPreview?) -> Unit = {},
     onUpdateParticlePreview: (ParticlePreviewOverride?) -> Unit = {},
     includePanelChrome: Boolean = true,
     selectedReferenceLocalId: Long? = null,
@@ -171,6 +172,7 @@ fun BuildStudioSheet(
                 onStartFaceDropper = onStartFaceDropper,
                 selectionModes = selectionModes,
                 onUpdateArrayGhostPreview = onUpdateArrayGhostPreview,
+                onUpdateSitTargetGhostPreview = onUpdateSitTargetGhostPreview,
                 onUpdateParticlePreview = onUpdateParticlePreview,
                 selectedReferenceLocalId = selectedReferenceLocalId,
                 onSelectReferenceLocalId = onSelectReferenceLocalId,
@@ -277,6 +279,7 @@ private fun BuildStudioTabHeaderRow(
                             BuildStudioTab.PARTICLES -> stringResource(BuildStudioR.string.world_build_studio_tab_particles)
                             BuildStudioTab.ALIGN -> stringResource(BuildStudioR.string.world_build_studio_tab_align)
                             BuildStudioTab.ARRAY -> stringResource(BuildStudioR.string.world_build_studio_tab_array)
+                            BuildStudioTab.SIT_TARGET -> stringResource(BuildStudioR.string.world_build_studio_tab_sit_target)
                         }
                     app.linkpoint.viewer.SubViewEntry(
                         id = tab.name.lowercase(),
@@ -488,6 +491,7 @@ private fun BuildStudioActiveTabContent(
     onStartFaceDropper: (() -> Unit)?,
     selectionModes: BuildStudioSelectionModes,
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit,
+    onUpdateSitTargetGhostPreview: (app.linkpoint.core.scene.SitTargetGhostPreview?) -> Unit = {},
     onUpdateParticlePreview: (ParticlePreviewOverride?) -> Unit = {},
     selectedReferenceLocalId: Long? = null,
     onSelectReferenceLocalId: ((Long) -> Unit)? = null,
@@ -832,6 +836,21 @@ private fun BuildStudioActiveTabContent(
             onUpdateArrayGhostPreview = onUpdateArrayGhostPreview,
             onStatus = { m, e -> state.setStatus(m, isError = e) },
         )
+
+        BuildStudioTab.SIT_TARGET -> if (selectedObject != null) {
+            val propsMap by session.objectProperties.collectAsStateWithLifecycle()
+            BuildStudioSitTargetTabHost(
+                session = session,
+                backend = state.backend,
+                selectedObject = state.liveSelectedObject ?: selectedObject,
+                propsMap = propsMap,
+                isConnected = state.isConnected,
+                canModify = !state.isObjectLocked && state.canMutateContents,
+                onUpdateSitTargetGhostPreview = onUpdateSitTargetGhostPreview,
+                onStatus = { m, e -> state.setStatus(m, isError = e) },
+                host = host,
+            )
+        }
     }
 }
 

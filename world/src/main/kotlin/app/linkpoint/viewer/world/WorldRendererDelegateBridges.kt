@@ -269,6 +269,14 @@ internal fun WorldRenderer.syncBeacon(now: Long) {
         lighting = lighting,
         preview = arrayGhostPreview,
     )
+    sitTargetGhostOverlayRenderer.sync(
+        engine = engine,
+        scene = scene,
+        tm = tm,
+        materials = materials,
+        lighting = lighting,
+        preview = sitTargetGhostPreview,
+    )
 }
 
 internal fun WorldRenderer.clearParcelOverlayRenderables(resetSyncState: Boolean = false) = avatarEffectsDelegate.clearParcelOverlayRenderables(resetSyncState)
