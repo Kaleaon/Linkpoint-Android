@@ -25,6 +25,7 @@ internal fun resolveSettingsAndEnumsStringRes(key: ViewerHostStringKey): Int = w
     ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_PARTICLES -> ViewerHostR.string.enum_build_studio_tab_particles
     ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_PERMISSIONS -> R.string.enum_build_studio_tab_permissions
     ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_SHAPE -> ViewerHostR.string.enum_build_studio_tab_shape
+    ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_SIT_TARGET -> ViewerHostR.string.enum_build_studio_tab_sit_target
     ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_TEXTURE -> R.string.enum_build_studio_tab_texture
     ViewerHostStringKey.ENUM_CACHE_BUCKET_DOWNLOADS -> R.string.enum_cache_bucket_downloads
     ViewerHostStringKey.ENUM_CACHE_BUCKET_GLTF_ASSETS -> R.string.enum_cache_bucket_gltf_assets
