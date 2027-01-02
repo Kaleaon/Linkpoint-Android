@@ -12,6 +12,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -311,6 +312,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             timeout_rule_allowlist_path = root / "tools/ci/test_timeout_rule_allowlist.txt"
             timeout_rule_allowlist_path.write_text(
                 "# Stub test timeout rule allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
+            real_dispatcher_baseline_path = root / "tools/ci/real_dispatcher_test_baseline.txt"
+            real_dispatcher_baseline_path.write_text(
+                "# Stub real-dispatcher test baseline for fixture tests.\n",
                 encoding="utf-8",
             )
 
@@ -3416,6 +3423,15 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         payload["totalSeconds"] = round(sum(timings.values()), 3)
         timings_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
+        stranded_allowlist_path = fixture / "tools/ci/stranded_app_test_allowlist.txt"
+        stranded_rel_path = f"app/src/test/kotlin/{class_rel_path}.kt"
+        existing_allowlist = stranded_allowlist_path.read_text(encoding="utf-8")
+        if stranded_rel_path not in existing_allowlist.splitlines():
+            stranded_allowlist_path.write_text(
+                existing_allowlist + f"{stranded_rel_path}\n",
+                encoding="utf-8",
+            )
+
     def test_passes_when_allowlisted_test_exceeds_former_scraping_ceiling(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
         rel_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest.kt"
@@ -6179,7 +6195,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             0,
             msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
-        self.assertIn("9 BOM-managed skipped", result.stdout)
+        expected_bom_count = sum(
+            1
+            for entry in tomllib.loads(updated).get("libraries", {}).values()
+            if isinstance(entry, dict) and "version" not in entry
+        )
+        self.assertIn(f"{expected_bom_count} BOM-managed skipped", result.stdout)
 
     def test_fails_when_plugin_version_drifts_from_verification_metadata(self) -> None:
         fixture = self._create_repo_fixture()
@@ -6301,7 +6322,11 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 0,
                 msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
             )
-            self.assertIn("11 [plugins], and 0 ktlint entries", result.stdout)
+            expected_plugin_count = len(tomllib.loads(updated).get("plugins", {}))
+            self.assertIn(
+                f"{expected_plugin_count} [plugins], and 0 ktlint entries",
+                result.stdout,
+            )
 
         with self.subTest(case="fails_when_android_test_trusted_key_is_ignored_by_full_fingerprint"):
             fixture = self._create_repo_fixture()
@@ -8223,7 +8248,11 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             fixture = self._create_repo_fixture(writable_dirs=(".github",))
             workflow = fixture / ".github/workflows/pr-audit.yml"
             content = workflow.read_text(encoding="utf-8")
-            target = "        run: |\n          set -euo pipefail\n"
+            target = (
+                "        run: |\n"
+                "          set -euo pipefail\n"
+                '          APP_CREDENTIAL_STATUS="${APP_CREDENTIAL_STATUS:-unset}"\n'
+            )
             self.assertIn(target, content)
             workflow.write_text(
                 content.replace(
