@@ -7,8 +7,6 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -41,8 +38,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -55,12 +54,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.themedInteractiveState
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import java.util.concurrent.ExecutorService
@@ -477,13 +476,23 @@ fun CameraColorEyedropperDialog(
                 }
 
                 // Controls: Lock/Freeze, Switch Camera, Torch
+                val stateOnDesc = viewerStringResource("a11y_state_on", "On")
+                val stateOffDesc = viewerStringResource("a11y_state_off", "Off")
+                val lensStateDescription = stringResource(
+                    if (useFrontCamera) {
+                        BuildStudioR.string.upload_camera_lens_front
+                    } else {
+                        BuildStudioR.string.upload_camera_lens_back
+                    },
+                )
                 ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
                     ThemedButton(
                         onClick = { toggleFreeze() },
                         variant = if (isFrozen) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                        checked = isFrozen,
+                        stateDescription = if (isFrozen) stateOnDesc else stateOffDesc,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .semantics { selected = isFrozen }
                             .testTag("camera_eyedropper_freeze_btn"),
                     ) {
                         Icon(
@@ -511,6 +520,7 @@ fun CameraColorEyedropperDialog(
                             useFrontCamera = !useFrontCamera
                         },
                         variant = ThemedButtonVariant.OUTLINED,
+                        stateDescription = lensStateDescription,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("camera_eyedropper_switch_camera"),
@@ -531,9 +541,10 @@ fun CameraColorEyedropperDialog(
                                 sessionHandle?.setTorchEnabled(nextTorch)
                             },
                             variant = if (torchEnabled) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                            checked = torchEnabled,
+                            stateDescription = if (torchEnabled) stateOnDesc else stateOffDesc,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .semantics { selected = torchEnabled }
                                 .testTag("camera_eyedropper_torch_btn"),
                         ) {
                             Icon(
@@ -559,42 +570,62 @@ fun CameraColorEyedropperDialog(
                             text = stringResource(BuildStudioR.string.world_build_studio_camera_eyedropper_palette_title),
                             style = MaterialTheme.typography.labelMedium,
                             color = contentCs.onSurfaceVariant,
+                            modifier = Modifier
+                                .semantics { heading() }
+                                .testTag("camera_eyedropper_palette_title"),
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
+                            val linkpointDensity = LocalLinkpointDensity.current
+                            val swatchShape = LocalLinkpointLook.current.tileShape
+                            val badgeShape = LocalLinkpointLook.current.badgeShape
                             dominantPalette.forEachIndexed { index, swatch ->
-                                val swatchDesc = stringResource(BuildStudioR.string.world_build_studio_eyedropper_swatch_cd, swatch.toHexString())
-                                val swatchInteractionSource = remember { MutableInteractionSource() }
-                                val swatchShape = LocalLinkpointLook.current.tileShape
-                                Box(
-                                    contentAlignment = Alignment.Center,
+                                val swatchHex = swatch.toHexString()
+                                val swatchDesc = stringResource(
+                                    BuildStudioR.string.world_build_studio_eyedropper_swatch_cd,
+                                    swatchHex,
+                                )
+                                ThemedClickableSurface(
+                                    onClick = { onColorSelected(swatch) },
+                                    role = ThemedSurfaceRole.TILE,
+                                    color = contentCs.surfaceContainerHigh,
+                                    shape = swatchShape,
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(swatchShape)
-                                        .themedInteractiveState(
-                                            interactionSource = swatchInteractionSource,
-                                            shape = swatchShape,
-                                        )
-                                        .audioClickable(
-                                            interactionSource = swatchInteractionSource,
-                                            indication = LocalIndication.current,
-                                            role = Role.Button,
-                                        ) {
-                                            onColorSelected(swatch)
+                                        .semantics(mergeDescendants = true) {
+                                            role = Role.Button
+                                            contentDescription = swatchDesc
                                         }
-                                        .semantics { contentDescription = swatchDesc }
                                         .testTag("camera_eyedropper_palette_chip_$index"),
                                 ) {
-                                    ThemedSurface(
-                                        role = ThemedSurfaceRole.TILE,
-                                        containerColor = Color(swatch.r, swatch.g, swatch.b, 1f),
-                                        shape = LocalLinkpointLook.current.badgeShape,
-                                        borderColor = contentCs.outline,
-                                        allowRuleBorderRouting = false,
-                                        modifier = Modifier.size(36.dp),
-                                    ) {}
+                                    val chipContentCs = MaterialTheme.colorScheme
+                                    Row(
+                                        modifier = Modifier.padding(
+                                            horizontal = linkpointDensity.compactSpacing,
+                                            vertical = linkpointDensity.microSpacing,
+                                        ),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(linkpointDensity.compactSpacing),
+                                    ) {
+                                        ThemedSurface(
+                                            role = ThemedSurfaceRole.TILE,
+                                            containerColor = Color(swatch.r, swatch.g, swatch.b, 1f),
+                                            shape = badgeShape,
+                                            borderColor = chipContentCs.outline,
+                                            allowRuleBorderRouting = false,
+                                            modifier = Modifier.size(24.dp),
+                                        ) {}
+                                        Text(
+                                            text = swatchHex,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = chipContentCs.onSurface,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -645,7 +676,9 @@ private fun CameraEyedropperFallbackContent(
                 text = fallbackMessage,
                 style = MaterialTheme.typography.bodyMedium,
                 color = contentCs.onSurface,
-                modifier = Modifier.testTag("camera_eyedropper_fallback_message"),
+                modifier = Modifier
+                    .linkpointAssertiveAlert()
+                    .testTag("camera_eyedropper_fallback_message"),
             )
             ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
                 if (hasCameraHardware && !cameraPermissionGranted && cameraError == null) {
