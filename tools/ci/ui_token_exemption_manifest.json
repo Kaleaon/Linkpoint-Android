@@ -238,7 +238,6 @@
     "components/SkinSliderControl.kt",
     "components/SkinSwitchControl.kt"
   ],
-  "motion_guardrail_exempt_files": [],
   "non_ui_module_lcars_contract_files": [
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostResources.kt",
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/layout/LpLayoutPackDescriptors.kt",
@@ -253,7 +252,5 @@
     "HudOverlayLayoutControls.kt": "L1490: 2D HUD layout safe-area preview frame drawn on a layered canvas; partial alpha preserves visibility of underlying HUD layout guides.",
     "ProjectedWorldLabelOverlaySupport.kt": "L196/L210/L224: 3D world avatar nameplate overlay border rendered over the live 3D viewport; partial alpha preserves underlying world visibility.",
     "ParcelBoundsSelector.kt": "L386-L393: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible."
-  },
-  "legacy_unthemed_audio_interactive_files": [],
-  "tracked_live_regression_budgets": {}
+  }
 }

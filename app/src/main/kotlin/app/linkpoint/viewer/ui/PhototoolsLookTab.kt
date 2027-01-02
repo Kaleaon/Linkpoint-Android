@@ -830,6 +830,7 @@ private fun PhototoolsQualityOverridesAccordion(
                         PhototoolsQualityNoteKey.BATTERY_SAVER -> R.string.world_phototools_quality_battery_saver_note
                         PhototoolsQualityNoteKey.THERMAL_THROTTLING -> R.string.world_phototools_quality_thermal_note
                         PhototoolsQualityNoteKey.CONSTRAINED_TIER -> R.string.settings_graphics_phototools_quality_constrained_note
+                        PhototoolsQualityNoteKey.GOVERNOR_CONSERVE -> R.string.world_phototools_quality_governor_conserve_note
                     },
                 ),
                 style = MaterialTheme.typography.labelSmall,
@@ -899,6 +900,8 @@ private fun PhototoolsQualityOverridesAccordion(
                         SsrSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_ssr_summary_thermal
 
                         SsrSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_ssr_summary_constrained
+
+                        SsrSummaryKey.GOVERNOR_CONSERVE -> R.string.settings_graphics_ssr_summary_governor_conserve
 
                         SsrSummaryKey.NEEDS_IBL -> R.string.world_phototools_quality_ssr_summary
 

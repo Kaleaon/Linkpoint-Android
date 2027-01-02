@@ -122,7 +122,7 @@ fun resolveHeadStyleDivider(layout: LayoutPack): ScreenHeaderDividerStyle {
 fun resolveHeadStyleTitleTypography(
     layout: LayoutPack,
     typography: Typography,
-    lcarsSweepTitleLetterSpacing: TextUnit = 1.6.sp,
+    lcarsSweepTitleLetterSpacing: TextUnit = LookResolver.lcarsTokensFor(layout).sweepTitleLetterSpacing,
 ): TextStyle {
     val look = layout.look
     val chromeProfile = resolveChromeProfile(layout)
@@ -210,6 +210,7 @@ fun resolveScreenHeaderStyle(
     accentColor: Color = colorScheme.primary,
     extra: LinkpointColors? = null,
     highContrast: Boolean = false,
+    lcars: LcarsChromeTokens = LookResolver.lcarsTokensFor(layout),
 ): ScreenHeaderStyle {
     val look = layout.look
     val textFloor = ColorContrast.textFloor(highContrast)
@@ -295,7 +296,11 @@ fun resolveScreenHeaderStyle(
         ColorContrast.ensureMinContrast(rawSubtitleColor, opaqueSubtitleRefBg, textFloor)
     }
 
-    val lcarsSweepSpacing = if (layout.navChrome == NavChrome.LCARS_SPLIT_FRAME) 1.6.sp else layout.headerLetterSpacing.sp
+    val lcarsSweepSpacing = if (layout.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+        lcars.sweepTitleLetterSpacing
+    } else {
+        layout.headerLetterSpacing.sp
+    }
     val baseTitleStyle = resolveHeadStyleTitleTypography(
         layout = layout,
         typography = typography,

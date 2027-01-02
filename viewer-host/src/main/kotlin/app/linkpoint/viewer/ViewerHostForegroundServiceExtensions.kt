@@ -1,7 +1,9 @@
 package app.linkpoint.viewer
 
+import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.host.ViewerHostBridge
@@ -9,10 +11,92 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+internal const val BACKGROUND_MEDIA_PROMOTION_WINDOW_MS = 10_000L
+
+internal class BackgroundMediaPromotionState {
+    @Volatile
+    var pending: Boolean = false
+
+    @Volatile
+    var deadlineMs: Long = 0L
+
+    @Volatile
+    var observedActive: Boolean = false
+
+    @Volatile
+    var clockMs: () -> Long = {
+        runCatching { android.os.SystemClock.elapsedRealtime() }.getOrElse { System.currentTimeMillis() }
+    }
+}
+
+private val backgroundMediaPromotionStates = java.util.WeakHashMap<ViewerHost, BackgroundMediaPromotionState>()
+
+internal fun ViewerHost.backgroundMediaPromotionState(): BackgroundMediaPromotionState = synchronized(backgroundMediaPromotionStates) {
+    backgroundMediaPromotionStates.getOrPut(this) { BackgroundMediaPromotionState() }
+}
+
+internal fun ViewerHost.grantBackgroundMediaPromotionWindow(
+    windowMs: Long = BACKGROUND_MEDIA_PROMOTION_WINDOW_MS,
+) {
+    val state = backgroundMediaPromotionState()
+    val now = state.clockMs()
+    state.deadlineMs = now + windowMs.coerceAtLeast(1L)
+    state.observedActive = false
+    state.pending = true
+}
+
+internal fun ViewerHost.clearBackgroundMediaPromotion() {
+    val state = backgroundMediaPromotionState()
+    state.pending = false
+    state.deadlineMs = 0L
+    state.observedActive = false
+}
+
+internal fun ViewerHost.isBackgroundMediaPromotionActive(): Boolean {
+    val state = backgroundMediaPromotionState()
+    if (!state.pending) return false
+    val now = state.clockMs()
+    if (now > state.deadlineMs) {
+        clearBackgroundMediaPromotion()
+        return false
+    }
+    return true
+}
+
+@SuppressLint("InlinedApi")
+internal fun ViewerHost.handleNotificationMediaPlayPause() {
+    val mediaTimedOut = foregroundServiceTimedOut ||
+        (timedOutForegroundServiceTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) != 0 ||
+        ViewerService.activeInstance?.isMediaPlaybackTimedOut() == true
+    val isCurrentlyActive = parcelAudio.state.value.isAnyStreamActive
+    if (!isCurrentlyActive && !appInForeground.value && !mediaTimedOut) {
+        grantBackgroundMediaPromotionWindow()
+    } else if (isCurrentlyActive) {
+        clearBackgroundMediaPromotion()
+    }
+    parcelAudio.togglePlayPause()
+}
+
+@SuppressLint("InlinedApi")
+internal fun ViewerHost.canRetainDisconnectedMediaForegroundService(): Boolean {
+    val mediaTimedOut = foregroundServiceTimedOut ||
+        (timedOutForegroundServiceTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) != 0 ||
+        ViewerService.activeInstance?.isMediaPlaybackTimedOut() == true
+    if (mediaTimedOut) return false
+    if (appInForeground.value || isBackgroundMediaPromotionActive()) return true
+    val instance = ViewerService.activeInstance
+    if (instance != null) {
+        return instance.mediaOnlyMode ||
+            (instance.currentFgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) != 0
+    }
+    return ViewerService.isRunning
+}
+
 internal fun ViewerHost.syncVoiceAndMediaForegroundService(
     snapshot: VoiceServiceSyncSnapshot = currentVoiceServiceSyncSnapshot(),
     foregroundEligible: Boolean = appInForeground.value,
     allowBackgroundMicrophonePromotion: Boolean = false,
+    allowBackgroundMediaPromotion: Boolean = false,
     startIfNotRunning: Boolean = true,
     clearIncomingCallRinging: Boolean = false,
 ): Job? {
@@ -71,6 +155,7 @@ internal fun ViewerHost.syncVoiceAndMediaForegroundService(
                     nowPlaying = snapshot.nowPlayingBanner,
                     foregroundEligible = foregroundEligible,
                     allowBackgroundMicrophonePromotion = allowBackgroundMicrophonePromotion,
+                    allowBackgroundMediaPromotion = allowBackgroundMediaPromotion,
                     clearIncomingCallRinging = clearIncomingCallRinging,
                     masterMuted = snapshot.masterMuted,
                     privacyPolicy = currentNotificationPrivacyPolicy(),
@@ -104,6 +189,7 @@ internal fun ViewerHost.onForegroundServiceTimeoutImpl(
         hangUpVoiceCall()
     }
     if (actions.stopMedia) {
+        clearBackgroundMediaPromotion()
         parcelAudio.stopFromMediaControls()
         val nm = app.getSystemService(NotificationManager::class.java)
         val _ = runCatching { nm?.cancel(ViewerService.MEDIA_NOTIFICATION_ID) }
@@ -246,6 +332,7 @@ internal fun ViewerHost.stopSessionForegroundService(
         mediaActive = parcelAudio.state.value.isAnyStreamActive,
         mediaContinuityActive = parcelAudio.state.value.mediaContinuityActive,
     ),
+    mediaForegroundPromotionAllowed: Boolean = canRetainDisconnectedMediaForegroundService(),
 ) {
     if (shouldRetainSessionForegroundService(
             primaryConnectionState = primaryConnectionState,
@@ -254,6 +341,7 @@ internal fun ViewerHost.stopSessionForegroundService(
             hasActiveCompanionSessions = hasActiveCompanionSessions,
             hasCompanionAutoReconnect = hasCompanionAutoReconnect,
             mediaActive = mediaActive,
+            mediaForegroundPromotionAllowed = mediaForegroundPromotionAllowed,
         )
     ) {
         syncForegroundService()
@@ -261,6 +349,13 @@ internal fun ViewerHost.stopSessionForegroundService(
         syncBackgroundKeepalive()
         return
     }
+    if (mediaActive) {
+        parcelAudio.stopFromMediaControls()
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val _ = runCatching { nm?.cancel(ViewerService.MEDIA_NOTIFICATION_ID) }
+        ViewerService.clearMediaNotificationSyncCache()
+    }
+    clearBackgroundMediaPromotion()
     stopViewerService()
 }
 
