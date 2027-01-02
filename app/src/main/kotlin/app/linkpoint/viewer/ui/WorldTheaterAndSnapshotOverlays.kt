@@ -159,6 +159,7 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                 ),
                 driveCallbacks = cockpitDriveCallbacks,
                 driveInteractions = cockpitInteractions,
+                hudScale = hudOverlayLayout.topEssentialsScale,
                 phototoolsContent = {
                     WorldPhototoolsDrawer(
                         onOpenVisualLens = {

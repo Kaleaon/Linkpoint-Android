@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryState
 import app.linkpoint.viewer.R
@@ -20,6 +21,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 internal fun MapInspectorQuickActionsSection(
@@ -37,6 +39,11 @@ internal fun MapInspectorQuickActionsSection(
     showSnackbarHost: Boolean = true,
 ) {
     val context = LocalContext.current
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val locationRestrictedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowLocation()
+    }
     with(uiState) {
         // Teleport History (Back / Fwd) + Teleport Home
         ThemedFlowActionRow(
@@ -113,7 +120,7 @@ internal fun MapInspectorQuickActionsSection(
             verticalSpacing = 8.dp,
         ) {
             ThemedButton(
-                enabled = isConnected,
+                enabled = isConnected && !locationRestrictedByRlva,
                 onClick = {
                     var ok = false
                     if (runConnectedSessionAction(
@@ -126,10 +133,13 @@ internal fun MapInspectorQuickActionsSection(
                     ) {
                         scope.launch {
                             snack.showSnackbar(
-                                if (ok) {
-                                    context.getString(R.string.world_map_home_set_success)
-                                } else {
-                                    context.getString(R.string.world_map_home_set_failed)
+                                when {
+                                    ok -> context.getString(R.string.world_map_home_set_success)
+
+                                    host.rlvaEnabled.value && !host.session.rlva.canShowLocation() ->
+                                        context.getString(UiComponentsR.string.core_notice_rlva_location_restricted)
+
+                                    else -> context.getString(R.string.world_map_home_set_failed)
                                 },
                             )
                         }
@@ -146,7 +156,7 @@ internal fun MapInspectorQuickActionsSection(
             }
             if (showBookmarkButton) {
                 ThemedButton(
-                    enabled = isConnected,
+                    enabled = isConnected && !locationRestrictedByRlva,
                     onClick = {
                         val pos = host.session.agentPosition.value
                         val px = (pos?.x ?: 128f).toInt()
@@ -179,6 +189,17 @@ internal fun MapInspectorQuickActionsSection(
                     Text(stringResource(R.string.world_map_bookmark))
                 }
             }
+        }
+
+        if (locationRestrictedByRlva) {
+            Text(
+                text = stringResource(UiComponentsR.string.core_notice_rlva_location_restricted),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("map_rlva_location_restricted_note"),
+            )
         }
 
         if (showSnackbarHost) {
