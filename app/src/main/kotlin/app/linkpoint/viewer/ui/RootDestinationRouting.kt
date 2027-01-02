@@ -415,12 +415,24 @@ internal fun ShellBodyWithOverlayInsets(
         val worldOverlayBottom = overlayInsets.calculateBottomPadding()
         val isHorizontalSplit = isSplitCockpitOpen &&
             (splitMode == SplitCockpitMode.BOOK || splitMode == SplitCockpitMode.WIDE_HORIZONTAL)
+        val audioBarHorizontalMargin = if (LookResolver.usesFrostedCapsuleFloaterCorners(layout)) {
+            LpLayoutModel.geometryFor(layout.key).panelGapDp.dp
+        } else {
+            0.dp
+        }
+        val useOrbitalWideCanopyCap = layout.navChrome == NavChrome.ORBITAL_HUD &&
+            (useStartRail || worldOverlayStart > 0.dp)
+        val useOrbitalWideCanopyClearance = useOrbitalWideCanopyCap &&
+            !isHorizontalSplit &&
+            bookLeadingPaneWidthDp == null &&
+            worldOverlayTop <= 0.dp
         val useLiquidGlassWideCanopyCap = layout.navChrome == NavChrome.LIQUID_GLASS &&
             (useStartRail || worldOverlayStart > 0.dp) &&
             !isHorizontalSplit &&
             bookLeadingPaneWidthDp == null &&
             worldOverlayTop <= 0.dp
-        val useTopLeadingClearanceForAudio = topLeadingClearance.isActive && worldOverlayTop <= 0.dp
+        val useTopLeadingClearanceForAudio = (topLeadingClearance.isActive && worldOverlayTop <= 0.dp) ||
+            useOrbitalWideCanopyClearance
         val useTopCenterClearanceForAudio = (topCenterClearance.isActive && worldOverlayTop <= 0.dp) ||
             useLiquidGlassWideCanopyCap
         val effectiveWorldTopInset = if (
@@ -434,15 +446,32 @@ internal fun ShellBodyWithOverlayInsets(
         }
         val effectiveTopLeadingClearance = if (showParcelAudioBar && useTopLeadingClearanceForAudio) {
             val measuredBottomDp = with(density) { parcelAudioOverlayBottomPx.toDp() }
-            val measuredOccupiedWidthDp = if (parcelAudioOverlayWidthPx > 0) {
-                worldOverlayStart + with(density) { parcelAudioOverlayWidthPx.toDp() }
-            } else {
-                topLeadingClearance.occupiedWidthDp
+            val measuredOccupiedWidthDp = when {
+                parcelAudioOverlayWidthPx > 0 -> worldOverlayStart + with(density) { parcelAudioOverlayWidthPx.toDp() }
+                topLeadingClearance.occupiedWidthDp > 0.dp -> topLeadingClearance.occupiedWidthDp
+                useOrbitalWideCanopyClearance -> worldOverlayStart + ORBITAL_WIDE_CANOPY_MAX_WIDTH + audioBarHorizontalMargin * 2
+                else -> topLeadingClearance.occupiedWidthDp
             }
-            topLeadingClearance.copy(
-                heightDp = maxOf(topLeadingClearance.heightDp, measuredBottomDp),
-                occupiedWidthDp = maxOf(topLeadingClearance.occupiedWidthDp, measuredOccupiedWidthDp),
-            )
+            val resolvedHeightDp = maxOf(topLeadingClearance.heightDp, measuredBottomDp)
+            val resolvedOccupiedWidthDp = maxOf(topLeadingClearance.occupiedWidthDp, measuredOccupiedWidthDp)
+            if (resolvedHeightDp > 0.dp && resolvedOccupiedWidthDp > 0.dp) {
+                ShellTopLeadingClearance(
+                    heightDp = resolvedHeightDp,
+                    occupiedWidthDp = resolvedOccupiedWidthDp,
+                    contentStartOffsetDp = if (topLeadingClearance.isActive) {
+                        topLeadingClearance.contentStartOffsetDp
+                    } else {
+                        worldOverlayStart
+                    },
+                    includesTopSafeArea = if (topLeadingClearance.isActive) {
+                        topLeadingClearance.includesTopSafeArea
+                    } else {
+                        true
+                    },
+                )
+            } else {
+                topLeadingClearance
+            }
         } else {
             topLeadingClearance
         }
@@ -517,13 +546,6 @@ internal fun ShellBodyWithOverlayInsets(
                     dividerWidthDp = splitDividerThicknessDp,
                     floatingStartInsetDp = worldOverlayStart,
                 )
-                val useOrbitalWideCanopyCap = layout.navChrome == NavChrome.ORBITAL_HUD &&
-                    (useStartRail || worldOverlayStart > 0.dp)
-                val audioBarHorizontalMargin = if (LookResolver.usesFrostedCapsuleFloaterCorners(layout)) {
-                    LpLayoutModel.geometryFor(layout.key).panelGapDp.dp
-                } else {
-                    0.dp
-                }
                 val parcelAudioTopOffset = when {
                     useTopLeadingClearanceForAudio -> topLeadingClearance.heightDp
                     useTopCenterClearanceForAudio -> topCenterClearance.heightDp
