@@ -943,6 +943,7 @@ private fun BuildStudioLegacyDiffuseChannelSection(
             tagPrefix = "build_diffuse",
             expanded = state.diffuseNumericExpanded || state.repUError != null || state.repVError != null || state.diffuseRpmError != null,
             onToggleExpanded = { state.diffuseNumericExpanded = !state.diffuseNumericExpanded },
+            embeddedInAccordion = true,
         ) {
             val repeatSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
             AdaptiveContentActionRow(
@@ -1068,6 +1069,7 @@ private fun BuildStudioLegacyDiffuseChannelSection(
                 helperText = diffuseRpmHelperText,
                 worldInput = materialEnv.worldInput,
                 focusKey = "build_diffuse_repeats_per_meter",
+                embeddedInAccordion = true,
                 onApply = {
                     val parsedRpm = BuildStudioTextureLogic.parseRepeatsPerMeter(state.diffuseRpmInput)
                     if (parsedRpm == null) {

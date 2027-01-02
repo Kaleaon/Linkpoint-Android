@@ -1059,6 +1059,7 @@ fun BuildStudioPreciseNumericControlsSection(
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
     modifier: Modifier = Modifier,
+    embeddedInAccordion: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1076,11 +1077,7 @@ fun BuildStudioPreciseNumericControlsSection(
     ) {
         val headerShape = LocalLinkpointLook.current.tileShape
         val headerInteractionSource = remember { MutableInteractionSource() }
-        ThemedSurface(
-            role = ThemedSurfaceRole.TILE,
-            containerColor = cs.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        val headerRow: @Composable () -> Unit = {
             val contentCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier
@@ -1117,6 +1114,22 @@ fun BuildStudioPreciseNumericControlsSection(
                     contentDescription = null,
                     tint = contentCs.onSurfaceVariant,
                 )
+            }
+        }
+        if (embeddedInAccordion) {
+            ThemedAccordionBodyContainer(
+                containerColor = cs.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) { _ ->
+                headerRow()
+            }
+        } else {
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                containerColor = cs.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                headerRow()
             }
         }
         if (expanded) {

@@ -856,7 +856,7 @@ fun BuildStudioPbrSection(
                 errorMessage = pbrRpmError,
                 enabled = controlsEnabled,
                 helperText = pbrDimensionsText,
-                worldInput = materialEnv.worldInput,
+                worldInput = materialEnv.worldInput, embeddedInAccordion = true,
                 onApply = {
                     val parsedRpm = BuildStudioTextureLogic.parseRepeatsPerMeter(pbrRpmInput)
                     if (parsedRpm == null) {

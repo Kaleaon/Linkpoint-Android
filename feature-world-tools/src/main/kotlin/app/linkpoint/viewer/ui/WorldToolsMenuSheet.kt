@@ -263,8 +263,9 @@ private fun WorldToolMoreLinkPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ThemedCard(
+    ThemedButton(
         onClick = onClick,
+        variant = ThemedButtonVariant.OUTLINED,
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
     ) {
         val contentCs = MaterialTheme.colorScheme
