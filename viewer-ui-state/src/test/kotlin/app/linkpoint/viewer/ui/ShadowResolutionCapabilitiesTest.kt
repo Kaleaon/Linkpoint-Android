@@ -38,7 +38,7 @@ class ShadowResolutionCapabilitiesTest {
 
         val d1Half = cap.resolveShadowResolution(1, 0.5f, 1080, 1920)
         assertEquals(1024, d1Half.maxShadowMapSize)
-        assertEquals(976, d1Half.effectiveShadowMapSize)
+        assertEquals(1024, d1Half.effectiveShadowMapSize)
         assertFalse(d1Half.isCapped)
         assertEquals(ShadowResolutionCapReason.DETAIL_LEVEL_CAP, d1Half.capReason)
 
@@ -53,19 +53,24 @@ class ShadowResolutionCapabilitiesTest {
         assertTrue(d1Max.isCapped)
 
         val d2Half = cap.resolveShadowResolution(2, 0.5f, 1080, 1920)
-        assertEquals(1536, d2Half.maxShadowMapSize)
-        assertEquals(976, d2Half.effectiveShadowMapSize)
+        assertEquals(2048, d2Half.maxShadowMapSize)
+        assertEquals(1024, d2Half.effectiveShadowMapSize)
         assertFalse(d2Half.isCapped)
 
         val d2One = cap.resolveShadowResolution(2, 1.0f, 1080, 1920)
-        assertEquals(1536, d2One.maxShadowMapSize)
-        assertEquals(1536, d2One.effectiveShadowMapSize)
-        assertTrue(d2One.isCapped)
+        assertEquals(2048, d2One.maxShadowMapSize)
+        assertEquals(2048, d2One.effectiveShadowMapSize)
+        assertFalse(d2One.isCapped)
 
         val d2Max = cap.resolveShadowResolution(2, 1.5f, 1080, 1920)
-        assertEquals(1536, d2Max.maxShadowMapSize)
-        assertEquals(1536, d2Max.effectiveShadowMapSize)
+        assertEquals(2048, d2Max.maxShadowMapSize)
+        assertEquals(2048, d2Max.effectiveShadowMapSize)
         assertTrue(d2Max.isCapped)
+
+        val d2Small = cap.resolveShadowResolution(2, 0.5f, 720, 1280)
+        assertEquals(2048, d2Small.maxShadowMapSize)
+        assertEquals(512, d2Small.effectiveShadowMapSize)
+        assertFalse(d2Small.isCapped)
     }
 
     @Test
@@ -76,18 +81,18 @@ class ShadowResolutionCapabilitiesTest {
         )
 
         val half = cap.resolveShadowResolution(2, 0.5f, 1080, 1920)
-        assertEquals(1536, half.maxShadowMapSize)
-        assertEquals(784, half.effectiveShadowMapSize)
+        assertEquals(2048, half.maxShadowMapSize)
+        assertEquals(976, half.effectiveShadowMapSize)
         assertFalse(half.isCapped)
 
         val one = cap.resolveShadowResolution(2, 1.0f, 1080, 1920)
-        assertEquals(1536, one.maxShadowMapSize)
-        assertEquals(1536, one.effectiveShadowMapSize)
-        assertTrue(one.isCapped)
+        assertEquals(2048, one.maxShadowMapSize)
+        assertEquals(1936, one.effectiveShadowMapSize)
+        assertFalse(one.isCapped)
 
         val max = cap.resolveShadowResolution(2, 1.5f, 1080, 1920)
-        assertEquals(1536, max.maxShadowMapSize)
-        assertEquals(1536, max.effectiveShadowMapSize)
+        assertEquals(2048, max.maxShadowMapSize)
+        assertEquals(2048, max.effectiveShadowMapSize)
         assertTrue(max.isCapped)
     }
 
@@ -140,7 +145,7 @@ class ShadowResolutionCapabilitiesTest {
             status = filamentStatus,
             deviceTier = DeviceTier.STANDARD,
         ).resolveShadowResolution(2, 1.5f, 0, 0)
-        assertEquals(1536, zeroViewport.maxShadowMapSize)
+        assertEquals(2048, zeroViewport.maxShadowMapSize)
         assertNull(zeroViewport.effectiveShadowMapSize)
         assertFalse(zeroViewport.isCapped)
     }

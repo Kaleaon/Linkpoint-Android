@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v2.json",
   "schemaVersion": 2,
-  "sourceCommit": "4a4430d3aebebea7f17fdf27ef47d46a77f883b9",
-  "contentHash": "sha256:2d2195e761cc7b6b4f57d421f4693168bff4fdcbf82ba8f15dccf945f7928221",
-  "sourceContentHash": "sha256:2d2195e761cc7b6b4f57d421f4693168bff4fdcbf82ba8f15dccf945f7928221",
+  "sourceCommit": "8e18fcff94b46b55f92c4b5308ad60df94e786d6",
+  "contentHash": "sha256:92f07d1a3ddb776c64f5855baa4a7ec761b8413cf5167d780d1c38509b13b53f",
+  "sourceContentHash": "sha256:92f07d1a3ddb776c64f5855baa4a7ec761b8413cf5167d780d1c38509b13b53f",
   "metadata": {
     "id": "linkpoint-skin-contracts-v2",
     "name": "Linkpoint Canonical Skin-Control, Chamfer, Contrast, Adaptive Layout & AGSL Shader Contracts (v2)",
@@ -642,7 +642,7 @@
       },
       {
         "name": "BRUTALIST_BLOCK",
-        "description": "Zero-radius bold-bordered brutalist block switch."
+        "description": "Zero-radius 1dp-bordered brutalist block switch."
       },
       {
         "name": "SKEUOMORPH_GROOVE",

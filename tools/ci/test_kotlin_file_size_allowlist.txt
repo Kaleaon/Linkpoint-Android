@@ -36,7 +36,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/HudLoupeAndMacrosComposeRobolectricT
 app/src/test/kotlin/app/linkpoint/viewer/ui/HudOverlayContrastAndSafeAreaTest.kt:3460
 app/src/test/kotlin/app/linkpoint/viewer/ui/InventoryHygieneSheetRobolectricTest.kt:2256
 app/src/test/kotlin/app/linkpoint/viewer/ui/LayoutInvariantChecker.kt:2788
-app/src/test/kotlin/app/linkpoint/viewer/ui/LcarsWorldFrameAndPillsRobolectricTest.kt:4996
+app/src/test/kotlin/app/linkpoint/viewer/ui/LcarsWorldFrameAndPillsRobolectricTest.kt:5068
 app/src/test/kotlin/app/linkpoint/viewer/ui/LiquidGlassShellOverlayComposeRobolectricTest.kt:4199
 app/src/test/kotlin/app/linkpoint/viewer/ui/LookCompareComposeTest.kt:2022
 app/src/test/kotlin/app/linkpoint/viewer/ui/MetroVisualSnapshotTest.kt:2169
@@ -53,7 +53,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/PipBoyVisualSnapshotTest.kt:2212
 app/src/test/kotlin/app/linkpoint/viewer/ui/PolishedGlassShellOverlayComposeRobolectricTest.kt:5210
 app/src/test/kotlin/app/linkpoint/viewer/ui/PoserDrawerPublishAndCaptureComposeRobolectricTest.kt:2024
 app/src/test/kotlin/app/linkpoint/viewer/ui/PressCardStackSpacingComposeRobolectricTest.kt:2262
-app/src/test/kotlin/app/linkpoint/viewer/ui/PressChromeAlignmentRobolectricTest.kt:3210
+app/src/test/kotlin/app/linkpoint/viewer/ui/PressChromeAlignmentRobolectricTest.kt:3224
 app/src/test/kotlin/app/linkpoint/viewer/ui/PressQuietReadingScreensTest.kt:2071
 app/src/test/kotlin/app/linkpoint/viewer/ui/PspXmbShellAccessibilityRobolectricTest.kt:2022
 app/src/test/kotlin/app/linkpoint/viewer/ui/ResponsiveLayoutsComposeRobolectricTest.kt:6219
@@ -64,9 +64,9 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/SettingsNavigationLayoutPanelCompose
 app/src/test/kotlin/app/linkpoint/viewer/ui/SkeuomorphTactileBevelControlsComposeRobolectricTest.kt:2726
 app/src/test/kotlin/app/linkpoint/viewer/ui/SkinControlProfileComposeRobolectricTest.kt:4054
 app/src/test/kotlin/app/linkpoint/viewer/ui/StargateTacticalFramingComposeRobolectricTest.kt:4068
-app/src/test/kotlin/app/linkpoint/viewer/ui/SystemDialogAndCsubTest.kt:2462
+app/src/test/kotlin/app/linkpoint/viewer/ui/SystemDialogAndCsubTest.kt:2465
 app/src/test/kotlin/app/linkpoint/viewer/ui/TabletRailNonOverflowContractRobolectricTest.kt:2115
-app/src/test/kotlin/app/linkpoint/viewer/ui/UiSemanticTokenGuardrailTest.kt:6217
+app/src/test/kotlin/app/linkpoint/viewer/ui/UiSemanticTokenGuardrailTest.kt:6057
 app/src/test/kotlin/app/linkpoint/viewer/ui/WindowPostureTest.kt:2889
 app/src/test/kotlin/app/linkpoint/viewer/ui/WorldChatBarTest.kt:3359
 app/src/test/kotlin/app/linkpoint/viewer/ui/WorldHudFoldableHingeSafeComposeRobolectricTest.kt:2081
@@ -91,7 +91,7 @@ app/src/test/kotlin/app/linkpoint/viewer/world/ViewportVideoRecorderTest.kt:3046
 core/src/test/kotlin/app/linkpoint/core/AgentWearablesAndCofSyncTest.kt:3174
 core/src/test/kotlin/app/linkpoint/core/AnimationPriorityPipelineTest.kt:2225
 core/src/test/kotlin/app/linkpoint/core/AppearanceBakeCoordinatorTest.kt:5165
-core/src/test/kotlin/app/linkpoint/core/AppearanceBakingPipelineTest.kt:8387
+core/src/test/kotlin/app/linkpoint/core/AppearanceBakingPipelineTest.kt:8398
 core/src/test/kotlin/app/linkpoint/core/AttachmentStateReconcilerTest.kt:5064
 core/src/test/kotlin/app/linkpoint/core/AutoPilotStepTest.kt:2300
 core/src/test/kotlin/app/linkpoint/core/AvatarSitHandshakeTest.kt:4693
@@ -100,7 +100,7 @@ core/src/test/kotlin/app/linkpoint/core/BuildAndTaskInventoryTest.kt:3559
 core/src/test/kotlin/app/linkpoint/core/CameraRigCouplingTest.kt:3122
 core/src/test/kotlin/app/linkpoint/core/CapabilityAssetCacheTest.kt:2746
 core/src/test/kotlin/app/linkpoint/core/CofCoordinatorAndAttachmentTrackerTest.kt:5252
-core/src/test/kotlin/app/linkpoint/core/FilamentRenderPolicyTest.kt:3391
+core/src/test/kotlin/app/linkpoint/core/FilamentRenderPolicyTest.kt:3464
 core/src/test/kotlin/app/linkpoint/core/GroupAndOffersTest.kt:2767
 core/src/test/kotlin/app/linkpoint/core/InventoryBatchFetchTest.kt:2125
 core/src/test/kotlin/app/linkpoint/core/LLWearableCodecAndUploadTest.kt:3227
@@ -147,6 +147,7 @@ viewer-host/src/test/kotlin/app/linkpoint/viewer/CompanionSessionManagerTest.kt:
 viewer-host/src/test/kotlin/app/linkpoint/viewer/audio/LocalUiSoundsTest.kt:3952
 viewer-host/src/test/kotlin/app/linkpoint/viewer/wear/WearDataLayerBridgeTest.kt:3253
 viewer-host/src/test/kotlin/app/linkpoint/viewer/world/FilamentVulkanBackendTest.kt:2393
+viewer-theme/src/test/kotlin/app/linkpoint/viewer/theme/MaterialYouDynamicColorTest.kt:2053
 viewer-ui-components/src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStateTokensTest.kt:2126
 world/src/test/kotlin/app/linkpoint/viewer/world/AdaptiveOptimizationPipelineTest.kt:4875
 world/src/test/kotlin/app/linkpoint/viewer/world/FilamentSharedCoreTest.kt:2098
@@ -169,5 +170,5 @@ world/src/test/kotlin/app/linkpoint/viewer/world/SharedWorldHelpersTest.kt:2137
 world/src/test/kotlin/app/linkpoint/viewer/world/SwapChainLifecycleTest.kt:2646
 world/src/test/kotlin/app/linkpoint/viewer/world/TerrainDetailLifecycleTest.kt:2520
 world/src/test/kotlin/app/linkpoint/viewer/world/ViewportTouchControllerTest.kt:2106
-world/src/test/kotlin/app/linkpoint/viewer/world/WorldRenderOptimizationTest.kt:7596
-world/src/test/kotlin/app/linkpoint/viewer/world/shared/SharedTextureCacheCoordinatorTest.kt:4712
+world/src/test/kotlin/app/linkpoint/viewer/world/WorldRenderOptimizationTest.kt:7824
+world/src/test/kotlin/app/linkpoint/viewer/world/shared/SharedTextureCacheCoordinatorTest.kt:4978

@@ -1452,3 +1452,7 @@ class WorldHudCoordinatorPart5Test {
         }
     }
 }
+
+private fun HudRect.verticalGapTo(below: HudRect): Float = below.top - bottom
+
+private fun HudRect.horizontalGapTo(rightward: HudRect): Float = rightward.left - right

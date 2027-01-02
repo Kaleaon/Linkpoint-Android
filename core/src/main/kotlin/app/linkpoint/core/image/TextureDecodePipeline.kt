@@ -31,8 +31,7 @@ internal fun TextureFetcher.requestForDistanceDeferred(
     if (AvatarTextureSlots.isBomSentinel(id)) return null
     if (LocalTextureRegistry.isLocalTextureId(id)) return null
     bakedTextureResolver?.invoke(id)?.let { baked ->
-        telemetry.recordRamHit()
-        return CompletableDeferred(Result.success(baked))
+        return requestBakedTexturePreparationDeferred(id, baked)
     }
     val safeMax = maxDimension.coerceAtLeast(1)
     val usageMax = if (usage.isLuminanceBump) {
@@ -398,6 +397,7 @@ internal fun TextureFetcher.requestMipDeferred(
     if (isNullUuid(id)) return MipRequestResult(null, newlyQueued = false)
     if (AvatarTextureSlots.isBomSentinel(id)) return MipRequestResult(null, newlyQueued = false)
     if (LocalTextureRegistry.isLocalTextureId(id)) return MipRequestResult(null, newlyQueued = false)
+    if (bakedTextureResolver?.invoke(id) != null) return MipRequestResult(null, newlyQueued = false)
     val usageKey = TextureFetcher.UsageCacheKey(id, usage)
     val existingFull = fullCache[usageKey]
     if (existingFull != null) {
