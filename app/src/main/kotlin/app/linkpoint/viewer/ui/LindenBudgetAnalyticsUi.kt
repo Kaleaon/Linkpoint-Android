@@ -18,7 +18,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,7 +47,6 @@ import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointHeading
-import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -348,6 +346,8 @@ internal fun SpendByCategoryCard(
                 }
 
                 ThemedSurface(
+                    onClick = { onSelectCategory(entry.category) },
+                    selected = isSelected,
                     role = ThemedSurfaceRole.TILE,
                     shape = look.tileShape,
                     containerColor = rowBg,
@@ -363,11 +363,6 @@ internal fun SpendByCategoryCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .themedAudioClickable(
-                            drawBorder = false,
-                            role = Role.Button,
-                            onClick = { onSelectCategory(entry.category) },
-                        )
                         .testTag("transactions_category_row_${entry.category.name}"),
                 ) {
                     Column(

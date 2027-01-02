@@ -928,6 +928,7 @@
     <string name="settings_graphics_openxr_stereo_summary_active">بيئة التشغيل: %1$s · نشط (%2$s مم IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية لتجنب حمل العرض الثنائي على معالج الرسوميات</string>
     <string name="settings_graphics_openxr_stereo_summary_constrained">معطل على الأجهزة محدودة الموارد لتجنب حمل العرض الثنائي على معالج الرسوميات</string>
+    <string name="settings_graphics_openxr_stereo_summary_governor_conserve">متوقف مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير لتجنب حمل العرض الثنائي على معالج الرسوميات</string>
     <string name="settings_graphics_openxr_stereo_summary_off">بيئة التشغيل: %1$s · متوقف</string>
     <string name="settings_graphics_openxr_stereo_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات</string>
     <string name="settings_graphics_pbr_materials_title">مواد وتضاريس PBR</string>

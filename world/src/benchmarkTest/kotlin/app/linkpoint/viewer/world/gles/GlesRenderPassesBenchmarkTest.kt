@@ -421,7 +421,7 @@ class GlesRenderPassesBenchmarkTest {
             assertTrue("Expected GL_SRGB8_ALPHA8 upload call", srgbTexUploads > 0L)
 
             // Warmup JIT
-            repeat(12) {
+            repeat(30) {
                 blackhole.consume(runProbeAndMirrorBatch(iterations = 200))
                 blackhole.consume(runBrdfLutBatch())
                 blackhole.consume(runPostBloomUniformsBatch(iterations = 100))
@@ -439,7 +439,7 @@ class GlesRenderPassesBenchmarkTest {
             val localProbeInteriorSamplesNs = LongArray(samples)
             val srgbMediaSamplesNs = LongArray(samples)
             val particleSoftFadeSamplesNs = LongArray(samples)
-            val eepRepeatsPerSample = 8
+            val eepRepeatsPerSample = 24
             val localProbeRepeatsPerSample = 4
             val particleFadeRepeatsPerSample = 10
 
@@ -500,6 +500,25 @@ class GlesRenderPassesBenchmarkTest {
             val flushed = blackhole.flush()
             assertTrue("Expected blackhole consumption", blackhole.consumedCount >= samples * 7L)
             assertNotEquals("Blackhole accumulator should advance", initialBlackholeState, flushed)
+
+            BenchmarkReporter.recordAllocations(
+                suite = "GlesRenderPassesBenchmarkTest",
+                metric = "probe_crossfade_and_planar_mirror_alloc_bytes",
+                sampleCount = samples,
+                warmupPasses = 6,
+                maxAllowedBytes = 4_096L,
+            ) {
+                blackhole.consume(runProbeAndMirrorBatch(iterations = 1))
+            }
+            BenchmarkReporter.recordAllocations(
+                suite = "GlesRenderPassesBenchmarkTest",
+                metric = "eep_v2_exposure_and_offscreen_post_policy_alloc_bytes",
+                sampleCount = samples,
+                warmupPasses = 6,
+                maxAllowedBytes = 4_096L,
+            ) {
+                blackhole.consume(runEepV2ExposureAndPostPolicyBatch(iterations = 1))
+            }
 
             BenchmarkReporter.recordNanos(
                 suite = "GlesRenderPassesBenchmarkTest",
