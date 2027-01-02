@@ -47,6 +47,9 @@ internal fun ObjectsDetailInspector(
     val sceneRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
     val region by host.session.region.collectAsStateWithLifecycle()
     val liveAgentPos by rememberQuantizedAgentPosition(host.session.agentPosition)
+    val privacy = rememberDetailInspectorPrivacyPolicy(host)
+    val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
+    val redactedResidentLabel = stringResource(R.string.social_people_radar_legend_resident)
     val isConnected = connState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
 
@@ -91,7 +94,10 @@ internal fun ObjectsDetailInspector(
                 message = stringResource(R.string.split_detail_empty_objects),
                 metrics = listOf(
                     stringResource(R.string.split_detail_label_nearby_objects) to LocaleFormatters.formatInteger(objectCount),
-                    stringResource(R.string.tab_parcel) to (parcel?.name?.ifBlank { "—" } ?: "—"),
+                    stringResource(R.string.tab_parcel) to privacy.redactParcelName(
+                        rawParcelName = parcel?.name,
+                        hiddenFallback = hiddenLocationLabel,
+                    ),
                 ),
             )
             return@Column
@@ -123,8 +129,8 @@ internal fun ObjectsDetailInspector(
             mutableStateOf<ObjectCostData?>(null)
         }
 
-        LaunchedEffect(ownerId, creatorId, selectedCircuit, canAct) {
-            if (!isCurrentSelection()) return@LaunchedEffect
+        LaunchedEffect(ownerId, creatorId, selectedCircuit, canAct, privacy.hideNamesGlobally) {
+            if (!isCurrentSelection() || privacy.hideNamesGlobally) return@LaunchedEffect
             if (ownerId != null && knownNames[ownerId].isNullOrBlank()) {
                 host.session.requestAgentName(ownerId)
             }
@@ -159,12 +165,29 @@ internal fun ObjectsDetailInspector(
             }
         }
 
-        val displayName = liveProps?.name?.takeIf { it.isNotBlank() }
+        val rawDisplayName = liveProps?.name?.takeIf { it.isNotBlank() }
             ?: targetFullId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
             ?: selected.name.takeIf { it.isNotBlank() }
             ?: "—"
-        val ownerName = knownNames.resolveAgentName(ownerId, fallback = selected.ownerName)
-        val creatorName = knownNames.resolveAgentName(creatorId, fallback = selected.creatorName)
+        val displayName = if (selected.isAvatar) {
+            privacy.redactResidentName(
+                rawName = rawDisplayName,
+                avatarId = targetFullId ?: selectedFullId,
+                fallback = redactedResidentLabel,
+            )
+        } else {
+            rawDisplayName
+        }
+        val ownerName = privacy.redactResidentName(
+            rawName = knownNames.resolveAgentName(ownerId, fallback = selected.ownerName),
+            avatarId = ownerId,
+            fallback = redactedResidentLabel,
+        )
+        val creatorName = privacy.redactResidentName(
+            rawName = knownNames.resolveAgentName(creatorId, fallback = selected.creatorName),
+            avatarId = creatorId,
+            fallback = redactedResidentLabel,
+        )
         val description = liveProps?.description?.takeIf { it.isNotBlank() }
             ?: selected.description?.takeIf { it.isNotBlank() }
             ?: "—"
@@ -183,9 +206,18 @@ internal fun ObjectsDetailInspector(
             val dist = sqrt(dx * dx + dy * dy + dz * dz)
             if (dist.isFinite()) dist else selected.distanceMeters
         }
-        val posText = "${LocaleFormatters.formatInteger(liveWorldPos.x.toInt())}, " +
-            "${LocaleFormatters.formatInteger(liveWorldPos.y.toInt())}, " +
-            LocaleFormatters.formatInteger(liveWorldPos.z.toInt())
+        val distanceText = privacy.redactDistanceMeters(
+            distanceMeters = liveDistanceMeters,
+            hiddenFallback = hiddenLocationLabel,
+            formatMeters = LocaleFormatters::formatMeters,
+        )
+        val posText = privacy.redactCoordinates(
+            x = liveWorldPos.x,
+            y = liveWorldPos.y,
+            z = liveWorldPos.z,
+            hiddenFallback = hiddenLocationLabel,
+            formatInt = LocaleFormatters::formatInteger,
+        )
 
         val isAttachment = selected.isAttachment || (selectedSceneObj != null && host.session.scene.isAttached(selectedSceneObj))
         val isSelfAvatar = selected.isAvatar &&
@@ -230,7 +262,7 @@ internal fun ObjectsDetailInspector(
                     )
                     DetailMetadataRow(
                         label = stringResource(R.string.split_detail_label_distance),
-                        value = LocaleFormatters.formatMeters(liveDistanceMeters),
+                        value = distanceText,
                     )
                     DetailMetadataRow(
                         label = stringResource(R.string.split_detail_label_position),
@@ -269,6 +301,7 @@ internal fun ObjectsDetailInspector(
                 scripts = scripts,
                 actionCoordinator = actionCoordinator,
                 liveProps = liveProps,
+                canShowOwnerProfile = privacy.canOpenProfile(ownerId),
             )
 
             if (!selected.isAvatar && targetFullId != null) {

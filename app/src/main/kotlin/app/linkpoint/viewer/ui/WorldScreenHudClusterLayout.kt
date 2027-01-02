@@ -151,6 +151,11 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
             }
             val widthDp = measured?.first?.takeIf { it > 0f } ?: 48f
             val heightDp = measured?.second?.takeIf { it > 0f } ?: 48f
+            val vehicleCockpitActive = resolveVehicleCockpitCapabilities(
+                isSeated = isSeated,
+                scriptControls = scriptControls,
+                preferStandardPad = vehicleCockpitState.preferStandardPad,
+            ).cockpitActive
             fixedObstacles.add(
                 WorldHudSlotLayout.computeDefaultClusterBounds(
                     clusterId = clusterId,
@@ -176,6 +181,7 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
                     sideToolbarStartClearanceDp = sideToolbarStartClearanceDp.value,
                     sideToolbarEndClearanceDp = sideToolbarEndClearanceDp.value,
                     isRtl = isRtl,
+                    vehicleCockpitActive = vehicleCockpitActive,
                 ),
             )
         }

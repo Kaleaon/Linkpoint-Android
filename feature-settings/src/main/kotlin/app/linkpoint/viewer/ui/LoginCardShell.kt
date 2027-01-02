@@ -19,6 +19,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -35,6 +36,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
+import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceCornerGeometry
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
@@ -177,21 +180,36 @@ fun LoginCardShell(
         }
 
         CardStyle.FROSTED, CardStyle.SOFT -> {
+            val effectiveGlassEnabled = glassEnabled && !look.highContrast
+            val lp = LocalLinkpoint.current
+            val effectiveLook = remember(layout, cs, lp, look, effectiveGlassEnabled) {
+                if (effectiveGlassEnabled || look.hudOverlaySurfaceAlpha >= 1f) {
+                    look
+                } else {
+                    LookResolver.resolve(
+                        layout = layout,
+                        colorScheme = cs,
+                        extra = lp,
+                        highContrast = look.highContrast,
+                        glassEnabled = false,
+                    )
+                }
+            }
             CompositionLocalProvider(
                 LocalLinkpointLayout provides layout,
-                LocalLinkpointLook provides look,
-                LocalGlassEffectsEnabled provides (glassEnabled && !look.highContrast),
+                LocalLinkpointLook provides effectiveLook,
+                LocalGlassEffectsEnabled provides effectiveGlassEnabled,
                 LocalHighContrastEnabled provides (LocalHighContrastEnabled.current || look.highContrast),
             ) {
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     modifier = modifier,
-                    shape = look.cardShape,
-                    containerColor = look.cardSurface,
-                    contentColor = look.cardContentColor,
+                    shape = effectiveLook.cardShape,
+                    containerColor = effectiveLook.cardSurface,
+                    contentColor = effectiveLook.cardContentColor,
                     border = null,
                     useDefaultBorder = true,
-                    shadowElevation = look.cardElevation,
+                    shadowElevation = effectiveLook.cardElevation,
                     applySurfaceTreatment = true,
                 ) {
                     Column(
@@ -245,9 +263,18 @@ fun LoginCardShell(
         }
 
         CardStyle.CRT -> {
+            val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
+            val bracketColor = resolvePipBoyTacticalAccentColor(
+                accentColor = cs.primary,
+                surfaceBackground = look.cardSurface,
+                highContrast = effectiveHighContrast,
+            )
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                modifier = modifier,
+                modifier = modifier.pipBoyTacticalPanelFrame(
+                    enabled = true,
+                    color = bracketColor,
+                ),
                 shape = look.cardShape,
                 containerColor = look.cardSurface,
                 contentColor = look.cardContentColor,
@@ -381,6 +408,31 @@ fun resolveLoginCardShellBorder(
     NavChrome.SKEUOMORPH,
     NavChrome.CYBERPUNK,
     -> look.cardBorder
+}
+
+data class PipBoyLoginHeaderColors(
+    val bannerColor: Color,
+    val crtBadgeColor: Color,
+)
+
+fun resolvePipBoyLoginHeaderColors(
+    colorScheme: ColorScheme,
+    cardSurface: Color,
+    textFloor: Double = ColorContrast.WCAG_AA_TEXT,
+): PipBoyLoginHeaderColors {
+    val opaqueCardSurface = cardSurface.copy(alpha = 1f)
+    return PipBoyLoginHeaderColors(
+        bannerColor = ColorContrast.ensureMinContrast(
+            fg = colorScheme.primary,
+            bg = opaqueCardSurface,
+            minRatio = textFloor,
+        ),
+        crtBadgeColor = ColorContrast.ensureMinContrast(
+            fg = colorScheme.secondary,
+            bg = opaqueCardSurface,
+            minRatio = textFloor,
+        ),
+    )
 }
 
 data class WinampLoginHeaderColors(

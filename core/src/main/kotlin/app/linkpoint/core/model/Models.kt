@@ -517,6 +517,7 @@ sealed interface SessionNoticeReason {
     data object RlvaTeleportSeatedRestricted : SessionNoticeReason
     data object RlvaTeleportLureRestricted : SessionNoticeReason
     data object RlvaTeleportRequestRestricted : SessionNoticeReason
+    data object RlvaLocationRestricted : SessionNoticeReason
     data object RlvaFlyingRestricted : SessionNoticeReason
     data object RlvaSittingRestricted : SessionNoticeReason
     data object RlvaGroundSittingRestricted : SessionNoticeReason

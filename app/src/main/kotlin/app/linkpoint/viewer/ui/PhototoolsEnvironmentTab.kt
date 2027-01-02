@@ -48,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import kotlin.math.abs
 
 @StringRes
@@ -276,6 +277,9 @@ internal fun PhototoolsEnvironmentTabContent(
                         PhototoolsPostFxNoticeKey.THERMAL_THROTTLING ->
                             R.string.settings_graphics_phototools_postfx_thermal_notice
 
+                        PhototoolsPostFxNoticeKey.THERMAL_PRE_THROTTLE ->
+                            R.string.phototools_offscreen_disabled_thermal_pre_throttle
+
                         PhototoolsPostFxNoticeKey.CONSTRAINED_TIER ->
                             R.string.settings_graphics_phototools_postfx_constrained_notice
 
@@ -309,7 +313,9 @@ internal fun PhototoolsEnvironmentTabContent(
                 OptionalPostFxSummaryKey.BATTERY_SAVER ->
                     stringResource(R.string.settings_graphics_god_rays_summary_battery_saver)
 
-                OptionalPostFxSummaryKey.THERMAL_THROTTLING ->
+                OptionalPostFxSummaryKey.THERMAL_THROTTLING,
+                OptionalPostFxSummaryKey.THERMAL_PRE_THROTTLE,
+                ->
                     stringResource(R.string.settings_graphics_god_rays_summary_thermal)
 
                 OptionalPostFxSummaryKey.CONSTRAINED_TIER ->
@@ -343,7 +349,9 @@ internal fun PhototoolsEnvironmentTabContent(
                 OptionalPostFxSummaryKey.BATTERY_SAVER ->
                     stringResource(R.string.settings_graphics_sky_aurora_summary_battery_saver)
 
-                OptionalPostFxSummaryKey.THERMAL_THROTTLING ->
+                OptionalPostFxSummaryKey.THERMAL_THROTTLING,
+                OptionalPostFxSummaryKey.THERMAL_PRE_THROTTLE,
+                ->
                     stringResource(R.string.settings_graphics_sky_aurora_summary_thermal)
 
                 OptionalPostFxSummaryKey.CONSTRAINED_TIER ->
@@ -390,7 +398,9 @@ internal fun PhototoolsEnvironmentTabContent(
                 BloomStrengthSummaryKey.BATTERY_SAVER ->
                     stringResource(R.string.settings_graphics_bloom_strength_summary_battery_saver)
 
-                BloomStrengthSummaryKey.THERMAL_THROTTLING ->
+                BloomStrengthSummaryKey.THERMAL_THROTTLING,
+                BloomStrengthSummaryKey.THERMAL_PRE_THROTTLE,
+                ->
                     stringResource(R.string.settings_graphics_bloom_strength_summary_thermal)
 
                 BloomStrengthSummaryKey.CONSTRAINED_TIER ->
@@ -628,7 +638,10 @@ private fun PhototoolsWaterPresetSection(
                 .weight(1f)
                 .defaultMinSize(minHeight = 40.dp),
             contentPadding = PaddingValues(
-                horizontal = densityTokens.cardPadding,
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = densityTokens.cardPadding,
+                ),
                 vertical = densityTokens.compactSpacing,
             ),
             enabled = !envLockedByRlva,

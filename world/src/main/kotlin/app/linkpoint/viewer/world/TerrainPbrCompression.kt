@@ -63,8 +63,10 @@ internal data class TerrainPbrArrayFormatProfile(
  * 3. `SRGB8_A8` / `RGBA8` uncompressed fallback when block compression or [NativeTextureCompressor]
  *    is unavailable.
  *
- * `uNormalArray` is always kept in uncompressed `RGBA8` with pre-renormalized tangent-space
- * mipmaps to prevent lossy RGB block compression artifacts on normal maps.
+ * `uNormalArray` uses 2-channel `EAC_RG11` (1.0 B/px, ~75% VRAM reduction) when
+ * [NativeTextureCompressor] and hardware `EAC_RG11` are available, reconstructing Z from `.rg` in
+ * `terrain.mat` / `terrain_low.mat`, and falls back to uncompressed `RGBA8` with pre-renormalized
+ * tangent-space mipmaps otherwise.
  */
 internal fun selectTerrainPbrArrayFormatProfile(
     compressorAvailable: Boolean,
@@ -80,6 +82,7 @@ internal fun selectTerrainPbrArrayFormatProfile(
     val hasSrgbAstc = isSupported(Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4)
     val hasLinearEtc2 = isSupported(Texture.InternalFormat.ETC2_EAC_RGBA8)
     val hasSrgbEtc2 = isSupported(Texture.InternalFormat.ETC2_EAC_SRGBA8)
+    val hasEacRg11 = isSupported(Texture.InternalFormat.EAC_RG11)
 
     val (srgbFormat, srgbHardwareDecode) = when {
         hasSrgbAstc -> TexturePixelFormat.ASTC_4X4 to true
@@ -93,7 +96,7 @@ internal fun selectTerrainPbrArrayFormatProfile(
         hasLinearEtc2 -> TexturePixelFormat.ETC2_EAC_RGBA8
         else -> TexturePixelFormat.RGBA8
     }
-    val normalFormat = TexturePixelFormat.RGBA8
+    val normalFormat = if (hasEacRg11) TexturePixelFormat.EAC_RG11 else TexturePixelFormat.RGBA8
     return TerrainPbrArrayFormatProfile(
         srgbFormat = srgbFormat,
         srgbHardwareDecode = srgbHardwareDecode,

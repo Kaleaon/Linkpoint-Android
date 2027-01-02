@@ -70,6 +70,7 @@ class OarBuilderMainTest {
         val texEntryRx = Regex("<TextureEntry>([^<]+)</TextureEntry>")
         val sculptGuidRx = Regex("<SculptTexture><Guid>([^<]+)</Guid></SculptTexture>")
         val soundGuidRx = Regex("<SoundID><Guid>([^<]+)</Guid></SoundID>")
+        val taskAssetGuidRx = Regex("<TaskInventoryItem>.*?<AssetID><Guid>([^<]+)</Guid></AssetID>.*?</TaskInventoryItem>", RegexOption.DOT_MATCHES_ALL)
         val particleRx = Regex("<ParticleSystem>([^<]+)</ParticleSystem>")
         val extraParamsRx = Regex("<ExtraParams>([^<]+)</ExtraParams>")
         val mediaIdRx = Regex("<MediaID>([^<]+)</MediaID>")
@@ -93,6 +94,9 @@ class OarBuilderMainTest {
                     addIfReal(UUID.fromString(m.groupValues[1]))
                 }
                 for (m in soundGuidRx.findAll(xml)) {
+                    addIfReal(UUID.fromString(m.groupValues[1]))
+                }
+                for (m in taskAssetGuidRx.findAll(xml)) {
                     addIfReal(UUID.fromString(m.groupValues[1]))
                 }
                 for (m in particleRx.findAll(xml)) {
@@ -500,6 +504,42 @@ class OarBuilderMainTest {
                         it.startsWith("assets/") && (it.endsWith("_bodypart.txt") || it.endsWith("_clothing.txt"))
                     }
                 assertEquals("${tier.id} bomWearableCount", tier.bomWearableCount, wearableAssets)
+
+                val scriptAssets = entries.filter { (k, _) -> k.startsWith("assets/") && k.endsWith("_script.lsl") }
+                val nonZeroAngularVelocityCount =
+                    entries
+                        .filterKeys { it.startsWith("objects/") && it.endsWith(".xml") }
+                        .values
+                        .count { bytes ->
+                            val xml = bytes.toString(Charsets.UTF_8)
+                            !xml.contains("<AngularVelocity><X>0.0</X><Y>0.0</Y><Z>0.0</Z></AngularVelocity>")
+                        }
+                val taskInventoryItemCount =
+                    entries
+                        .filterKeys { it.startsWith("objects/") && it.endsWith(".xml") }
+                        .values
+                        .count { bytes -> bytes.toString(Charsets.UTF_8).contains("<TaskInventoryItem>") }
+                if (tier.terseUpdateIntervalMs > 0) {
+                    assertEquals("${tier.id} must embed 1 deterministic LSL motion script", 1, scriptAssets.size)
+                    val scriptBody = scriptAssets.values.single().toString(Charsets.UTF_8)
+                    val expectedInterval = "%.3f".format(java.util.Locale.ROOT, tier.terseUpdateIntervalMs / 1000.0)
+                    assertTrue(
+                        "${tier.id} LSL script must configure llSetTimerEvent($expectedInterval)",
+                        scriptBody.contains("llSetTimerEvent($expectedInterval)"),
+                    )
+                    assertTrue(
+                        "${tier.id} must emit non-zero AngularVelocity on moving prims",
+                        nonZeroAngularVelocityCount > 0,
+                    )
+                    assertTrue(
+                        "${tier.id} must attach TaskInventory motion script to moving prims",
+                        taskInventoryItemCount > 0,
+                    )
+                } else {
+                    assertEquals("${tier.id} must not embed motion scripts when terseUpdateIntervalMs == 0", 0, scriptAssets.size)
+                    assertEquals("${tier.id} must keep zero AngularVelocity when terseUpdateIntervalMs == 0", 0, nonZeroAngularVelocityCount)
+                    assertEquals("${tier.id} must keep empty TaskInventory when terseUpdateIntervalMs == 0", 0, taskInventoryItemCount)
+                }
             }
         } finally {
             tempDir.deleteRecursively()

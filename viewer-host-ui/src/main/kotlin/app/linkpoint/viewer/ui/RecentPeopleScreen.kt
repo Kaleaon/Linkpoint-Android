@@ -89,6 +89,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -1110,7 +1111,13 @@ private fun RecentPersonDetailPanel(
                         text = encounterSummary,
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.cardPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                        modifier = Modifier.padding(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                            ),
+                            vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                        ),
                     )
                 }
             }

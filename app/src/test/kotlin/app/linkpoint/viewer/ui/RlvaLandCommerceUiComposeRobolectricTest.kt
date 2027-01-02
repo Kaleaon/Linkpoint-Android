@@ -2,10 +2,17 @@ package app.linkpoint.viewer.ui
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -18,10 +25,12 @@ import app.linkpoint.core.model.EstateCovenantInfo
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelPurchaseSubmissionResult
+import app.linkpoint.core.model.ParcelSelectionBounds
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -256,5 +265,130 @@ class RlvaLandCommerceUiComposeRobolectricTest {
         )
         val expectedPayMsg = app.getString(R.string.core_notice_rlva_pay_restricted)
         assertEquals(listOf(AsyncActionFeedback.Error(expectedPayMsg)), feedbackEvents)
+    }
+
+    @Test
+    fun parcelAdminScreenShowsRlvaLockBannerAndDisablesMutationControlsUnderEditAndInteractLocks() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost("rlva_parcel_admin_prefs")
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val field = ViewerSession::class.java.getDeclaredField("agentIdBacking").apply { isAccessible = true }
+        field.set(host.session, selfId)
+        val parcel = ParcelInfo(
+            localId = 55,
+            name = "Builder Terrace",
+            description = "Owned parcel",
+            areaSqm = 1024,
+            ownerId = selfId,
+            maxPrims = 350,
+            totalPrims = 20,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.ALLOW_TERRAFORM,
+        )
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow<ParcelInfo?>(host.session, "_parcel", parcel)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "permissions")
+        host.setRlvaEnabled(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                ParcelAdminScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Unrestricted: no RLVa lock banner, save flags button enabled.
+        composeRule.onNodeWithTag("parcel_rlva_lock_banner").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_save_flags").performScrollTo().assertIsEnabled()
+
+        val cases = listOf(
+            "@edit=n" to R.string.core_notice_rlva_edit_restricted,
+            "@editworld=n" to R.string.core_notice_rlva_edit_restricted,
+            "@interact=n" to R.string.core_notice_rlva_interact_restricted,
+        )
+        for ((command, expectedStringRes) in cases) {
+            applyRlvaCommand(host, "@clear")
+            applyRlvaCommand(host, command)
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("parcel_rlva_lock_banner")
+                .assertIsDisplayed()
+                .assert(hasAnyDescendant(hasText(app.getString(expectedStringRes), substring = true)))
+            composeRule.onNodeWithTag("parcel_readonly_banner").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("parcel_save_flags").performScrollTo().assertIsNotEnabled()
+        }
+
+        // Clearing RLVa removes banner and re-enables mutation controls.
+        applyRlvaCommand(host, "@clear")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_rlva_lock_banner").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_save_flags").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun parcelBoundsSelectorShowsRlvaLockBannerDisablesActionsAndHandlesBlockedByRlva() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost("rlva_parcel_bounds_prefs")
+        val selfId = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val field = ViewerSession::class.java.getDeclaredField("agentIdBacking").apply { isAccessible = true }
+        field.set(host.session, selfId)
+        val parcel = ParcelInfo(
+            localId = 56,
+            name = "Subdivide Lot",
+            description = "Owned parcel",
+            areaSqm = 2048,
+            ownerId = selfId,
+            maxPrims = 700,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = 0L,
+        )
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow<ParcelInfo?>(host.session, "_parcel", parcel)
+        host.setRlvaEnabled(true)
+
+        val feedbackEvents = mutableListOf<AsyncActionFeedback>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ParcelBoundsSelectorSection(
+                        host = host,
+                        parcel = parcel,
+                        onFeedback = { feedbackEvents += it },
+                        initialSelection = ParcelSelectionBounds(0f, 0f, 16f, 16f),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("parcel_bounds_rlva_lock_notice").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_subdivide_btn").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("parcel_join_btn").performScrollTo().assertIsEnabled()
+
+        applyRlvaCommand(host, "@editworld=n")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_bounds_rlva_lock_notice")
+            .assertIsDisplayed()
+            .assert(hasAnyDescendant(hasText(app.getString(R.string.core_notice_rlva_edit_restricted), substring = true)))
+        composeRule.onNodeWithTag("parcel_bounds_unauthorized_notice").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_subdivide_btn").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("parcel_join_btn").performScrollTo().assertIsNotEnabled()
+
+        // Clear restrictions, then simulate a race where @interact=n arrives before confirmation.
+        applyRlvaCommand(host, "@clear")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_subdivide_btn").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        val controllerId = UUID.fromString("dddd0000-0000-4000-8000-000000000045")
+        val _ = host.session.rlva.processCommand(controllerId, "RLVa Collar", "@interact=n")
+        val _ = composeRule.onNodeWithTag("parcel_confirm_subdivide").performClick()
+        composeRule.waitForIdle()
+
+        val expectedInteractMsg = app.getString(R.string.core_notice_rlva_interact_restricted)
+        assertEquals(listOf(AsyncActionFeedback.Error(expectedInteractMsg)), feedbackEvents)
     }
 }

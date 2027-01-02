@@ -437,6 +437,9 @@ interface ViewerSessionAppearanceApi {
     fun removeLocalTexture(localTextureId: UUID)
     fun handleStudioLocalTexturesEvicted(evictedIds: Collection<UUID>)
     fun trimLocalTextures(aggressive: Boolean): List<UUID>
+
+    /** Release locally cached uncompressed legacy baked RGBA8 buffers while keeping baked UUID metadata intact. */
+    fun trimLegacyBakeCache()
     fun promoteLocalTextureToServerAsset(
         localTextureId: UUID,
         serverAssetId: UUID,

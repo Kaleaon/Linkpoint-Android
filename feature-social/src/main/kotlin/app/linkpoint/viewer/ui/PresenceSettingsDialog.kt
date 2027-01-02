@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.feature.social.R as FeatureSocialR
 
@@ -270,7 +271,10 @@ fun PresenceSettingsDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
-                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                            ),
                             vertical = LocalLinkpointDensity.current.rowVerticalPadding,
                         ),
                     verticalAlignment = Alignment.CenterVertically,

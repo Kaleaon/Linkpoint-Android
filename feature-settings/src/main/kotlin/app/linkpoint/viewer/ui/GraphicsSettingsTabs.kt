@@ -720,6 +720,8 @@ internal fun stereoPreviewSummaryText(
 
     StereoPreviewSummaryKey.CONSTRAINED_TIER -> viewerStringResource("settings_graphics_openxr_stereo_summary_constrained", "Disabled on constrained devices to avoid dual-eye GPU load")
 
+    StereoPreviewSummaryKey.GOVERNOR_CONSERVE -> viewerStringResource("settings_graphics_openxr_stereo_summary_governor_conserve", "Paused while the frame governor is in Conserve mode to avoid dual-eye GPU load")
+
     StereoPreviewSummaryKey.ENABLED -> viewerStringResource(
         "settings_graphics_openxr_stereo_summary_active",
         "Runtime: %1\$s · Active (%2\$s mm IPD)",

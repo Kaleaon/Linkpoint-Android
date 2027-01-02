@@ -1119,6 +1119,7 @@
     <string name="core_notice_rlva_flying_restricted">RLVa 限制生效中：飞行已禁用</string>
     <string name="core_notice_rlva_gesture_restricted">播放手势已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_ground_sitting_restricted">坐在地上已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_location_restricted">RLVa 限制生效中：位置操作已被阻止</string>
     <string name="core_notice_rlva_outfit_restricted">更换服装已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa 限制生效中：公共聊天已被阻止</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">重新排列 %1$s 图层已被 RLVa 限制阻止。</string>
@@ -2438,6 +2439,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">在电池保护程序启动时, TAA 和 MSAA 暂停</string>
     <string name="settings_graphics_aa_summary_constrained">受限设备已禁用 TAA 与 4x MSAA；无抗锯齿和 FXAA 仍可使用</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES 支持 FXAA 和 4x MSAA（ES 2.0 支持 4x MSAA）；TAA 需要 Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">启用 SSAO、SSR 或景深时，OpenGL ES 3.0 会使用 FXAA 代替 4x MSAA</string>
     <string name="settings_graphics_aa_summary_governor_conserve">帧率调控器处于节能模式时已暂停 TAA 和 MSAA</string>
     <string name="settings_graphics_aa_summary_thermal">温控保护生效期间已暂停 TAA 和 MSAA</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">省电模式开启时暂停以保护电池续航</string>
@@ -2447,6 +2449,11 @@
     <string name="settings_graphics_adaptive_exposure_summary_off">关闭 — 将相机曝光固定在当前环境</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">在明亮室外与阴暗室内之间平滑调整相机曝光</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">温控保护开启时暂停以降低 GPU 发热</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">省电模式开启时已暂停，以降低 GPU 带宽占用。</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">在受限设备上已禁用，以控制在 GPU 显存带宽预算内。</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">帧率调控器处于节能模式时已暂停，以保障帧节奏稳定。</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">温控保护开启时已暂停，以降低 GPU 发热。</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">温控降档期间限制为 4x，以保持 GPU 温度稳定。</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">与世界一致</string>
     <string name="settings_graphics_avatar_draw_distance_summary">限制远处化身及其附着物的显示距离，而不降低世界绘制距离。您自己的化身始终可见。</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">当前世界视距、帧率调控器或 RLVa 正在限制远程化身的实际可见距离。</string>
@@ -2483,6 +2490,7 @@
     <string name="settings_graphics_badge_high_end_tier">高端档位</string>
     <string name="settings_graphics_badge_low_battery">低电量</string>
     <string name="settings_graphics_badge_thermal_limit">温度限制</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">温控降档</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">由 Android 游戏模式（电池）管理</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">由系统省电模式管理</string>
     <string name="settings_graphics_bloom_strength_summary_on">调节 OpenGL ES 与 Filament 的泛光强度</string>
@@ -2491,6 +2499,7 @@
     <string name="settings_graphics_dynamic_res_summary_off">关闭 — 始终以原生视口分辨率渲染</string>
     <string name="settings_graphics_dynamic_res_summary_on">在复杂场景下自动调节 GPU 渲染缩放以保持流畅帧率</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">由温控保护接管 — 已降低 3D 渲染缩放以保持设备温度安全</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">温控降档期间自动启用（渲染比例上限 %1$d%%）以保持温度稳定</string>
     <plurals name="settings_graphics_effects_budget_summary_battery_saver">
         <item quantity="other">省电模式开启时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</item>
     </plurals>

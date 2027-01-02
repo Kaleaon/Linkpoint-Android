@@ -97,40 +97,58 @@ class CheckRepoGuardrailsTest(CheckRepoGuardrailsTestBase):
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("**/src/*/res/values*/strings*.xml", result.stderr)
         self.assertIn("merge=android-strings", result.stderr)
 
     def test_fails_when_gitattributes_omits_wear_android_strings_merge_driver(self) -> None:
         fixture = self._create_repo_fixture()
         gitattributes = fixture / ".gitattributes"
         original = gitattributes.read_text(encoding="utf-8")
-        updated = "\n".join(
-            line
-            for line in original.splitlines()
-            if "wear/src/main/res/values*/strings*.xml" not in line
-        ) + "\n"
+        updated = original.replace(
+            "**/src/*/res/values*/strings*.xml merge=android-strings",
+            "app/src/main/res/values*/strings*.xml merge=android-strings",
+            1,
+        )
         self.assertNotEqual(original, updated)
         gitattributes.write_text(updated, encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("wear/src/main/res/values*/strings*.xml", result.stderr)
+        self.assertIn("**/src/*/res/values*/strings*.xml", result.stderr)
         self.assertIn("merge=android-strings", result.stderr)
+
+    def test_fails_when_gitattributes_overrides_android_strings_merge_driver(self) -> None:
+        fixture = self._create_repo_fixture()
+        gitattributes = fixture / ".gitattributes"
+        original = gitattributes.read_text(encoding="utf-8")
+        updated = original + "\nwear/src/main/res/values*/strings*.xml -merge\n"
+        gitattributes.write_text(updated, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(":wear", result.stderr)
+        self.assertIn("expected merge=android-strings", result.stderr)
+
+    def test_fails_when_git_check_attr_resolves_tracked_strings_outside_android_strings(
+        self,
+    ) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=FIXTURE_DIRS + ("app/src/main/res",))
+        nested_attr = fixture / "app/src/main/res/.gitattributes"
+        nested_attr.write_text("values*/strings*.xml -merge\n", encoding="utf-8")
+
+        subprocess.run(["git", "init", "-q"], cwd=fixture, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "add", "-A"], cwd=fixture, check=True, capture_output=True, text=True)
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("git check-attr merge resolved", result.stderr)
+        self.assertIn("app/src/main/res/values/strings.xml", result.stderr)
 
     def test_skips_wear_string_guardrails_when_wear_module_is_absent(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res", "wear/src/main/res"))
         (fixture / "wear/build.gradle.kts").unlink()
         (fixture / "wear/src/main/AndroidManifest.xml").unlink()
         shutil.rmtree(fixture / "wear/src/main/res")
-
-        gitattributes = fixture / ".gitattributes"
-        original = gitattributes.read_text(encoding="utf-8")
-        updated = "\n".join(
-            line
-            for line in original.splitlines()
-            if "wear/src/main/res/values*/strings*.xml" not in line
-        ) + "\n"
-        self.assertNotEqual(original, updated)
-        gitattributes.write_text(updated, encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertEqual(

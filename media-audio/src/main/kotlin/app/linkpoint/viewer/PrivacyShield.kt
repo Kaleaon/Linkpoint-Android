@@ -175,7 +175,7 @@ object PrivacyShieldPolicy {
         Regex("""^Conference\s+"(.+?)"\s+closed(.*)$""")
 
     private val SLURL_IN_TEXT_PATTERN =
-        Regex("""(?:secondlife://[^\s<>"]+|https?://maps\.secondlife\.com/secondlife/[^\s<>"]+)""", RegexOption.IGNORE_CASE)
+        Regex("""(?:(?:secondlife|sl|hop)://[^\s<>"]+|https?://maps\.secondlife\.com/secondlife/[^\s<>"]+)""", RegexOption.IGNORE_CASE)
 
     /**
      * Resolves the effective notification privacy policy from Privacy Shield and RLVa
@@ -231,6 +231,20 @@ object PrivacyShieldPolicy {
         val cleanFallback = fallback?.trim()?.takeIf { it.isNotEmpty() }
         if (hideLocation) return cleanFallback
         return rawLocation?.trim()?.takeIf { it.isNotEmpty() } ?: cleanFallback
+    }
+
+    /**
+     * Replaces embedded Second Life / OpenSim SLURLs (`secondlife://`, `sl://`, `hop://`, and
+     * `maps.secondlife.com`) in [rawText] with [hiddenLocationLabel] when [hideLocation] is `true`.
+     */
+    fun redactSlurlsInText(
+        rawText: String,
+        hideLocation: Boolean,
+        hiddenLocationLabel: String = DEFAULT_HIDDEN_LOCATION,
+    ): String {
+        if (!hideLocation || rawText.isBlank()) return rawText
+        val cleanLocation = hiddenLocationLabel.trim().ifEmpty { DEFAULT_HIDDEN_LOCATION }
+        return SLURL_IN_TEXT_PATTERN.replace(rawText, cleanLocation)
     }
 
     /**

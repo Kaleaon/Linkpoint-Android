@@ -1550,8 +1550,8 @@ private suspend fun ViewerSession.dispatchRlvaForceSetGroup(
 
     val parsedUuid = runCatching { UUID.fromString(spec) }.getOrNull()
     if (spec.equals("none", ignoreCase = true) || parsedUuid == RlvaEngine.NULL_UUID) {
-        c.send(Messages.activateGroup(agentId, sessionId, Messages.NULL_UUID))
         _activeGroupId.value = null
+        c.send(Messages.activateGroup(agentId, sessionId, Messages.NULL_UUID))
         return
     }
 
@@ -1563,8 +1563,8 @@ private suspend fun ViewerSession.dispatchRlvaForceSetGroup(
         else -> groups.firstOrNull { it.name.equals(spec, ignoreCase = true) }
     } ?: return
 
-    c.send(Messages.activateGroup(agentId, sessionId, targetGroup.id))
     _activeGroupId.value = targetGroup.id
+    c.send(Messages.activateGroup(agentId, sessionId, targetGroup.id))
 
     val requestedRole = eff.roleTitle?.trim()?.takeIf { it.isNotEmpty() } ?: return
     val titles = _groupTitles.value[targetGroup.id]?.takeIf { it.isNotEmpty() }

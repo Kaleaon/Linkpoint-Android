@@ -34,6 +34,8 @@ fun isCyberpunkLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChro
 
 fun isStargateCommandLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.STARGATE_COMMAND
 
+fun isPipBoyLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.PIP_BOY
+
 fun isOrbitalHudLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.ORBITAL_HUD
 
 fun isWinampClassicLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.WINAMP_CLASSIC
@@ -68,6 +70,7 @@ fun resolveFloaterChromeInternal(
     val chromeProfile = resolveChromeProfile(layout)
     val isCyberpunk = isCyberpunkLayout(layout)
     val isStargateTacticalFrame = isStargateCommandLayout(layout)
+    val isPipBoyBracketsFrame = isPipBoyLayout(layout)
     val isWinampClassicChrome = isWinampClassicLayout(layout)
     val isPspXmbChrome = isPspXmbLayout(layout)
     val isCompactDockChrome = isCompactDockLayout(layout)
@@ -107,7 +110,7 @@ fun resolveFloaterChromeInternal(
     val isTitlebarChrome = layout.look.head == HeadStyle.TITLEBAR
     val shadowPolicy = layout.shadowPolicy
     val isFlatOverlay = LookResolver.isFlatOverlayChrome(layout, highContrast = highContrast)
-    val isBevelFrame = shadowPolicy == ShadowPolicy.BEVEL && !isWinampClassicChrome
+    val isBevelFrame = shadowPolicy == ShadowPolicy.BEVEL
     val isSharpFlatOverlay = isFlatOverlay &&
         layout.cornerProfile == CornerProfile.SHARP &&
         layout.cornerMedium <= 0.dp &&
@@ -133,6 +136,7 @@ fun resolveFloaterChromeInternal(
         !isSwissGrid &&
         !isBrutalist &&
         !isCyberpunkCornerTicksFrame &&
+        !isPipBoyBracketsFrame &&
         (isArtDecoRule || rawHeaderStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED) &&
         !isBevelFrame &&
         !isTitlebarChrome &&
@@ -144,6 +148,7 @@ fun resolveFloaterChromeInternal(
         !isSwissGrid &&
         !isBrutalist &&
         !isCyberpunkCornerTicksFrame &&
+        !isPipBoyBracketsFrame &&
         !isBevelFrame &&
         !isSweepDesk &&
         !isTitlebarChrome &&
@@ -156,6 +161,7 @@ fun resolveFloaterChromeInternal(
         !isSwissGrid &&
         !isBrutalist &&
         !isCyberpunkCornerTicksFrame &&
+        !isPipBoyBracketsFrame &&
         !isBevelFrame &&
         !isSweepDesk &&
         !isTitlebarChrome &&
@@ -166,7 +172,7 @@ fun resolveFloaterChromeInternal(
     var roundedTopCornerRadius: Dp = 0.dp
     var roundedBottomCornerRadius: Dp = 0.dp
     val shape: Shape = when {
-        isBevelFrame || isSharpFlatOverlay || isSwissGrid || isBrutalist || isGeometricStepped -> RectangleShape
+        (isBevelFrame && !isWinampClassicChrome) || isSharpFlatOverlay || isSwissGrid || isBrutalist || isGeometricStepped -> RectangleShape
 
         isMacAquaChrome -> {
             val radius = if (isShaded) layout.cornerSmall else layout.cornerMedium
@@ -273,7 +279,7 @@ fun resolveFloaterChromeInternal(
         isShaded = isShaded,
         roundedTopCornerRadius = roundedTopCornerRadius,
         chamferCutSize = when {
-            isBevelFrame || isSharpFlatOverlay || isSwissGrid || isBrutalist || isGeometricStepped -> 0.dp
+            (isBevelFrame && !isWinampClassicChrome) || isSharpFlatOverlay || isSwissGrid || isBrutalist || isGeometricStepped -> 0.dp
 
             isChamferFrame -> if (isShaded) {
                 layout.cornerSmall.coerceAtLeast(4.dp)
@@ -289,7 +295,7 @@ fun resolveFloaterChromeInternal(
     )
 
     val borderWidth: Dp = when {
-        isBevelFrame -> wc.borderWidth.coerceAtLeast(2.dp)
+        isBevelFrame && !isWinampClassicChrome -> wc.borderWidth.coerceAtLeast(2.dp)
         highContrast -> wc.borderWidth.coerceAtLeast(2.dp)
         isSweepDesk -> wc.borderWidth.coerceAtLeast(0.dp)
         isChamferFrame -> wc.borderWidth.coerceAtLeast(1.25.dp)
@@ -305,38 +311,20 @@ fun resolveFloaterChromeInternal(
         Color.Unspecified
     }
     val orbitalWindowFrostedEnvelope: List<Color> = if (isOrbitalHudChrome) {
-        val cardEnvelope = ColorContrast.frostedControlCompositeEnvelope(
-            baseSurface = windowSurface,
-            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-            highlight = specularHighlight,
+        resolveOrbitalWindowFrostedEnvelope(
+            windowSurface = windowSurface,
+            specularHighlight = specularHighlight,
             isLight = isLight,
-            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            overlayColor = paletteOverlayColor,
-            overlayOpacity = paletteOverlayOpacity,
-            overlayBlendMode = paletteOverlayBlendMode,
-            minTextContrast = textFloor,
+            paletteOverlayColor = paletteOverlayColor,
+            paletteOverlayOpacity = paletteOverlayOpacity,
+            paletteOverlayBlendMode = paletteOverlayBlendMode,
+            textFloor = textFloor,
         )
-        val panelEnvelope = ColorContrast.frostedControlCompositeEnvelope(
-            baseSurface = windowSurface,
-            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-            highlight = specularHighlight,
-            isLight = isLight,
-            refractionStrength = 0.95f,
-            overlayColor = paletteOverlayColor,
-            overlayOpacity = paletteOverlayOpacity,
-            overlayBlendMode = paletteOverlayBlendMode,
-            minTextContrast = textFloor,
-        )
-        buildList(cardEnvelope.size + panelEnvelope.size + 1) {
-            add(windowSurface.copy(alpha = 1f))
-            addAll(cardEnvelope)
-            addAll(panelEnvelope)
-        }
     } else {
         emptyList()
     }
     val border: BorderStroke? = resolveFloaterWindowBorder(
-        isBevelFrame = isBevelFrame,
+        isBevelFrame = isBevelFrame && !isWinampClassicChrome,
         borderWidth = borderWidth,
         isOrbitalHudChrome = isOrbitalHudChrome,
         isActive = isActive,
@@ -705,6 +693,7 @@ fun resolveFloaterChromeInternal(
         isStargateTacticalFrame = isStargateTacticalFrame,
         isMacAquaChrome = isMacAquaChrome,
         isCyberpunkCornerTicksFrame = isCyberpunkCornerTicksFrame,
+        isPipBoyBracketsFrame = isPipBoyBracketsFrame,
         isWinampClassicChrome = isWinampClassicChrome,
         isPspXmbChrome = isPspXmbChrome,
         isCompactDockChrome = isCompactDockChrome,
@@ -749,6 +738,44 @@ fun resolveFloaterChromeInternal(
         actionButtonUseBevel = actionButtonChrome.useBevel,
         actionButtonAlpha = actionButtonChrome.alpha,
     )
+}
+
+private fun resolveOrbitalWindowFrostedEnvelope(
+    windowSurface: Color,
+    specularHighlight: Color,
+    isLight: Boolean,
+    paletteOverlayColor: Color,
+    paletteOverlayOpacity: Float,
+    paletteOverlayBlendMode: String?,
+    textFloor: Double,
+): List<Color> {
+    val cardEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = windowSurface,
+        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+        highlight = specularHighlight,
+        isLight = isLight,
+        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+        overlayColor = paletteOverlayColor,
+        overlayOpacity = paletteOverlayOpacity,
+        overlayBlendMode = paletteOverlayBlendMode,
+        minTextContrast = textFloor,
+    )
+    val panelEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = windowSurface,
+        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+        highlight = specularHighlight,
+        isLight = isLight,
+        refractionStrength = 0.95f,
+        overlayColor = paletteOverlayColor,
+        overlayOpacity = paletteOverlayOpacity,
+        overlayBlendMode = paletteOverlayBlendMode,
+        minTextContrast = textFloor,
+    )
+    return buildList(cardEnvelope.size + panelEnvelope.size + 1) {
+        add(windowSurface.copy(alpha = 1f))
+        addAll(cardEnvelope)
+        addAll(panelEnvelope)
+    }
 }
 
 private fun resolveFloaterTitleBarGap(
@@ -814,7 +841,7 @@ private fun resolveFloaterActionButtonChrome(
     titleBarForeground: Color,
     textFloor: Double,
 ): FloaterActionButtonChrome {
-    val isBevelActionButton = isTitlebarChrome || isBevelFrame
+    val isBevelActionButton = isTitlebarChrome || (isBevelFrame && !isWinampClassicChrome)
     val style = when {
         isBevelActionButton -> FloaterActionButtonStyle.BEVEL
         isSweepDesk || isPspXmbChrome -> FloaterActionButtonStyle.PILL
@@ -831,8 +858,6 @@ private fun resolveFloaterActionButtonChrome(
         }
 
         isPspXmbChrome -> RoundedCornerShape(999.dp)
-
-        isWinampClassicChrome -> RoundedCornerShape(effectiveControlRadius.coerceAtLeast(2.dp))
 
         effectiveControlRadius <= 0.dp -> RectangleShape
 

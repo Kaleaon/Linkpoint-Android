@@ -1463,7 +1463,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "shared_media_sheet",
             displayName = "Shared Media Sheet",
             relativeFilePath = "SharedMediaSheet.kt",
-            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rendersAsDialog = true,
             content = { host ->
                 SharedMediaSheet(
@@ -1480,7 +1480,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "snapshot_preview_sheet",
             displayName = "Snapshot Preview Sheet",
             relativeFilePath = "SnapshotPreviewSheet.kt",
-            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rendersAsDialog = true,
             content = { host ->
                 SnapshotPreviewSheet(

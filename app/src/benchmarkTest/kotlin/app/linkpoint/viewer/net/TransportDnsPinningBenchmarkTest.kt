@@ -168,6 +168,10 @@ class TransportDnsPinningBenchmarkTest {
                     val _ = afterLookups.incrementAndGet()
                     listOf(InetAddress.getByAddress(host, byteArrayOf(127, 0, 0, 1)))
                 }
+                val afterCapsPolicy = EndpointPolicy.withResolver(allowsLocal = false) { host ->
+                    val _ = afterLookups.incrementAndGet()
+                    listOf(InetAddress.getByAddress(host, byteArrayOf(93, 184.toByte(), 216.toByte(), 34)))
+                }
                 val afterHttp = OkHttpViewerHttp(endpointPolicy = afterPolicy)
                 // Prime the pooled keep-alive TCP connection + single host DNS resolution before timing steady-state GETs.
                 val primeResp = afterHttp.get(assetUrl)
@@ -191,7 +195,7 @@ class TransportDnsPinningBenchmarkTest {
                 val seedResult = Caps.fetchWithFeatures(
                     http = seedHttp,
                     seedUrl = seedUrl,
-                    endpointPolicy = afterPolicy,
+                    endpointPolicy = afterCapsPolicy,
                 )
                 val capsElapsedNs = System.nanoTime() - afterCapsStart
                 blackhole.consume(seedResult.caps.size)

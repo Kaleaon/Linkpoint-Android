@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -404,7 +405,13 @@ fun ShapeXmlImportPreviewSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(LocalLinkpointDensity.current.cardPadding),
+                                    .padding(
+                                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                            look = LocalLinkpointLook.current,
+                                            defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                                        ),
+                                        vertical = LocalLinkpointDensity.current.cardPadding,
+                                    ),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {

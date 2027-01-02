@@ -32,6 +32,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.voice.VoiceAudioRoute
 import app.linkpoint.viewer.voice.VoiceAudioRouteKind
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
@@ -170,7 +171,13 @@ fun VoiceAudioOutputAndHeadTrackingSection(
         ) {
             val contentCs = MaterialTheme.colorScheme
             AdaptiveCompactEntityHeader(
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                modifier = Modifier.padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                    ),
+                    vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                ),
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                 leading = {
                     Icon(

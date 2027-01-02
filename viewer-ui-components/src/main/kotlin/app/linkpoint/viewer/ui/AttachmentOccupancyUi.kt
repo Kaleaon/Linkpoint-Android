@@ -71,6 +71,7 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -415,8 +416,7 @@ private fun HudAnchorsGridCard(
     val expandedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded"))
     val collapsedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed"))
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         borderColor = null,
         useDefaultBorder = look.cardTopRuleWidth > 0.dp || look.cardBottomRuleWidth > 0.dp,
         modifier = Modifier
@@ -425,9 +425,7 @@ private fun HudAnchorsGridCard(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(densityTokens.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             AdaptiveContentActionRow(
@@ -711,8 +709,7 @@ private fun UnknownPointOccupancyCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         borderColor = null,
         modifier = Modifier
             .fillMaxWidth()
@@ -720,9 +717,7 @@ private fun UnknownPointOccupancyCard(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(densityTokens.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
         ) {
             Text(

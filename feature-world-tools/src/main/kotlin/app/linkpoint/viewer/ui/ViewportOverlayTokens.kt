@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -113,6 +114,7 @@ fun resolveViewportOverlayScrimColors(
         trackFill = extra.trackFill,
         highContrast = highContrast,
     ),
+    glassEnabled: Boolean = true,
 ): ViewportOverlayScrimColors {
     val sceneBackdrops = listOf(
         Color(red = 0f, green = 0f, blue = 0f, alpha = 1f),
@@ -126,7 +128,7 @@ fun resolveViewportOverlayScrimColors(
     val textFloor = if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
     val chromeFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
 
-    val opaqueOverlay = look.hudOverlaySurfaceAlpha >= 1f
+    val opaqueOverlay = !glassEnabled || look.hudOverlaySurfaceAlpha >= 1f
     val topScrimStrong = extra.overlayScrim.copy(
         alpha = if (opaqueOverlay) 1f else VIEWPORT_OVERLAY_TOP_SCRIM_STRONG_ALPHA,
     )
@@ -241,18 +243,20 @@ fun rememberViewportOverlayScrimColors(): ViewportOverlayScrimColors {
     val extra = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val highContrast = LocalHighContrastEnabled.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val controlStateTokens = rememberThemedControlStateTokens(
         look = look,
         colorScheme = colorScheme,
         highContrast = highContrast,
     )
-    return remember(colorScheme, extra, look, highContrast, controlStateTokens) {
+    return remember(colorScheme, extra, look, highContrast, glassEnabled, controlStateTokens) {
         resolveViewportOverlayScrimColors(
             colorScheme = colorScheme,
             extra = extra,
             look = look,
             highContrast = highContrast,
             controlStateTokens = controlStateTokens,
+            glassEnabled = glassEnabled,
         )
     }
 }

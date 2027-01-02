@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -141,6 +142,7 @@ fun FeaturedDesignCombosStrip(
                         onSelectCombo(combo)
                     },
                     role = ThemedSurfaceRole.TILE,
+                    selected = isSelected,
                     shape = shape,
                     containerColor = chipColors.containerColor,
                     contentColor = chipColors.contentColor,
@@ -624,7 +626,13 @@ fun AppearanceColourPackSection(
                                 .semantics {
                                     stateDescription = groupStateDescription
                                 }
-                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
+                                .padding(
+                                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                        look = groupLook,
+                                        defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                                    ),
+                                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                )
                                 .testTag("preset_group_toggle_${group.name.lowercase()}"),
                         ) {
                             PresetGroupHeaderStrip(

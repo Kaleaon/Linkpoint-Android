@@ -922,6 +922,7 @@
     <string name="settings_graphics_openxr_stereo_summary_active">Среда: %1$s · Активно (%2$s мм IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">Приостановлено при активной экономии заряда для снижения двойной нагрузки на ГП</string>
     <string name="settings_graphics_openxr_stereo_summary_constrained">Отключено на устройствах с ограниченными ресурсами во избежание двойной нагрузки на ГП</string>
+    <string name="settings_graphics_openxr_stereo_summary_governor_conserve">Приостановлено в экономном режиме регулятора кадров для снижения двойной нагрузки на ГП</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Среда: %1$s · Выкл.</string>
     <string name="settings_graphics_openxr_stereo_summary_thermal">Приостановлено при активной термозащите для снижения нагрева ГП</string>
     <string name="settings_graphics_pbr_materials_title">PBR-материалы и рельеф</string>

@@ -364,6 +364,13 @@ object PlanetRendererConfig {
         dynamicResolutionSupported = dynamicResolutionSupported,
     )
 
+    /**
+     * Resolve whether [powerState] should thermally throttle Filament quality/post-FX options,
+     * treating any non-[ThermalHeadroomTier.NORMAL] tier (including [ThermalHeadroomTier.PRE_THROTTLE])
+     * as thermally throttled to match `WorldRendererHudDelegate.currentPowerLoadPolicy`.
+     */
+    fun isThermalThrottlingActive(powerState: DevicePowerState): Boolean = powerState.thermalThrottling || powerState.thermalTier != ThermalHeadroomTier.NORMAL
+
     /** Resolve Filament AA / post-FX options consistent with [WorldRenderer]. */
     fun resolveQualityPostOptions(
         settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
@@ -836,9 +843,10 @@ class PlanetRenderer(
         }
         val spatialUpscalingActive = resProfile.spatialUpscalingActive
         val motionVectorsSupported = engine.activeFeatureLevel >= Engine.FeatureLevel.FEATURE_LEVEL_1
+        val thermalThrottling = PlanetRendererConfig.isThermalThrottlingActive(powerState)
         val qualityPost = PlanetRendererConfig.resolveQualityPostOptions(
             settings = settings,
-            thermalThrottling = powerState.isThermalProtectionActive,
+            thermalThrottling = thermalThrottling,
             osPowerSaveMode = powerState.osPowerSaveMode,
             postProcessingActive = nextProfile.postProcessingEnabled,
             motionVectorsSupported = motionVectorsSupported,
@@ -912,7 +920,7 @@ class PlanetRenderer(
             msaaSampleCount = effectiveMsaa,
             deviceTier = deviceTier,
             postProcessingEnabled = nextProfile.postProcessingEnabled,
-            throttled = powerState.isThermalProtectionActive ||
+            throttled = thermalThrottling ||
                 powerState.osPowerSaveMode ||
                 effectiveBatterySaver,
         )

@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
@@ -20,12 +22,15 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CrtScanlineOverlayComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -111,6 +116,51 @@ class CrtScanlineOverlayComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertExists()
 
         // Disabling CRT (e.g. reduced motion or user toggle) hides overlay on non-World tabs too
+        crtEnabled = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
+    }
+
+    @Test
+    fun loginScreenMountsCrtScanlineOverlayAcrossFullRootBounds() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setLayout(LayoutPacks.PIP_BOY.key)
+        host.setPalette("pipboy_green")
+        var crtEnabled by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("pipboy_green"),
+                layout = LayoutPacks.PIP_BOY,
+                crtEffectsEnabled = crtEnabled,
+            ) {
+                CompositionLocalProvider(LocalCrtEffectsEnabled provides crtEnabled) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 360.dp, height = 800.dp)
+                            .testTag("pipboy_login_root_bounds"),
+                    ) {
+                        LoginScreen(host = host)
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val rootBounds = composeRule.onNodeWithTag("pipboy_login_root_bounds").getBoundsInRoot()
+        val overlayBounds = composeRule
+            .onNodeWithTag("pipboy_crt_scanline_overlay")
+            .assertExists()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected CrtScanlineOverlay ($overlayBounds) to span full root bounds ($rootBounds)",
+            overlayBounds.left <= rootBounds.left + 0.5.dp &&
+                overlayBounds.top <= rootBounds.top + 0.5.dp &&
+                overlayBounds.right >= rootBounds.right - 0.5.dp &&
+                overlayBounds.bottom >= rootBounds.bottom - 0.5.dp,
+        )
+
         crtEnabled = false
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()

@@ -177,7 +177,8 @@ class UiStoresCacheBenchmarkTest {
                 suite = "UiStoresCacheBenchmarkTest",
                 metric = "gesture_soundboard_load_warm",
                 samplesNanos = soundboardWarmSamples,
-                unit = "ms",
+                unit = "us",
+                scaleDivisor = 1_000.0,
             )
             BenchmarkReporter.recordNanos(
                 suite = "UiStoresCacheBenchmarkTest",
@@ -189,7 +190,8 @@ class UiStoresCacheBenchmarkTest {
                 suite = "UiStoresCacheBenchmarkTest",
                 metric = "group_notice_composer_load_warm",
                 samplesNanos = composerWarmSamples,
-                unit = "ms",
+                unit = "us",
+                scaleDivisor = 1_000.0,
             )
             BenchmarkReporter.recordNanos(
                 suite = "UiStoresCacheBenchmarkTest",
@@ -207,7 +209,8 @@ class UiStoresCacheBenchmarkTest {
                 suite = "UiStoresCacheBenchmarkTest",
                 metric = "script_dialog_shortcuts_load_warm",
                 samplesNanos = shortcutsWarmSamples,
-                unit = "ms",
+                unit = "us",
+                scaleDivisor = 1_000.0,
             )
             BenchmarkReporter.recordNanos(
                 suite = "UiStoresCacheBenchmarkTest",

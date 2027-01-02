@@ -24,6 +24,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -50,6 +52,7 @@ import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -92,12 +95,24 @@ class EstatePathfindingComposeRobolectricTest {
 
     @After
     fun resetFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.session.rlva.clearAll()
+        syncRlvaRestrictions(app.host.session)
+        app.host.setRlvaEnabled(false)
         activeCircuit?.close()
         activeCircuit = null
         receiverSocket?.close()
         receiverSocket = null
         testScope.cancel()
         RuntimeEnvironment.setFontScale(1.0f)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun syncRlvaRestrictions(session: ViewerSession) {
+        val restrictionsField = ViewerSession::class.java.getDeclaredField("_rlvaRestrictions")
+        restrictionsField.isAccessible = true
+        (restrictionsField.get(session) as MutableStateFlow<List<RlvaRestriction>>).value =
+            session.rlva.activeRestrictions()
     }
 
     private fun assertPhoneStressInvariants(
@@ -1111,5 +1126,182 @@ class EstatePathfindingComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("pathfinding_character_take_confirm_btn").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("Disconnected"), statuses)
+    }
+
+    @Test
+    fun rlvaEditWorldLockShowsBannerDisablesLockedControlsAndAllowsExemptLinkset() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val lockSourceId = UUID.fromString("77777777-7777-7777-7777-777777777777")
+        setSessionFields(
+            session = app.host.session,
+            connected = true,
+            capabilities = mapOf(Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/nav"),
+            pathfindingState = PathfindingState(
+                isAvailable = true,
+                canModifyNavMesh = true,
+                loaded = true,
+                navMeshStatus = NavMeshStatus(state = NavMeshStatusState.PENDING, version = 3),
+                linksets = listOf(
+                    PathfindingLinkset(
+                        objectId = floorId,
+                        name = "Courtyard Stone Floor",
+                        ownerId = ownerId,
+                        landImpact = 4,
+                        useType = PathfindingLinksetUseType.WALKABLE,
+                    ),
+                    PathfindingLinkset(
+                        objectId = wallId,
+                        name = "Tavern Timber Wall",
+                        ownerId = ownerId,
+                        landImpact = 12,
+                        useType = PathfindingLinksetUseType.STATIC_OBSTACLE,
+                    ),
+                ),
+                terrainWalkability = PathfindingWalkability(100, 90, 80, 70),
+            ),
+            knownNames = mapOf(ownerId to "Aria Vance"),
+        )
+        app.host.setRlvaEnabled(true)
+        val _ = app.host.session.rlva.processCommand(lockSourceId, "Lock", "@editworld=n,editworld:$floorId=add")
+        syncRlvaRestrictions(app.host.session)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstatePathfindingTabContent(
+                        host = app.host,
+                        isConnected = true,
+                        disconnectedMsg = "Disconnected",
+                        onStatus = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedBanner = app.getString(R.string.core_notice_rlva_edit_restricted)
+        val _ = composeRule.onNodeWithTag("pathfinding_rlva_warning_banner")
+            .assertIsDisplayed()
+            .assertTextContains(expectedBanner)
+        val _ = composeRule.onNodeWithTag("pathfinding_rebake_btn").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("pathfinding_linkset_edit_$wallId").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("pathfinding_linkset_edit_$floorId").performScrollTo().assertIsEnabled()
+
+        val _ = composeRule.onNodeWithTag("pathfinding_terrain_walkability_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("pathfinding_terrain_walkability_edit_btn").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun rlvaInteractLockShowsInteractBannerAndDisablesAllPathfindingEditControls() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val lockSourceId = UUID.fromString("88888888-8888-8888-8888-888888888888")
+        setSessionFields(
+            session = app.host.session,
+            connected = true,
+            capabilities = mapOf(Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/nav"),
+            pathfindingState = PathfindingState(
+                isAvailable = true,
+                canModifyNavMesh = true,
+                loaded = true,
+                navMeshStatus = NavMeshStatus(state = NavMeshStatusState.COMPLETE, version = 4),
+                linksets = listOf(
+                    PathfindingLinkset(
+                        objectId = floorId,
+                        name = "Courtyard Stone Floor",
+                        ownerId = ownerId,
+                        landImpact = 4,
+                        useType = PathfindingLinksetUseType.WALKABLE,
+                    ),
+                ),
+                terrainWalkability = PathfindingWalkability(100, 100, 100, 100),
+            ),
+            knownNames = mapOf(ownerId to "Aria Vance"),
+        )
+        app.host.setRlvaEnabled(true)
+        val _ = app.host.session.rlva.processCommand(lockSourceId, "Lock", "@interact=n")
+        syncRlvaRestrictions(app.host.session)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstatePathfindingTabContent(
+                        host = app.host,
+                        isConnected = true,
+                        disconnectedMsg = "Disconnected",
+                        onStatus = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedBanner = app.getString(R.string.core_notice_rlva_interact_restricted)
+        val _ = composeRule.onNodeWithTag("pathfinding_rlva_warning_banner")
+            .assertIsDisplayed()
+            .assertTextContains(expectedBanner)
+        val _ = composeRule.onNodeWithTag("pathfinding_rebake_btn").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("pathfinding_linkset_edit_$floorId").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("pathfinding_terrain_walkability_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("pathfinding_terrain_walkability_edit_btn").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun confirmingRebakeAfterRlvaLockActivatesMidDialogReportsLocalizedRlvaError() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val lockSourceId = UUID.fromString("66666666-6666-6666-6666-666666666666")
+        val statuses = mutableListOf<String>()
+        setSessionFields(
+            session = app.host.session,
+            connected = true,
+            capabilities = mapOf(
+                Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/nav",
+                Caps.CAP_NAV_MESH_GENERATION_STATUS to "https://sim.example.org/cap/nav-status",
+            ),
+            pathfindingState = PathfindingState(
+                isAvailable = true,
+                canModifyNavMesh = true,
+                loaded = true,
+                navMeshStatus = NavMeshStatus(state = NavMeshStatusState.PENDING, version = 3),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstatePathfindingTabContent(
+                        host = app.host,
+                        isConnected = true,
+                        disconnectedMsg = "Disconnected",
+                        onStatus = { statuses += it },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open rebake confirmation while unlocked.
+        val _ = composeRule.onNodeWithTag("pathfinding_rebake_btn").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("pathfinding_rebake_confirm_btn").assertIsDisplayed()
+
+        // Activate RLVa @edit=n while confirmation dialog is open.
+        composeRule.runOnUiThread {
+            app.host.setRlvaEnabled(true)
+            val _ = app.host.session.rlva.processCommand(lockSourceId, "Lock", "@edit=n")
+            syncRlvaRestrictions(app.host.session)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("pathfinding_rebake_confirm_btn").performClick()
+        composeRule.waitForIdle()
+
+        val expectedError = app.getString(R.string.core_notice_rlva_edit_restricted)
+        assertEquals(listOf(expectedError), statuses)
+        assertFalse(app.host.session.pathfindingState.value.rebaking)
+        val _ = composeRule.onNodeWithTag("pathfinding_status_banner")
+            .assertIsDisplayed()
+            .assert(hasAnyDescendant(hasText(expectedError)))
     }
 }

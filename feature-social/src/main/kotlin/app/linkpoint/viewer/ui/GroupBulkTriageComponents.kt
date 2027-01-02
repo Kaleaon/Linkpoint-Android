@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import java.time.Instant
 import java.time.ZoneId
@@ -134,7 +135,10 @@ fun ScheduledNoticesSummaryStrip(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    horizontal = density.cardPadding,
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.cardPadding,
+                    ),
                     vertical = density.microSpacing,
                 ),
             verticalAlignment = Alignment.CenterVertically,

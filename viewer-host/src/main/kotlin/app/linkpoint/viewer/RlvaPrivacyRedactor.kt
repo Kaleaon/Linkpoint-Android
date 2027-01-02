@@ -15,6 +15,7 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.viewer.ui.NearbyChatNamePolicy
+import app.linkpoint.viewer.world.WorldStats
 import java.util.UUID
 
 /**
@@ -103,6 +104,16 @@ data class RedactedChatEntry(
     val text: String,
     val kind: ChatKind,
     val timestampMs: Long,
+)
+
+/** Redacted projection of [WorldStats] presence-sensitive scene counters for MCP responses. */
+data class RedactedWorldStats(
+    val objectsInRegion: Int,
+    val drawn: Int,
+    val culled: Int,
+    val avatars: Int,
+    val jellyDolls: Int,
+    val attachments: Int,
 )
 
 /**
@@ -658,6 +669,54 @@ object RlvaPrivacyRedactor {
             avatarComplexity = redactedAvatarComplexity,
             objects = redactedObjects,
             missingNameRequests = filterMissingNameRequests(snapshot, policy),
+        )
+    }
+
+    /**
+     * Projects [WorldStats] scene counters for MCP consumers without mutating live render stats.
+     *
+     * - When [RlvaPrivacyPolicy.hideNearby] is `false`, all counters pass through unchanged.
+     * - When [RlvaPrivacyPolicy.hideNearby] is `true` and [redactedSnapshot] is available, derives
+     *   `objectsInRegion`, `drawn`, `avatars`, and `attachments` from the already-redacted
+     *   diagnostics snapshot and zeroes `culled` and `jellyDolls`.
+     * - When [RlvaPrivacyPolicy.hideNearby] is `true` and no live renderer snapshot is available,
+     *   conservatively zeroes `avatars`, `attachments`, `jellyDolls`, and `culled`, and subtracts
+     *   raw avatar and attachment totals from `objectsInRegion` and `drawn` so nearby presence
+     *   counts never leak.
+     */
+    fun redactWorldStats(
+        stats: WorldStats,
+        policy: RlvaPrivacyPolicy,
+        redactedSnapshot: SceneDiagnosticsSnapshot? = null,
+    ): RedactedWorldStats {
+        if (!policy.hideNearby) {
+            return RedactedWorldStats(
+                objectsInRegion = stats.objectsInRegion,
+                drawn = stats.drawn,
+                culled = stats.culled,
+                avatars = stats.avatars,
+                jellyDolls = stats.jellyDolls,
+                attachments = stats.attachments,
+            )
+        }
+        if (redactedSnapshot != null) {
+            return RedactedWorldStats(
+                objectsInRegion = redactedSnapshot.regionObjectCount.coerceAtLeast(0),
+                drawn = redactedSnapshot.drawnCount.coerceAtLeast(0),
+                culled = 0,
+                avatars = redactedSnapshot.avatarsCount.coerceAtLeast(0),
+                jellyDolls = 0,
+                attachments = redactedSnapshot.attachmentsCount.coerceAtLeast(0),
+            )
+        }
+        val avatarAndAttachmentCount = stats.avatars.coerceAtLeast(0) + stats.attachments.coerceAtLeast(0)
+        return RedactedWorldStats(
+            objectsInRegion = (stats.objectsInRegion - avatarAndAttachmentCount).coerceAtLeast(0),
+            drawn = (stats.drawn - avatarAndAttachmentCount).coerceAtLeast(0),
+            culled = 0,
+            avatars = 0,
+            jellyDolls = 0,
+            attachments = 0,
         )
     }
 }

@@ -18,6 +18,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
+import java.net.URI
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -377,6 +378,15 @@ object SettingsBackupCodec {
                     if (key.isEmpty() || label.isEmpty() || loginUrl.isEmpty()) {
                         null
                     } else {
+                        val loginHost = runCatching { URI(loginUrl).host }.getOrNull()
+                            ?: if ("://" !in loginUrl) {
+                                runCatching { URI("https://$loginUrl") }.getOrNull()?.takeIf { it.userInfo == null }?.host
+                            } else {
+                                null
+                            }
+                        val isTrustedHost = EndpointPolicy.isTrustedGridHost(loginHost)
+                        val allowCleartext = if (isTrustedHost) false else item.allowInsecureHttp
+                        val allowInsecureTls = if (isTrustedHost) false else item.allowInsecureTls
                         Grid(
                             key = key,
                             label = label,
@@ -384,13 +394,13 @@ object SettingsBackupCodec {
                             buyCurrencyUrl = item.buyCurrencyUrl.orEmpty(),
                             helperUri = app.linkpoint.core.login.LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(
                                 item.economyUrl.orEmpty(),
-                                allowCleartext = item.allowInsecureHttp,
+                                allowCleartext = allowCleartext,
                             ),
                             registerUrl = item.registerUrl.orEmpty(),
                             passwordUrl = item.passwordUrl.orEmpty(),
                             helpUrl = item.helpUrl.orEmpty(),
-                            allowCleartextCaps = item.allowInsecureHttp,
-                            allowInsecureTls = item.allowInsecureTls,
+                            allowCleartextCaps = allowCleartext,
+                            allowInsecureTls = allowInsecureTls,
                         )
                     }
                 }

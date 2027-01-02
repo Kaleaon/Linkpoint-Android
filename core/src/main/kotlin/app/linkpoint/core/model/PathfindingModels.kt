@@ -142,6 +142,8 @@ sealed interface PathfindingError {
     data object RebakeFailed : PathfindingError
     data object LinksetUpdateFailed : PathfindingError
     data object TerrainWalkabilityUpdateFailed : PathfindingError
+    data object RlvaEditRestricted : PathfindingError
+    data object RlvaInteractRestricted : PathfindingError
 }
 
 /**

@@ -833,6 +833,7 @@
     <string name="phototools_scene_preset_skip_battery">배터리 절약 모드</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">카메라 사용 불가</string>
     <string name="phototools_scene_preset_skip_gles2">GLES 2 제한</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">절약 모드</string>
     <string name="phototools_scene_preset_skip_inventory">EEP 에셋 사용 불가</string>
     <string name="phototools_scene_preset_skip_not_saved">저장되지 않음</string>
     <string name="phototools_scene_preset_skip_rlva">RLVa로 잠김</string>

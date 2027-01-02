@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -57,6 +58,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
+import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -132,6 +134,7 @@ internal fun WorldMapLiveOverlayContent(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val density = LocalDensity.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val highContrast = LocalHighContrastEnabled.current
     val mapPalette = remember(lp, highContrast) { lp.mapCartographicPalette(highContrast = highContrast) }
@@ -153,6 +156,49 @@ internal fun WorldMapLiveOverlayContent(
         fontWeight = FontWeight.Bold,
         color = cs.onPrimary,
     )
+    val visitedRegionBorderWidth = resolveThemedCanvasStrokeWidth(look, 1.25.dp)
+    val activeRouteStrokeWidth = resolveThemedCanvasStrokeWidth(look, 3.5.dp)
+    val routeWaypointStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.25.dp)
+    val friendBeaconStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.5.dp)
+    val reticleRingStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.dp)
+    val reticleTickStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.75.dp)
+    val reticleTickHaloStrokeWidth = reticleTickStrokeWidth + 1.75.dp
+    val visitedRegionBorderStroke = remember(density, visitedRegionBorderWidth) {
+        with(density) { Stroke(width = visitedRegionBorderWidth.toPx()) }
+    }
+    val activeRouteHaloStroke = remember(density, activeRouteStrokeWidth) {
+        with(density) {
+            Stroke(
+                width = (activeRouteStrokeWidth + 6.5.dp).toPx(),
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+            )
+        }
+    }
+    val activeRouteStroke = remember(density, activeRouteStrokeWidth) {
+        with(density) {
+            Stroke(
+                width = activeRouteStrokeWidth.toPx(),
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+            )
+        }
+    }
+    val routeWaypointStroke = remember(density, routeWaypointStrokeWidth) {
+        with(density) { Stroke(width = routeWaypointStrokeWidth.toPx()) }
+    }
+    val friendBeaconHaloStroke = remember(density, friendBeaconStrokeWidth) {
+        with(density) { Stroke(width = (friendBeaconStrokeWidth + 2.dp).toPx()) }
+    }
+    val friendBeaconStroke = remember(density, friendBeaconStrokeWidth) {
+        with(density) { Stroke(width = friendBeaconStrokeWidth.toPx()) }
+    }
+    val reticleRingHaloStroke = remember(density, reticleRingStrokeWidth) {
+        with(density) { Stroke(width = (reticleRingStrokeWidth + 2.dp).toPx()) }
+    }
+    val reticleRingStroke = remember(density, reticleRingStrokeWidth) {
+        with(density) { Stroke(width = reticleRingStrokeWidth.toPx()) }
+    }
 
     Canvas(
         modifier = Modifier
@@ -183,7 +229,7 @@ internal fun WorldMapLiveOverlayContent(
                     color = pinPalette.visitedRegion.copy(alpha = (fillAlpha + 0.16f).coerceAtMost(0.75f)),
                     topLeft = topLeft,
                     size = Size(tileW, tileH),
-                    style = Stroke(width = 1.25f),
+                    style = visitedRegionBorderStroke,
                 )
             }
         }
@@ -203,12 +249,12 @@ internal fun WorldMapLiveOverlayContent(
             drawPath(
                 path = routePath,
                 color = pinPalette.activeRoute.copy(alpha = 0.28f),
-                style = Stroke(width = 10f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                style = activeRouteHaloStroke,
             )
             drawPath(
                 path = routePath,
                 color = pinPalette.activeRoute,
-                style = Stroke(width = 3.5f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                style = activeRouteStroke,
             )
             val showNumbers = displayTileSizePx >= 48f
             val nodeRadius = if (showNumbers) 9.5f else 5.5f
@@ -224,7 +270,7 @@ internal fun WorldMapLiveOverlayContent(
                     color = pinPalette.activeRoute,
                     radius = nodeRadius,
                     center = pt,
-                    style = Stroke(width = 2.25f),
+                    style = routeWaypointStroke,
                 )
                 if (showNumbers) {
                     val labelLayout = waypointTextMeasurer.measure(
@@ -411,8 +457,8 @@ internal fun WorldMapLiveOverlayContent(
             val fPt = viewport.gridToScreen(fx, fy, cw, ch)
             val beaconRadius = (displayTileSizePx * 0.16f).coerceIn(10f, 20f)
             drawCircle(friendBeaconInk.copy(alpha = 0.22f), radius = beaconRadius * 1.45f, center = fPt)
-            drawCircle(reticleHalo, radius = beaconRadius, center = fPt, style = Stroke(width = 4.5f))
-            drawCircle(friendBeaconInk, radius = beaconRadius, center = fPt, style = Stroke(width = 2.5f))
+            drawCircle(reticleHalo, radius = beaconRadius, center = fPt, style = friendBeaconHaloStroke)
+            drawCircle(friendBeaconInk, radius = beaconRadius, center = fPt, style = friendBeaconStroke)
             drawCircle(friendBeaconInk, radius = 4f, center = fPt)
         }
 
@@ -424,9 +470,11 @@ internal fun WorldMapLiveOverlayContent(
         val ringRadius = (displayTileSizePx * 0.14f).coerceIn(8f, 18f)
         val tickOuter = ringRadius * 1.5f
         val tickInner = ringRadius * 0.65f
+        val reticleTickHaloStrokePx = reticleTickHaloStrokeWidth.toPx()
+        val reticleTickStrokePx = reticleTickStrokeWidth.toPx()
 
-        drawCircle(reticleHalo, radius = ringRadius, center = selfPt, style = Stroke(width = 4f))
-        drawCircle(reticleInk, radius = ringRadius, center = selfPt, style = Stroke(width = 2f))
+        drawCircle(reticleHalo, radius = ringRadius, center = selfPt, style = reticleRingHaloStroke)
+        drawCircle(reticleInk, radius = ringRadius, center = selfPt, style = reticleRingStroke)
         drawCircle(reticleInk, radius = 3f, center = selfPt)
 
         val ticks = listOf(
@@ -436,8 +484,8 @@ internal fun WorldMapLiveOverlayContent(
             Offset(selfPt.x, selfPt.y + tickInner) to Offset(selfPt.x, selfPt.y + tickOuter),
         )
         for ((start, end) in ticks) {
-            drawLine(reticleHalo, start, end, strokeWidth = 3.5f, cap = StrokeCap.Round)
-            drawLine(reticleInk, start, end, strokeWidth = 1.75f, cap = StrokeCap.Round)
+            drawLine(reticleHalo, start, end, strokeWidth = reticleTickHaloStrokePx, cap = StrokeCap.Round)
+            drawLine(reticleInk, start, end, strokeWidth = reticleTickStrokePx, cap = StrokeCap.Round)
         }
     }
 
@@ -451,35 +499,37 @@ internal fun WorldMapLiveOverlayContent(
     }
 
     // "YOU" badge anchored below current avatar reticle; reads agentPosState in layout phase only
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        modifier = Modifier
-            .offset {
-                val badgeSelfPos = agentPosState.value
-                val selfGridX = region.gridX + (badgeSelfPos?.x?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
-                val selfGridY = region.gridY + (badgeSelfPos?.y?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
-                val selfScreen = viewport.gridToScreen(
-                    selfGridX,
-                    selfGridY,
-                    canvasSize.width.toFloat().coerceAtLeast(1f),
-                    canvasSize.height.toFloat().coerceAtLeast(1f),
-                )
-                IntOffset((selfScreen.x - 18f).roundToInt(), (selfScreen.y + 18f).roundToInt())
-            }
-            .testTag("map_center_badge"),
-        shape = look.chipShape,
-        containerColor = mapPalette.badgeBackground,
-        contentColor = mapPalette.badgeForeground,
-        borderColor = mapPalette.badgeForeground,
-    ) {
-        Text(
-            text = stringResource(R.string.world_map_center_badge_you),
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            softWrap = false,
-        )
+    PhysicalCanvasOverlayBox(modifier = Modifier.fillMaxSize()) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
+            modifier = Modifier
+                .absoluteOffset {
+                    val badgeSelfPos = agentPosState.value
+                    val selfGridX = region.gridX + (badgeSelfPos?.x?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
+                    val selfGridY = region.gridY + (badgeSelfPos?.y?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
+                    val selfScreen = viewport.gridToScreen(
+                        selfGridX,
+                        selfGridY,
+                        canvasSize.width.toFloat().coerceAtLeast(1f),
+                        canvasSize.height.toFloat().coerceAtLeast(1f),
+                    )
+                    IntOffset((selfScreen.x - 18f).roundToInt(), (selfScreen.y + 18f).roundToInt())
+                }
+                .testTag("map_center_badge"),
+            shape = look.chipShape,
+            containerColor = mapPalette.badgeBackground,
+            contentColor = mapPalette.badgeForeground,
+            borderColor = mapPalette.badgeForeground,
+        ) {
+            Text(
+                text = stringResource(R.string.world_map_center_badge_you),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+            )
+        }
     }
 }
 

@@ -335,8 +335,37 @@ class ImInboxTriageStore(
     /** Monotonically incremented whenever any account's triage state changes on disk. */
     val revision: StateFlow<Long> = _revision.asStateFlow()
 
-    private val effectiveMaxBookmarksPerAccount: Int = maxBookmarksPerAccount.coerceAtLeast(1)
-    private val effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+    @Volatile
+    private var effectiveMaxBookmarksPerAccount: Int = maxBookmarksPerAccount.coerceAtLeast(1)
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    val maxBookmarksPerAccount: Int get() = effectiveMaxBookmarksPerAccount
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
+
+    /**
+     * Updates the per-account bookmark cap and global byte cap in place, immediately enforcing
+     * the global byte cap across persisted account directories.
+     */
+    fun updateLimits(
+        maxBookmarksPerAccount: Int = effectiveMaxBookmarksPerAccount,
+        maxTotalBytes: Long = effectiveMaxTotalBytes,
+    ) {
+        val reclaimed = synchronized(lock) {
+            effectiveMaxBookmarksPerAccount = maxBookmarksPerAccount.coerceAtLeast(1)
+            effectiveMaxTotalBytes = maxTotalBytes.coerceAtLeast(0L)
+            AccountGridStorageHelper.enforceGlobalByteCap(
+                rootDir = rootDir,
+                maxTotalBytes = effectiveMaxTotalBytes,
+                allowProtectedEviction = true,
+                includeRootLevelFiles = true,
+            )
+        }
+        if (reclaimed.filesRemoved > 0) {
+            _revision.value += 1L
+        }
+    }
 
     fun accountDirectory(accountScope: String): File = File(rootDir, sanitizeScope(accountScope))
 
@@ -484,6 +513,27 @@ class ImInboxTriageStore(
         return deleted
     }
 
+    /** Per-grid bytes currently occupied by persisted IM triage files grouped by canonical grid key. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir = rootDir, targetFileName = INDEX_FILE_NAME)
+    }
+
+    /**
+     * Total bytes stored in stray top-level files directly under [rootDir] that are not attributed
+     * to a flat `<sanitizedAccountScope>` directory in [perGridBytesOnDisk].
+     */
+    fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+        if (!rootDir.isDirectory) return@synchronized 0L
+        rootDir.listFiles().orEmpty()
+            .filter { it.isFile }
+            .sumOf { it.length().coerceAtLeast(0L) }
+    }
+
+    /** Total bytes occupied by all persisted IM inbox triage files under [rootDir]. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        perGridBytesOnDisk().values.sum() + sharedLegacyBytesOnDisk()
+    }
+
     fun reclaimBytes(
         bytesToFree: Long,
         activeAccountScope: String? = null,
@@ -580,5 +630,14 @@ class ImInboxTriageStore(
         const val DEFAULT_MAX_TOTAL_BYTES: Long = 2L * 1024L * 1024L
 
         fun sanitizeScope(accountScope: String): String = ChatLogStore.sanitizeKey(accountScope.ifBlank { "default" })
+
+        fun matchesGrid(accountScope: String, gridKey: String): Boolean {
+            if (accountScope.isBlank() || gridKey.isBlank()) return false
+            return AccountGridStorageHelper.matchesGridDirName(
+                dirName = sanitizeScope(accountScope),
+                gridKey = gridKey,
+                sanitizeScope = ::sanitizeScope,
+            )
+        }
     }
 }

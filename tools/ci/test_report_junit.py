@@ -800,8 +800,8 @@ class SharedReportJunitTest(unittest.TestCase):
             report_junit.validate_latency_baseline_document(blinding_doc)
 
     def test_resolve_latency_noise_floor_caps_non_zero_and_respects_opt_out(self):
-        # With default MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS (150.0ms), small non-zero metrics
-        # receive the bounded absolute noise floor so sub-33.3ms metrics tolerate runner jitter.
+        # With default MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS (25.0ms), small non-zero metrics
+        # receive the bounded fast-tier absolute noise floor so sub-50ms metrics tolerate runner jitter.
         self.assertAlmostEqual(
             report_junit.resolve_latency_noise_floor(
                 1.0, default_min_delta=250.0, min_delta_rel_cap=0.15
@@ -820,8 +820,8 @@ class SharedReportJunitTest(unittest.TestCase):
             ),
             report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
         )
-        # Explicit bounded min_abs_floor (<= MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS) is honored,
-        # while oversized min_abs_floor is clamped to MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS.
+        # Tiered bucket caps bound oversized min_abs_floor by latency bucket:
+        # < 50ms -> 25ms, 50ms..100ms -> 40ms, >= 100ms -> MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS (50ms).
         self.assertAlmostEqual(
             report_junit.resolve_latency_noise_floor(
                 4.0, default_min_delta=250.0, min_delta_rel_cap=0.15, min_abs_floor=25.0
@@ -832,6 +832,18 @@ class SharedReportJunitTest(unittest.TestCase):
             report_junit.resolve_latency_noise_floor(
                 4.0, default_min_delta=250.0, min_delta_rel_cap=0.15, min_abs_floor=200.0
             ),
+            25.0,
+        )
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                62.0, default_min_delta=250.0, min_delta_rel_cap=0.15, min_abs_floor=200.0
+            ),
+            40.0,
+        )
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                120.0, default_min_delta=250.0, min_delta_rel_cap=0.15, min_abs_floor=200.0
+            ),
             report_junit.MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
         )
         # Explicit 0.0 min_abs_floor preserves purely proportional minDeltaRelCap floor.
@@ -841,7 +853,7 @@ class SharedReportJunitTest(unittest.TestCase):
             ),
             0.6,
         )
-        # Larger non-zero metric (>1000ms at 0.15 cap) is capped by minDeltaRelCap
+        # Larger non-zero metric (>333.3ms at 0.15 cap) is capped by minDeltaRelCap
         self.assertAlmostEqual(
             report_junit.resolve_latency_noise_floor(
                 1000.0, default_min_delta=250.0, min_delta_rel_cap=0.15
@@ -896,13 +908,12 @@ class SharedReportJunitTest(unittest.TestCase):
         )
 
     def test_compare_ms_metric_tolerates_sub_100ms_jitter_on_small_baseline(self):
-        # With default bounded 150.0ms min_abs_floor, +52ms to +107ms runner jitter on sub-33.3ms
-        # baselines stays below floor -> PASS
+        # With fast-tier 25.0ms cap on a 4.0ms baseline, +20ms runner jitter stays below floor -> PASS
         jitter_row = report_junit._compare_ms_metric(
             "OpenSimLiveTest.streamsAndDecodesRegionContent::capabilities",
             "OpenSimLiveTest.streamsAndDecodesRegionContent",
             "capabilities",
-            56.0,
+            24.0,
             4.0,
             soft_pct=50.0,
             hard_pct=150.0,
@@ -912,7 +923,7 @@ class SharedReportJunitTest(unittest.TestCase):
             allow_uncapped=False,
         )
         self.assertEqual(jitter_row["status"], "PASS")
-        self.assertAlmostEqual(jitter_row["minDeltaMs"], report_junit.MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS)
+        self.assertAlmostEqual(jitter_row["minDeltaMs"], 25.0)
 
         # With explicit 0.0ms min_abs_floor, +46ms regression (4.0ms -> 50.0ms) is NOT blinded -> FAIL
         zero_floor_row = report_junit._compare_ms_metric(
@@ -931,12 +942,12 @@ class SharedReportJunitTest(unittest.TestCase):
         self.assertEqual(zero_floor_row["status"], "FAIL")
         self.assertAlmostEqual(zero_floor_row["minDeltaMs"], 0.6)
 
-        # +150ms regression (4.0ms -> 154.0ms, +3750%) meets both floor and hard threshold -> FAIL
+        # +30ms regression (4.0ms -> 34.0ms, +750%) meets both 25ms fast-tier floor and hard threshold -> FAIL
         regression_row = report_junit._compare_ms_metric(
             "OpenSimLiveTest.streamsAndDecodesRegionContent::capabilities",
             "OpenSimLiveTest.streamsAndDecodesRegionContent",
             "capabilities",
-            154.0,
+            34.0,
             4.0,
             soft_pct=50.0,
             hard_pct=150.0,
@@ -947,8 +958,25 @@ class SharedReportJunitTest(unittest.TestCase):
         )
         self.assertEqual(regression_row["status"], "FAIL")
 
-        # 29ms -> 136ms (+107ms) login jitter is below the bounded 150.0ms floor -> PASS
+        # 29ms -> 50ms (+21ms) login jitter is below the fast-tier 25.0ms cap -> PASS
         login_jitter_row = report_junit._compare_ms_metric(
+            "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::login",
+            "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError",
+            "login",
+            50.0,
+            29.0,
+            soft_pct=50.0,
+            hard_pct=150.0,
+            min_delta_ms=250.0,
+            min_delta_rel_cap=0.15,
+            min_abs_floor=200.0,
+            allow_uncapped=False,
+        )
+        self.assertEqual(login_jitter_row["status"], "PASS")
+        self.assertAlmostEqual(login_jitter_row["minDeltaMs"], 25.0)
+
+        # 29ms -> 136ms (+107ms, +369.0%) login regression exceeds 25ms fast-tier floor and hard threshold -> FAIL
+        login_regression_row = report_junit._compare_ms_metric(
             "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::login",
             "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError",
             "login",
@@ -961,26 +989,9 @@ class SharedReportJunitTest(unittest.TestCase):
             min_abs_floor=200.0,
             allow_uncapped=False,
         )
-        self.assertEqual(login_jitter_row["status"], "PASS")
-        self.assertAlmostEqual(login_jitter_row["minDeltaMs"], report_junit.MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS)
-
-        # 29ms -> 200ms (+171ms, +589.7%) login regression exceeds floor and hard threshold -> FAIL
-        login_regression_row = report_junit._compare_ms_metric(
-            "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::login",
-            "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError",
-            "login",
-            200.0,
-            29.0,
-            soft_pct=50.0,
-            hard_pct=150.0,
-            min_delta_ms=250.0,
-            min_delta_rel_cap=0.15,
-            min_abs_floor=200.0,
-            allow_uncapped=False,
-        )
         self.assertEqual(login_regression_row["status"], "FAIL")
 
-        # 500ms -> 1300ms (+800ms, +160.0%) regression exceeds floor and hard threshold -> FAIL
+        # 500ms -> 1300ms (+800ms, +160.0%) regression stays governed by 15% relative cap (75.0ms) -> FAIL
         multi_hundred_regression_row = report_junit._compare_ms_metric(
             "OpenSimLiveSessionTest.ais3OutfitOperationsMeasureLatencyOrMarkUnsupported::login",
             "OpenSimLiveSessionTest.ais3OutfitOperationsMeasureLatencyOrMarkUnsupported",
@@ -997,7 +1008,7 @@ class SharedReportJunitTest(unittest.TestCase):
         self.assertEqual(multi_hundred_regression_row["status"], "FAIL")
         self.assertAlmostEqual(
             multi_hundred_regression_row["minDeltaMs"],
-            report_junit.MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
+            75.0,
         )
 
         # 1200ms -> 3100ms (+1900ms, +158.3%) stays governed by the 15% relative cap (180.0ms) -> FAIL
@@ -2903,7 +2914,7 @@ class SharedReportJunitTest(unittest.TestCase):
         report_junit.validate_latency_baseline_workflow_alignment(aligned_doc, workflow_path)
         drifted_doc = {
             **baseline_doc,
-            "defaults": {**baseline_doc["defaults"], "minAbsNoiseFloorMs": 25.0},
+            "defaults": {**baseline_doc["defaults"], "minAbsNoiseFloorMs": 40.0},
         }
         with self.assertRaisesRegex(ValueError, "minAbsNoiseFloorMs"):
             report_junit.validate_latency_baseline_workflow_alignment(drifted_doc, workflow_path)
@@ -2923,7 +2934,7 @@ class SharedReportJunitTest(unittest.TestCase):
         report_junit.validate_latency_baseline_workflow_alignment(baseline_doc, workflow_path)
 
         # All committed metrics must stay within MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS and never be
-        # soft-blinded by minDeltaRelCap/minDeltaMs overrides.
+        # soft-blinded by minDeltaRelCap/minDeltaMs overrides or effective_floor.
         defaults = baseline_doc["defaults"]
         self.assertLessEqual(
             defaults["minAbsNoiseFloorMs"],
@@ -2947,25 +2958,25 @@ class SharedReportJunitTest(unittest.TestCase):
                 f"Metric {key!r} is soft-blinded by relative cap: rel_capped_floor={rel_capped_floor} >= soft_delta={soft_delta}",
             )
 
-        # Under the bounded 150.0ms default floor, sub-33.3ms metrics (im_send_a_to_b 6.0ms,
-        # radar_name_resolve 0.215ms, region_handshake 0.372ms) tolerate 52ms-107ms runner jitter,
-        # while larger metrics (>1000ms, e.g. border_crossing 1915.7ms) remain governed by
-        # minDeltaRelCap (0.15) up to defaults.minDeltaMs (250.0ms).
+        # Under the bounded 25.0ms default floor, sub-50ms metrics (im_send_a_to_b 6.0ms,
+        # radar_name_resolve 0.215ms, region_handshake 0.372ms) tolerate sub-25ms runner jitter,
+        # while larger metrics (e.g. object_streaming 849.9ms, border_crossing 1915.7ms) remain
+        # governed by minDeltaRelCap (0.15) up to defaults.minDeltaMs (250.0ms).
         jitter_reports = [
             {
                 "suite": "OpenSimLiveSocialTest",
                 "testName": "instantMessagesTravelBothWays",
-                "operations": [{"name": "im_send_a_to_b", "elapsedMs": 113.0}],
+                "operations": [{"name": "im_send_a_to_b", "elapsedMs": 28.0}],
             },
             {
                 "suite": "OpenSimLiveSocialTest",
                 "testName": "theOtherAvatarShowsUpOnTheRadarWithItsName",
-                "operations": [{"name": "radar_name_resolve", "elapsedMs": 52.5}],
+                "operations": [{"name": "radar_name_resolve", "elapsedMs": 20.0}],
             },
             {
                 "suite": "OpenSimLiveSessionTest",
                 "testName": "eventQueueGetDeliversAndRecoversFromTransientError",
-                "operations": [{"name": "region_handshake", "elapsedMs": 80.0}],
+                "operations": [{"name": "region_handshake", "elapsedMs": 22.0}],
             },
             {
                 "suite": "OpenSimLiveTest",
@@ -2994,21 +3005,24 @@ class SharedReportJunitTest(unittest.TestCase):
         self.assertEqual(jitter_rows[handshake_key]["status"], "PASS")
         self.assertAlmostEqual(jitter_rows[handshake_key]["minDeltaMs"], report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS)
         self.assertEqual(jitter_rows[stream_key]["status"], "PASS")
-        self.assertAlmostEqual(jitter_rows[stream_key]["minDeltaMs"], report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS)
+        self.assertAlmostEqual(
+            jitter_rows[stream_key]["minDeltaMs"],
+            baseline_doc["metrics"][stream_key]["elapsedMs"] * defaults["minDeltaRelCap"],
+        )
         self.assertEqual(jitter_rows[border_key]["status"], "PASS")
         self.assertAlmostEqual(jitter_rows[border_key]["minDeltaMs"], 250.0)
 
-        # Real regressions exceeding both the bounded 150.0ms floor and 150% hard threshold still FAIL.
+        # Real regressions exceeding both the bounded 25.0ms floor and 150% hard threshold still FAIL.
         fail_reports = [
             {
                 "suite": "OpenSimLiveSocialTest",
                 "testName": "instantMessagesTravelBothWays",
-                "operations": [{"name": "im_send_a_to_b", "elapsedMs": 160.0}],
+                "operations": [{"name": "im_send_a_to_b", "elapsedMs": 40.0}],
             },
             {
                 "suite": "OpenSimLiveSocialTest",
                 "testName": "theOtherAvatarShowsUpOnTheRadarWithItsName",
-                "operations": [{"name": "radar_name_resolve", "elapsedMs": 155.0}],
+                "operations": [{"name": "radar_name_resolve", "elapsedMs": 30.0}],
             },
             {
                 "suite": "OpenSimLiveTest",
@@ -3023,6 +3037,142 @@ class SharedReportJunitTest(unittest.TestCase):
         self.assertEqual(fail_rows[im_key]["status"], "FAIL")
         self.assertEqual(fail_rows[radar_key]["status"], "FAIL")
         self.assertEqual(fail_rows[stream_key]["status"], "FAIL")
+
+    def test_tiered_noise_floor_catches_run_53099400356_regressions_and_rejects_blinding_configs(self):
+        # 1. Verify tiered bucket cap transitions across <50ms, 50..100ms, >=100ms, and >333ms.
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(49.9, min_abs_floor=50.0),
+            25.0,
+        )
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(50.0, min_abs_floor=50.0),
+            40.0,
+        )
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(99.9, min_abs_floor=50.0),
+            40.0,
+        )
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(100.0, min_abs_floor=50.0),
+            50.0,
+        )
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(400.0, min_abs_floor=50.0),
+            60.0,
+        )
+
+        # 2. Replay the five regressions from GitHub Actions run 53099400356 (job 164428729478)
+        # that were silently masked to PASS under the flat 150ms floor.
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        committed_path = os.path.join(repo_root, "tools", "ci", "opensim_live_latency_baseline.json")
+        baseline_doc = report_junit.load_latency_baseline(committed_path)
+        assert baseline_doc is not None
+
+        replay_reports = [
+            {
+                "suite": "OpenSimLiveSocialTest",
+                "testName": "instantMessagesTravelBothWays",
+                "operations": [{"name": "im_send_a_to_b", "elapsedMs": 104.3}],
+            },
+            {
+                "suite": "OpenSimLiveTest",
+                "testName": "streamsAndDecodesRegionContent",
+                "operations": [
+                    {"name": "get_texture", "elapsedMs": 124.1, "p50Ms": 82.0, "p95Ms": 83.0},
+                ],
+            },
+            {
+                "suite": "OpenSimLiveSocialTest",
+                "testName": "anotherResidentsProfileIsAnswered",
+                "operations": [{"name": "social_pair_login", "elapsedMs": 187.7}],
+            },
+        ]
+        replay_rows = {
+            row["key"]: row
+            for row in report_junit.compare_latency_against_baseline(replay_reports, baseline_doc)
+        }
+        self.assertEqual(
+            replay_rows["OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_send_a_to_b"]["status"],
+            "FAIL",
+        )
+        self.assertEqual(
+            replay_rows["OpenSimLiveTest.streamsAndDecodesRegionContent::get_texture::p95Ms"]["status"],
+            "FAIL",
+        )
+        self.assertEqual(
+            replay_rows["OpenSimLiveTest.streamsAndDecodesRegionContent::get_texture::p50Ms"]["status"],
+            "FAIL",
+        )
+        self.assertEqual(
+            replay_rows["OpenSimLiveTest.streamsAndDecodesRegionContent::get_texture"]["status"],
+            "WARN",
+        )
+        self.assertEqual(
+            replay_rows["OpenSimLiveSocialTest.anotherResidentsProfileIsAnswered::social_pair_login"]["status"],
+            "WARN",
+        )
+
+        # 3. Effective-floor anti-blinding validation:
+        # Rejects >= 100ms metric whose effective_floor >= soft_abs (e.g. 100ms * 50% = 50ms <= 50ms floor).
+        with self.assertRaisesRegex(ValueError, "blinding effective noise floor.*soft threshold delta"):
+            report_junit.validate_latency_baseline_document(
+                {
+                    "schemaVersion": 1,
+                    "defaults": {
+                        "softThresholdPct": 50.0,
+                        "hardThresholdPct": 150.0,
+                        "minDeltaMs": 250.0,
+                        "minDeltaRelCap": 0.15,
+                        "minAbsNoiseFloorMs": 50.0,
+                    },
+                    "metrics": {
+                        "OpenSimLiveSocialTest.anotherResidentsProfileIsAnswered::social_pair_login": {
+                            "elapsedMs": 100.0,
+                        },
+                    },
+                }
+            )
+
+        # Rejects >= 50ms metric whose effective_floor >= hard_abs (e.g. 50ms * 60% = 30ms <= 35ms floor).
+        with self.assertRaisesRegex(ValueError, "blinding effective noise floor.*hard threshold delta"):
+            report_junit.validate_latency_baseline_document(
+                {
+                    "schemaVersion": 1,
+                    "defaults": {
+                        "softThresholdPct": 30.0,
+                        "hardThresholdPct": 60.0,
+                        "minDeltaMs": 250.0,
+                        "minDeltaRelCap": 0.15,
+                        "minAbsNoiseFloorMs": 35.0,
+                    },
+                    "metrics": {
+                        "OpenSimLiveTest.streamsAndDecodesRegionContent::get_texture": {
+                            "elapsedMs": 50.0,
+                        },
+                    },
+                }
+            )
+
+        # Opt-in allowUncappedNoiseFloor: true permits per-metric higher floor without inflating global default.
+        report_junit.validate_latency_baseline_document(
+            {
+                "schemaVersion": 1,
+                "defaults": {
+                    "softThresholdPct": 50.0,
+                    "hardThresholdPct": 150.0,
+                    "minDeltaMs": 250.0,
+                    "minDeltaRelCap": 0.15,
+                    "minAbsNoiseFloorMs": 25.0,
+                },
+                "metrics": {
+                    "OpenSimLiveSocialTest.anotherResidentsProfileIsAnswered::social_pair_login": {
+                        "elapsedMs": 100.0,
+                        "minAbsNoiseFloorMs": 60.0,
+                        "allowUncappedNoiseFloor": True,
+                    },
+                },
+            }
+        )
 
     def test_emit_latency_baseline_annotations_formats_sub_millisecond_values_accurately(self):
         rows = [
@@ -3178,9 +3328,11 @@ class SharedReportJunitTest(unittest.TestCase):
                     )
 
         # pendingCalibration is rejected when allow_pending_calibration=False, accepted when allowed
-        # and targeting expected_digest, and rejected when targeting a stale digest.
+        # with valid expiresAtUtc and clean metrics targeting expected_digest, and rejected when
+        # targeting a stale digest, missing/expired expiresAtUtc, or carrying any outlier.
         pending_doc = {
             **base_doc,
+            "generatedAtUtc": "2027-01-01T00:00:00Z",
             "commit": {
                 "sha": "c" * 40,
                 "branch": "main",
@@ -3189,29 +3341,51 @@ class SharedReportJunitTest(unittest.TestCase):
             },
             "pendingCalibration": {
                 "targetInstrumentationSha256": expected_digest,
+                "createdAtUtc": "2027-01-01T00:00:00Z",
+                "expiresAtUtc": "2027-01-15T00:00:00Z",
                 "reason": "Pending refresh on main.",
             },
             "metrics": {
-                "OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake": {"elapsedMs": 0.025},
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake": {"elapsedMs": 42.0},
             },
         }
+        now_valid = report_junit.datetime(2027, 1, 5, 0, 0, 0, tzinfo=report_junit.timezone.utc)
         with self.assertRaisesRegex(ValueError, "pendingCalibration"):
             report_junit.validate_latency_baseline_document(
                 pending_doc,
                 require_run_provenance=True,
                 expected_instrumentation_sha256=expected_digest,
                 allow_pending_calibration=False,
+                now_utc=now_valid,
             )
         report_junit.validate_latency_baseline_document(
             pending_doc,
             require_run_provenance=True,
             expected_instrumentation_sha256=expected_digest,
             allow_pending_calibration=True,
+            now_utc=now_valid,
         )
+        # Decoupled outlier guard: sub-ms handshake fails even when pendingCalibration is valid.
+        pending_outlier_doc = {
+            **pending_doc,
+            "metrics": {
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake": {"elapsedMs": 0.025},
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "sub-millisecond"):
+            report_junit.validate_latency_baseline_document(
+                pending_outlier_doc,
+                require_run_provenance=True,
+                expected_instrumentation_sha256=expected_digest,
+                allow_pending_calibration=True,
+                now_utc=now_valid,
+            )
         stale_pending_doc = {
             **pending_doc,
             "pendingCalibration": {
                 "targetInstrumentationSha256": stale_digest,
+                "createdAtUtc": "2027-01-01T00:00:00Z",
+                "expiresAtUtc": "2027-01-15T00:00:00Z",
                 "reason": "Outdated target.",
             },
         }
@@ -3221,6 +3395,7 @@ class SharedReportJunitTest(unittest.TestCase):
                 require_run_provenance=True,
                 expected_instrumentation_sha256=expected_digest,
                 allow_pending_calibration=True,
+                now_utc=now_valid,
             )
 
     def test_zero_baseline_ping_rtt_honors_ping_min_delta_and_pass_warn_fail_thresholds(self):
@@ -3461,17 +3636,188 @@ class SharedReportJunitTest(unittest.TestCase):
                         expected_instrumentation_sha256=expected_digest,
                     )
 
-        # Committed baseline with pendingCalibration removed without re-calibration fails strict provenance.
+        # Committed baseline with pendingCalibration removed without commit.instrumentationSha256 fails strict provenance,
+        # and injecting any outlier fails even when pendingCalibration is active.
         committed_path = os.path.join(os.path.dirname(__file__), "opensim_live_latency_baseline.json")
         committed_raw = report_junit.load_json_strict(committed_path)
         stripped = {k: v for k, v in committed_raw.items() if k != "pendingCalibration"}
-        stripped["commit"] = {**stripped["commit"], "instrumentationSha256": expected_digest}
-        with self.assertRaisesRegex(ValueError, "outlier|sub-millisecond"):
+        with self.assertRaisesRegex(ValueError, "instrumentationSha256"):
             report_junit.validate_latency_baseline_document(
                 stripped,
                 require_run_provenance=True,
                 expected_instrumentation_sha256=expected_digest,
             )
+        with_pending_and_outlier = json.loads(json.dumps(committed_raw))
+        with_pending_and_outlier["metrics"][
+            "OpenSimLiveSessionTest.teleportHome::inter_region_teleport_home"
+        ]["elapsedMs"] = 35445.3
+        committed_target_digest = committed_raw["pendingCalibration"]["targetInstrumentationSha256"]
+        with self.assertRaisesRegex(ValueError, "teleport stall outlier"):
+            report_junit.validate_latency_baseline_document(
+                with_pending_and_outlier,
+                require_run_provenance=True,
+                expected_instrumentation_sha256=committed_target_digest,
+                allow_pending_calibration=True,
+            )
+
+    def test_pending_calibration_expiration_and_main_comparison_outlier_rejection(self):
+        expected_digest = "a" * 64
+        clean_pending_doc = {
+            "schemaVersion": 1,
+            "generatedAtUtc": "2027-01-01T00:00:00Z",
+            "commit": {
+                "sha": "b" * 40,
+                "branch": "main",
+                "workflow": "OpenSim Live Latency Baseline Refresh",
+                "runId": "52238761901",
+            },
+            "pendingCalibration": {
+                "targetInstrumentationSha256": expected_digest,
+                "createdAtUtc": "2027-01-01T00:00:00Z",
+                "expiresAtUtc": "2027-01-15T00:00:00Z",
+                "reason": "Bounded pending calibration.",
+            },
+            "defaults": {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 150.0,
+                "minDeltaMs": 250.0,
+                "minDeltaRelCap": 0.15,
+                "minAbsNoiseFloorMs": report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
+            },
+            "metrics": {
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::login": {"elapsedMs": 85.0},
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake": {"elapsedMs": 42.0},
+                "OpenSimLiveSessionTest.teleportHome::inter_region_teleport_home": {"elapsedMs": 3100.0},
+                "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::chat_echo": {"elapsedMs": 50.0},
+            },
+        }
+        now_valid = report_junit.datetime(2027, 1, 10, 0, 0, 0, tzinfo=report_junit.timezone.utc)
+        now_expired = report_junit.datetime(2027, 1, 15, 0, 0, 1, tzinfo=report_junit.timezone.utc)
+
+        # Valid bounded pendingCalibration passes before expiry.
+        report_junit.validate_latency_baseline_document(
+            clean_pending_doc,
+            require_run_provenance=True,
+            expected_instrumentation_sha256=expected_digest,
+            allow_pending_calibration=True,
+            now_utc=now_valid,
+        )
+
+        # Missing expiresAtUtc fails closed.
+        missing_expiry = json.loads(json.dumps(clean_pending_doc))
+        missing_expiry["pendingCalibration"].pop("expiresAtUtc", None)
+        with self.assertRaisesRegex(ValueError, "expiresAtUtc"):
+            report_junit.validate_latency_baseline_document(
+                missing_expiry,
+                require_run_provenance=True,
+                expected_instrumentation_sha256=expected_digest,
+                allow_pending_calibration=True,
+                now_utc=now_valid,
+            )
+
+        # Expired pendingCalibration fails closed.
+        with self.assertRaisesRegex(ValueError, "expired"):
+            report_junit.validate_latency_baseline_document(
+                clean_pending_doc,
+                require_run_provenance=True,
+                expected_instrumentation_sha256=expected_digest,
+                allow_pending_calibration=True,
+                now_utc=now_expired,
+            )
+
+        # Unbounded far-future expiresAtUtc (> max_pending_calibration_age_days window) fails closed.
+        far_future = json.loads(json.dumps(clean_pending_doc))
+        far_future["pendingCalibration"]["expiresAtUtc"] = "2027-06-01T00:00:00Z"
+        with self.assertRaisesRegex(ValueError, "exceeds 14.0-day limit"):
+            report_junit.validate_latency_baseline_document(
+                far_future,
+                require_run_provenance=True,
+                expected_instrumentation_sha256=expected_digest,
+                allow_pending_calibration=True,
+                now_utc=now_valid,
+            )
+
+        # Stale pendingCalibration exceeding max_pending_calibration_age_days fails closed.
+        with self.assertRaisesRegex(ValueError, "stale|exceeds"):
+            report_junit.validate_latency_baseline_document(
+                clean_pending_doc,
+                require_run_provenance=True,
+                expected_instrumentation_sha256=expected_digest,
+                allow_pending_calibration=True,
+                max_pending_calibration_age_days=5.0,
+                now_utc=now_valid,
+            )
+
+        # All 4 outlier guards fail even when pendingCalibration is active and unexpired,
+        # and main() rejects such baselines during CI --latency-baseline comparison.
+        outlier_cases = [
+            (
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake",
+                0.372,
+                "sub-millisecond",
+            ),
+            (
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::login",
+                3577.5,
+                "login retry outlier",
+            ),
+            (
+                "OpenSimLiveSessionTest.teleportHome::inter_region_teleport_home",
+                35445.3,
+                "teleport stall outlier",
+            ),
+            (
+                "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::chat_echo",
+                9221.3,
+                "chat_echo stall outlier",
+            ),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            xml_dir = os.path.join(tmp, "xml")
+            latency_dir = os.path.join(tmp, "latency")
+            os.makedirs(xml_dir, exist_ok=True)
+            os.makedirs(latency_dir, exist_ok=True)
+            with open(os.path.join(xml_dir, "TEST-OpenSimLiveSessionTest.xml"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="app.linkpoint.core.OpenSimLiveSessionTest" tests="1" failures="0" errors="0" time="1.0">\n'
+                    '  <testcase classname="app.linkpoint.core.OpenSimLiveSessionTest" name="canLogOutAndInAgain" time="1.0"/>\n'
+                    "</testsuite>\n"
+                )
+            for idx, (metric_key, bad_val, pattern) in enumerate(outlier_cases):
+                bad_doc = json.loads(json.dumps(clean_pending_doc))
+                bad_doc["metrics"][metric_key]["elapsedMs"] = bad_val
+                bad_path = os.path.join(tmp, f"bad_baseline_{idx}.json")
+                with open(bad_path, "w", encoding="utf-8") as fh:
+                    json.dump(bad_doc, fh)
+                out = io.StringIO()
+                err = io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    rc = report_junit.main([
+                        "--results-dir", xml_dir,
+                        "--latency-dir", latency_dir,
+                        "--latency-baseline", bad_path,
+                    ])
+                self.assertEqual(rc, 1, f"Expected main() to reject {metric_key}={bad_val}")
+                self.assertRegex(err.getvalue(), pattern)
+
+            # Expired pendingCalibration is also rejected by main() during --latency-baseline comparison.
+            expired_doc = json.loads(json.dumps(clean_pending_doc))
+            expired_doc["pendingCalibration"]["createdAtUtc"] = "2026-12-01T00:00:00Z"
+            expired_doc["pendingCalibration"]["expiresAtUtc"] = "2026-12-10T00:00:00Z"
+            expired_path = os.path.join(tmp, "expired_baseline.json")
+            with open(expired_path, "w", encoding="utf-8") as fh:
+                json.dump(expired_doc, fh)
+            out = io.StringIO()
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = report_junit.main([
+                    "--results-dir", xml_dir,
+                    "--latency-dir", latency_dir,
+                    "--latency-baseline", expired_path,
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn("expired", err.getvalue())
 
     def test_parses_orchestrator_per_test_xml_with_isolated_crash(self):
         with tempfile.TemporaryDirectory() as tmp:

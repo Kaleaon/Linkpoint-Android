@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
@@ -35,12 +34,11 @@ import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import kotlin.math.roundToInt
 import app.linkpoint.feature.social.R as FeatureSocialR
 
@@ -115,8 +113,7 @@ fun VoiceMicrophoneInputCard(
             ThemedSectionTitle(stringResource(FeatureSocialR.string.social_voice_mic_input_title))
         }
 
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
+        ThemedCard(
             containerColor = cs.surfaceContainer,
             borderColor = if (meterState.clipping) cs.error else null,
             modifier = Modifier
@@ -126,8 +123,7 @@ fun VoiceMicrophoneInputCard(
             val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
+                    .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 // Top row: Input Level label + Start/Stop Mic Check toggle button

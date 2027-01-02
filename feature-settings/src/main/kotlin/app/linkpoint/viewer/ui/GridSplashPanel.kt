@@ -89,6 +89,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.resolveTabletModalBounds
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
@@ -331,7 +332,15 @@ fun GridSplashPanel(
                     ) {
                         val contentCs = MaterialTheme.colorScheme
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                        look = LocalLinkpointLook.current,
+                                        defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                                    ),
+                                    vertical = LocalLinkpointDensity.current.cardPadding,
+                                ),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(
@@ -380,7 +389,15 @@ fun GridSplashPanel(
                     ) {
                         val frostedCs = MaterialTheme.colorScheme
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                        look = LocalLinkpointLook.current,
+                                        defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                                    ),
+                                    vertical = LocalLinkpointDensity.current.cardPadding,
+                                ),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(

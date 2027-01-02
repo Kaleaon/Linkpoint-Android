@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -69,6 +70,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -386,10 +389,20 @@ internal fun ContactEditorCreatePicker(
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                 for (candidate in visibleCandidates) {
                     val isSelected = selectedUuidInput.trim().equals(candidate.id.toString(), ignoreCase = true)
+                    val look = LocalLinkpointLook.current
+                    val requestedContainerColor = if (isSelected) contentCs.primaryContainer else contentCs.surfaceContainerLow
+                    val resolvedContainerColor = resolveThemedSurfaceContainerColor(
+                        look = look,
+                        colorScheme = contentCs,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = requestedContainerColor,
+                        parentTonalTier = LocalTonalContainerTier.current,
+                    )
                     ThemedSurface(
                         onClick = { onSelectCandidate(candidate) },
+                        selected = isSelected,
                         role = ThemedSurfaceRole.CARD,
-                        containerColor = if (isSelected) contentCs.primaryContainer else contentCs.surfaceContainerLow,
+                        containerColor = requestedContainerColor,
                         borderColor = if (isSelected) contentCs.primary else null,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -401,7 +414,11 @@ internal fun ContactEditorCreatePicker(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                        look = look,
+                                        defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                                        containerColor = resolvedContainerColor,
+                                    ),
                                     vertical = LocalLinkpointDensity.current.rowVerticalPadding,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,

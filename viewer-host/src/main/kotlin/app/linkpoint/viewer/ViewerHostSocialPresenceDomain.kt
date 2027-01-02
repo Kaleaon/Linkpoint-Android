@@ -452,7 +452,10 @@ internal class ViewerHostSocialPresenceDomainImpl(
         rootDir = File(app.filesDir, GroupNoticeDigestCacheStore.DIRECTORY_NAME),
     ).also { groupNoticeDigestCacheStoreRef = it }
 
-    override val groupTitleRegionRuleStore = GroupTitleRegionRuleStore(app).also {
+    override val groupTitleRegionRuleStore = GroupTitleRegionRuleStore(
+        context = app,
+        maxTotalBytes = prefs.deviceTierDefaults.groupTitleRegionRulesMaxBytes,
+    ).also {
         runtime.groupTitleRegionRuleStoreRef = it
     }
 

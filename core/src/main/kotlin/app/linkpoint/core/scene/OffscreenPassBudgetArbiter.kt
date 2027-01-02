@@ -5,7 +5,7 @@ package app.linkpoint.core.scene
  * frame's command buffer.
  */
 enum class OffscreenPassKind(
-    /** Visual urgency band: 0 = camera-coupled, 1 = projector passes, 2 = amortized background. */
+    /** Visual urgency band: 0 = camera-coupled, 1 = projector passes, 2 = amortized background / optional post-FX. */
     val urgencyBand: Int,
 ) {
     SUN_SHADOW(urgencyBand = 0),
@@ -17,6 +17,7 @@ enum class OffscreenPassKind(
     PROJECTOR_GOBO_ATLAS(urgencyBand = 1),
     LOCAL_PROBE(urgencyBand = 2),
     SKY_GGX_PREFILTER(urgencyBand = 2),
+    GOD_RAYS(urgencyBand = 2),
 }
 
 /**
@@ -58,9 +59,10 @@ data class OffscreenPassFramePlan(
 }
 
 /**
- * Pure-Kotlin per-frame offscreen pass budget arbiter coordinating all eight offscreen passes:
- * sky GGX prefilter, projector shadows, projector gobo atlas compositing, water refraction,
- * planar mirrors, water planar reflections, scene depth, and local reflection probe capture/prefilter.
+ * Pure-Kotlin per-frame offscreen pass budget arbiter coordinating offscreen passes across
+ * Filament and GLES: sun shadows, sky GGX prefilter, projector shadows, projector gobo atlas
+ * compositing, water refraction, planar mirrors, water planar reflections, scene depth, local
+ * reflection probe capture/prefilter, and half-resolution crepuscular god rays.
  *
  * Guarantees:
  * - Bounds total offscreen pass cost per frame to the tier-scaled cap (with a single-pass floor

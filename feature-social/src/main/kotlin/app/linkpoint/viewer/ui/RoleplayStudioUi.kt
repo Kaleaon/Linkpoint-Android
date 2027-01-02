@@ -202,6 +202,7 @@ fun RoleplayChatStrip(
                         onOpenPersonaStudio()
                     },
                     role = ThemedSurfaceRole.BADGE,
+                    selected = activePersona != null,
                     shape = look.chipShape,
                     containerColor = contentCs.surfaceContainerHigh,
                     borderColor = if (activePersona != null) contentCs.primary else null,
@@ -1467,6 +1468,7 @@ private fun PersonaPickerOptionRow(
 
     ThemedClickableSurface(
         onClick = onClick,
+        selected = isSelected,
         shape = look.tileShape,
         color = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
         borderColor = if (isSelected) cs.primary else null,
