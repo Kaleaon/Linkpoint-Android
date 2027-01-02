@@ -1401,7 +1401,7 @@ private fun GamepadActionWheelHintPill(
                     text = activeLabel,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (rlvaBlocked) cs.error else cs.onSurface,
+                    color = if (rlvaBlocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
@@ -1410,7 +1410,7 @@ private fun GamepadActionWheelHintPill(
             Text(
                 text = hintText,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = if (effectiveFontScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
