@@ -276,6 +276,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
     val region by host.session.region.collectAsStateWithLifecycle()
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val estateCovenant by host.session.estateCovenant.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val allowedList by host.session.parcelAllowedList.collectAsStateWithLifecycle()
     val bannedList by host.session.parcelBannedList.collectAsStateWithLifecycle()
     val parcelExperiences by host.session.parcelExperiences.collectAsStateWithLifecycle()
@@ -299,10 +301,15 @@ fun ParcelAdminScreen(host: ViewerHost) {
         else -> ParcelAdminTab.GENERAL
     }
     val p = parcel
-    val canManage =
+    val rlvaLandEditBlockReason =
+        remember(rlvaEnabled, rlvaRestrictions) {
+            host.session.rlvaLandEditBlockReason(rlvaEnabled = rlvaEnabled)
+        }
+    val canManageParcel =
         remember(p, groups, estateCovenant, host.session.selfId) {
             p != null && host.session.canManageParcel(p)
         }
+    val canManage = canManageParcel && rlvaLandEditBlockReason == null
 
     val draftSaver = remember(host) { parcelEditDraftSaver { host.aboutLandTargetParcel.value ?: host.session.parcel.value } }
     val draftState = rememberSaveable(stateSaver = draftSaver) { mutableStateOf(p?.let(ParcelEditDraft::fromParcel)) }
@@ -320,6 +327,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
     }
     state.p = p
     state.canManage = canManage
+    state.rlvaLandEditBlockReason = rlvaLandEditBlockReason
     with(state) {
         LaunchedEffect(p) { if (p != null) draft = draft?.reconcile(p) ?: ParcelEditDraft.fromParcel(p) }
         val activeDraft = draft ?: p?.let(ParcelEditDraft::fromParcel)
@@ -495,105 +503,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     return@ThemedToolPanel
                 }
 
-                if (!canManage && activeTab != ParcelAdminTab.GENERAL && activeTab != ParcelAdminTab.MEDIA) {
-                    ThemedInlineStatusBanner(
-                        message = stringResource(R.string.settings_parcel_admin_readonly_notice),
-                        tone = StatusBadgeTone.NEUTRAL,
-                        icon = null,
-                        liveRegionMode = null,
-                        modifier = Modifier.testTag("parcel_readonly_banner"),
-                    )
-                }
-
-                val pendingSwitch = activeDraft.pendingParcelSwitch
-                if (pendingSwitch != null) {
-                    ThemedInlineStatusBanner(
-                        message = stringResource(
-                            R.string.settings_parcel_admin_parcel_switched_notice,
-                            if (privacyPolicy.hideLocation) {
-                                hiddenLocationLabel
-                            } else {
-                                pendingSwitch.name.ifBlank {
-                                    stringResource(R.string.settings_parcel_admin_parcel_number, pendingSwitch.localId)
-                                }
-                            },
-                        ),
-                        tone = StatusBadgeTone.WARNING,
-                        bottomAction = {
-                            ThemedFlowActionRow(horizontalSpacing = 8.dp) {
-                                ThemedButton(
-                                    onClick = {
-                                        draft = activeDraft.discardAndLoadPendingParcel()
-                                        autoReturnError = null
-                                        passPriceErrorRes = null
-                                        passHoursErrorRes = null
-                                    },
-                                    variant = ThemedButtonVariant.PRIMARY,
-                                    modifier = Modifier
-                                        .defaultMinSize(
-                                            minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                            minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                        )
-                                        .testTag("parcel_draft_discard_switch"),
-                                ) {
-                                    Text(stringResource(R.string.settings_parcel_admin_discard_and_load_new))
-                                }
-                                ThemedButton(
-                                    onClick = { draft = activeDraft.keepEditingAfterParcelSwitch() },
-                                    variant = ThemedButtonVariant.TEXT,
-                                    modifier = Modifier
-                                        .defaultMinSize(
-                                            minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                            minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                        )
-                                        .testTag("parcel_draft_keep_editing"),
-                                ) {
-                                    Text(stringResource(R.string.settings_parcel_admin_keep_editing))
-                                }
-                            }
-                        },
-                        modifier = Modifier.testTag("parcel_draft_switch_banner"),
-                    )
-                } else if (activeDraft.serverChangedWhileDirty) {
-                    ThemedInlineStatusBanner(
-                        message = stringResource(R.string.settings_parcel_admin_conflict_notice),
-                        tone = StatusBadgeTone.WARNING,
-                        bottomAction = {
-                            ThemedFlowActionRow(horizontalSpacing = 8.dp) {
-                                ThemedButton(
-                                    onClick = { draft = activeDraft.keepLocalEdits() },
-                                    variant = ThemedButtonVariant.PRIMARY,
-                                    modifier = Modifier
-                                        .defaultMinSize(
-                                            minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                            minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                        )
-                                        .testTag("parcel_draft_keep_local"),
-                                ) {
-                                    Text(stringResource(R.string.settings_parcel_admin_keep_local_edits))
-                                }
-                                ThemedButton(
-                                    onClick = {
-                                        draft = activeDraft.reloadServerValues()
-                                        autoReturnError = null
-                                        passPriceErrorRes = null
-                                        passHoursErrorRes = null
-                                    },
-                                    variant = ThemedButtonVariant.TEXT,
-                                    modifier = Modifier
-                                        .defaultMinSize(
-                                            minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                            minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                        )
-                                        .testTag("parcel_draft_reload_server"),
-                                ) {
-                                    Text(stringResource(R.string.settings_parcel_admin_reload_server_values))
-                                }
-                            }
-                        },
-                        modifier = Modifier.testTag("parcel_draft_conflict_banner"),
-                    )
-                }
+                ParcelAdminStatusBanners(
+                    activeDraft = activeDraft,
+                    rlvaLandEditBlockReason = rlvaLandEditBlockReason,
+                    canManageParcel = canManageParcel,
+                    activeTab = activeTab,
+                    hideLocation = privacyPolicy.hideLocation,
+                    hiddenLocationLabel = hiddenLocationLabel,
+                )
 
                 LinkpointInlineStatusBanner(
                     feedback = actionFeedback,
@@ -750,6 +667,124 @@ fun ParcelAdminScreen(host: ViewerHost) {
         }
 
         ParcelAdminOverlayDialogs(p = p, bannedList = bannedList)
+    }
+}
+
+@Composable
+private fun ParcelAdminScreenState.ParcelAdminStatusBanners(
+    activeDraft: ParcelEditDraft,
+    rlvaLandEditBlockReason: app.linkpoint.core.model.SessionNoticeReason?,
+    canManageParcel: Boolean,
+    activeTab: ParcelAdminTab,
+    hideLocation: Boolean,
+    hiddenLocationLabel: String,
+) {
+    if (rlvaLandEditBlockReason != null) {
+        ThemedInlineStatusBanner(
+            message = rlvaLandEditBlockReason.formatLocalized(ctx),
+            tone = StatusBadgeTone.WARNING,
+            icon = null,
+            liveRegionMode = null,
+            modifier = Modifier.testTag("parcel_rlva_lock_banner"),
+        )
+    } else if (!canManageParcel && activeTab != ParcelAdminTab.GENERAL && activeTab != ParcelAdminTab.MEDIA) {
+        ThemedInlineStatusBanner(
+            message = stringResource(R.string.settings_parcel_admin_readonly_notice),
+            tone = StatusBadgeTone.NEUTRAL,
+            icon = null,
+            liveRegionMode = null,
+            modifier = Modifier.testTag("parcel_readonly_banner"),
+        )
+    }
+
+    val pendingSwitch = activeDraft.pendingParcelSwitch
+    if (pendingSwitch != null) {
+        ThemedInlineStatusBanner(
+            message = stringResource(
+                R.string.settings_parcel_admin_parcel_switched_notice,
+                if (hideLocation) {
+                    hiddenLocationLabel
+                } else {
+                    pendingSwitch.name.ifBlank {
+                        stringResource(R.string.settings_parcel_admin_parcel_number, pendingSwitch.localId)
+                    }
+                },
+            ),
+            tone = StatusBadgeTone.WARNING,
+            bottomAction = {
+                ThemedFlowActionRow(horizontalSpacing = 8.dp) {
+                    ThemedButton(
+                        onClick = {
+                            draft = activeDraft.discardAndLoadPendingParcel()
+                            autoReturnError = null
+                            passPriceErrorRes = null
+                            passHoursErrorRes = null
+                        },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                            )
+                            .testTag("parcel_draft_discard_switch"),
+                    ) {
+                        Text(stringResource(R.string.settings_parcel_admin_discard_and_load_new))
+                    }
+                    ThemedButton(
+                        onClick = { draft = activeDraft.keepEditingAfterParcelSwitch() },
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                            )
+                            .testTag("parcel_draft_keep_editing"),
+                    ) {
+                        Text(stringResource(R.string.settings_parcel_admin_keep_editing))
+                    }
+                }
+            },
+            modifier = Modifier.testTag("parcel_draft_switch_banner"),
+        )
+    } else if (activeDraft.serverChangedWhileDirty) {
+        ThemedInlineStatusBanner(
+            message = stringResource(R.string.settings_parcel_admin_conflict_notice),
+            tone = StatusBadgeTone.WARNING,
+            bottomAction = {
+                ThemedFlowActionRow(horizontalSpacing = 8.dp) {
+                    ThemedButton(
+                        onClick = { draft = activeDraft.keepLocalEdits() },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                            )
+                            .testTag("parcel_draft_keep_local"),
+                    ) {
+                        Text(stringResource(R.string.settings_parcel_admin_keep_local_edits))
+                    }
+                    ThemedButton(
+                        onClick = {
+                            draft = activeDraft.reloadServerValues()
+                            autoReturnError = null
+                            passPriceErrorRes = null
+                            passHoursErrorRes = null
+                        },
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                            )
+                            .testTag("parcel_draft_reload_server"),
+                    ) {
+                        Text(stringResource(R.string.settings_parcel_admin_reload_server_values))
+                    }
+                }
+            },
+            modifier = Modifier.testTag("parcel_draft_conflict_banner"),
+        )
     }
 }
 

@@ -407,6 +407,13 @@ interface ViewerSessionInventoryApi {
      * or `null` when allowed.
      */
     fun rlvaLandPurchaseBlockReason(rlvaEnabled: Boolean = rlva.enabled): SessionNoticeReason?
+
+    /**
+     * Side-effect-free check for whether RLVa blocks parcel or land edit mutations
+     * (`@edit=n`, `@edit_sec=n`, `@editworld=n`, `@editworld_sec=n`, `@interact=n`).
+     * Returns the blocking [SessionNoticeReason], or `null` when allowed.
+     */
+    fun rlvaLandEditBlockReason(rlvaEnabled: Boolean = rlva.enabled): SessionNoticeReason?
     fun queryRlvaSitReach(
         targetId: UUID?,
         rlvaEnabled: Boolean = rlva.enabled,

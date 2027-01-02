@@ -401,6 +401,9 @@ internal class ViewerSessionInventoryDelegate(
     override fun rlvaLandPurchaseBlockReason(rlvaEnabled: Boolean): SessionNoticeReason? = with(session) {
         (worldInteractionRlvaGate.canBuyLandOrPass(rlvaEnabled) as? WorldInteractionRlvaGate.Decision.Blocked)?.typedReason
     }
+    override fun rlvaLandEditBlockReason(rlvaEnabled: Boolean): SessionNoticeReason? = with(session) {
+        (worldInteractionRlvaGate.canModifyLandOrReturnObjects(rlvaEnabled = rlvaEnabled) as? WorldInteractionRlvaGate.Decision.Blocked)?.typedReason
+    }
     override fun queryRlvaSitReach(
         targetId: UUID?,
         rlvaEnabled: Boolean,
