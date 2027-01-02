@@ -57,6 +57,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import kotlin.math.sqrt
+import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.viewer.uistate.R as UiStateR
 
 class DesktopChromeModelTest {
@@ -1098,7 +1099,7 @@ class DesktopChromeModelTest {
             )?.labelRes,
         )
         assertEquals(
-            R.string.shell_split_cockpit_pane_search,
+            FeatureSocialR.string.shell_split_cockpit_pane_search,
             DesktopShortcutCatalog.findConflict(
                 app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_F, ctrl = true),
