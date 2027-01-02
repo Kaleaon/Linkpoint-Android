@@ -1087,6 +1087,8 @@
     <string name="world_build_studio_swatch_tile_cd">%1$s (%2$s)</string>
     <string name="world_build_studio_swatch_tray_title">عينات المواد</string>
     <string name="world_build_studio_swatch_unpin_cd">إلغاء تثبيت العينة</string>
+    <string name="world_build_studio_sync_materials">مزامنة المواد</string>
+    <string name="world_build_studio_sync_materials_summary">قفل إحداثيات UV للانتشار والعمودي واللمعان</string>
     <string name="world_build_studio_sync_with_diffuse_uv">مزامنة مع UV المنتشر</string>
     <string name="world_build_studio_tab_align">محاذاة</string>
     <string name="world_build_studio_tab_array">مصفوفة</string>

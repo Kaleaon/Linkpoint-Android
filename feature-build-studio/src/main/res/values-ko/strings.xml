@@ -1057,6 +1057,8 @@
     <string name="world_build_studio_swatch_tile_cd">%1$s (%2$s)</string>
     <string name="world_build_studio_swatch_tray_title">머티리얼 견본</string>
     <string name="world_build_studio_swatch_unpin_cd">견본 고정 해제</string>
+    <string name="world_build_studio_sync_materials">재질 동기화</string>
+    <string name="world_build_studio_sync_materials_summary">디퓨즈, 노멀 및 스페큘러 UV 잠금</string>
     <string name="world_build_studio_sync_with_diffuse_uv">디퓨즈 UV와 동기화</string>
     <string name="world_build_studio_tab_align">정렬</string>
     <string name="world_build_studio_tab_array">배열</string>
