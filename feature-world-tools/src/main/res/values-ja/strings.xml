@@ -840,6 +840,7 @@
     <string name="phototools_scene_preset_skip_battery">バッテリーセーバー</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">カメラ利用不可</string>
     <string name="phototools_scene_preset_skip_gles2">GLES 2 制限</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">節約モード</string>
     <string name="phototools_scene_preset_skip_inventory">EEP アセット利用不可</string>
     <string name="phototools_scene_preset_skip_not_saved">未保存</string>
     <string name="phototools_scene_preset_skip_rlva">RLVa によりロック中</string>

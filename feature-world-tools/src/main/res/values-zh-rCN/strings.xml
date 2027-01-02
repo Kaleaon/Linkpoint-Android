@@ -840,6 +840,7 @@
     <string name="phototools_scene_preset_skip_battery">省电模式</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">镜头不可用</string>
     <string name="phototools_scene_preset_skip_gles2">GLES 2 限制</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">节能模式</string>
     <string name="phototools_scene_preset_skip_inventory">EEP 资产不可用</string>
     <string name="phototools_scene_preset_skip_not_saved">未保存</string>
     <string name="phototools_scene_preset_skip_rlva">已被 RLVa 锁定</string>

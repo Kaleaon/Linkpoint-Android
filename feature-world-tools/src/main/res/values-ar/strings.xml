@@ -925,6 +925,7 @@
     <string name="phototools_scene_preset_skip_battery">موفر البطارية</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">الكاميرا غير متاحة</string>
     <string name="phototools_scene_preset_skip_gles2">حد GLES 2</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">وضع التوفير</string>
     <string name="phototools_scene_preset_skip_inventory">أصل EEP غير متاح</string>
     <string name="phototools_scene_preset_skip_not_saved">غير محفوظ</string>
     <string name="phototools_scene_preset_skip_rlva">مقفل بواسطة RLVa</string>

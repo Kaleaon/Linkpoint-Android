@@ -862,6 +862,7 @@
     <string name="phototools_scene_preset_skip_battery">Battery Saver</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Camera unavailable</string>
     <string name="phototools_scene_preset_skip_gles2">GLES 2 limit</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">Conserve mode</string>
     <string name="phototools_scene_preset_skip_inventory">EEP asset unavailable</string>
     <string name="phototools_scene_preset_skip_not_saved">Not saved</string>
     <string name="phototools_scene_preset_skip_rlva">RLVa locked</string>

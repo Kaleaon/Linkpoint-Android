@@ -38,7 +38,8 @@ internal object GlesLitShaders {
                 """
                     vec3 worldTan = mat3(uModel) * aTangent.xyz;
                     float worldTanLen = length(worldTan);
-                    vTangent = vec4(worldTanLen > 1e-5 ? (worldTan / worldTanLen) : vec3(0.0), aTangent.w);
+                    float tanSign = determinant(mat3(uModel)) < 0.0 ? -1.0 : 1.0;
+                    vTangent = vec4(worldTanLen > 1e-5 ? (worldTan / worldTanLen) : vec3(0.0), aTangent.w * tanSign);
                 """.trimIndent().prependIndent("                    ").let { "\n$it" }
             } else {
                 ""
@@ -105,7 +106,8 @@ internal object GlesLitShaders {
                     vNormal = transformNormal(model, aNormal);
                     vec3 worldTan = mat3(model) * aTangent.xyz;
                     float worldTanLen = length(worldTan);
-                    vTangent = vec4(worldTanLen > 1e-5 ? (worldTan / worldTanLen) : vec3(0.0), aTangent.w);
+                    float tanSign = determinant(mat3(model)) < 0.0 ? -1.0 : 1.0;
+                    vTangent = vec4(worldTanLen > 1e-5 ? (worldTan / worldTanLen) : vec3(0.0), aTangent.w * tanSign);
                     ${uvTransformSnippet("                    ")}
                     vRawUv = aUv;
                     vInstanceColor = uInstanceColors[gl_InstanceID];
@@ -356,7 +358,8 @@ internal object GlesLitShaders {
                     vec3 skinnedTan = mat3(skinMat) * aTangent.xyz;
                     vec3 worldTan = mat3(uModel) * skinnedTan;
                     float worldTanLen = length(worldTan);
-                    vTangent = vec4(worldTanLen > 1e-5 ? (worldTan / worldTanLen) : vec3(0.0), aTangent.w);
+                    float tanSign = (determinant(mat3(skinMat)) * determinant(mat3(uModel))) < 0.0 ? -1.0 : 1.0;
+                    vTangent = vec4(worldTanLen > 1e-5 ? (worldTan / worldTanLen) : vec3(0.0), aTangent.w * tanSign);
                 """.trimIndent().prependIndent("                    ").let { "\n$it" }
             } else {
                 ""
@@ -1167,6 +1170,8 @@ internal object GlesLitShaders {
             uniform vec3 uSpecColor;
             uniform float uSpecExp;
             uniform float uEnvIntensity;
+            uniform highp vec4 uUvTransform;
+            uniform highp vec2 uUvRot;
             uniform vec4 uKhrBaseXform;
             uniform vec2 uKhrBaseRot;
             uniform vec4 uKhrNormalXform;
@@ -1245,10 +1250,10 @@ internal object GlesLitShaders {
                     vec3 mapN = vec3(mapXY, sqrt(max(0.0, 1.0 - dot(mapXY, mapXY))));
                     mapN.xy *= uNormalScale;
                     tangentNormal = normalize(mapN);
-                    vec2 normTbnRot = (uLegacyNormalUv > 0.5)
-                        ? vec2(uKhrNormalRot.x, -uKhrNormalRot.y)
-                        : uKhrNormalRot;
-                    mat3 tbn = tangentFrame(geomN, geomT, normTbnRot);
+                    highp mat2 normUvJ = (uLegacyNormalUv > 0.5)
+                        ? teUvJacobian(uKhrNormalXform.zw, uKhrNormalRot)
+                        : (khrUvJacobian(uKhrNormalXform.zw, uKhrNormalRot) * teUvJacobian(uUvTransform.xy, uUvRot));
+                    mat3 tbn = tangentFrame(geomN, geomT, normUvJ);
                     n = normalize(tbn * mapN);
                 }
 

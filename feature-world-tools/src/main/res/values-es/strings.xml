@@ -874,6 +874,7 @@
     <string name="phototools_scene_preset_skip_battery">Ahorro de batería</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Cámara no disponible</string>
     <string name="phototools_scene_preset_skip_gles2">Límite de GLES 2</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">Modo Ahorro</string>
     <string name="phototools_scene_preset_skip_inventory">Recurso EEP no disponible</string>
     <string name="phototools_scene_preset_skip_not_saved">No guardado</string>
     <string name="phototools_scene_preset_skip_rlva">Bloqueado por RLVa</string>

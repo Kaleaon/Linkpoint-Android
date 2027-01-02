@@ -1843,7 +1843,7 @@ class GlesDynamicPoseCacheTest {
                 flattenCalls++
                 tracker.flattenBonePalette(s, p, prev)
             }
-        val rawUploader = GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader { _, vertexCount, _, _, _, _ ->
+        val rawUploader = GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader { _, vertexCount, _, _, _, _, _, _, _ ->
             assertTrue(vertexCount > 0)
             rawUploads++
         }
@@ -2295,7 +2295,7 @@ class GlesDynamicPoseCacheTest {
         val uploadedNormals = HashMap<Int, FloatArray>()
         var rawUploadCalls = 0
         var legacyUploadCalls = 0
-        val rawUploader = GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader { buf, vertexCount, positions, normals, _, _ ->
+        val rawUploader = GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader { buf, vertexCount, positions, normals, _, _, _, _, _ ->
             rawUploadCalls++
             uploadedPositions[buf.faceIndex] = positions.copyOf(vertexCount * 3)
             uploadedNormals[buf.faceIndex] = normals.copyOf(vertexCount * 3)
@@ -3042,7 +3042,7 @@ class GlesDynamicPoseCacheTest {
             },
             updateStaticVertices = { _, _ -> staticUploads++ },
             camPos = floatArrayOf(128f, 120f, 25f),
-            updateStaticVerticesRaw = GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader { _, _, _, _, _, _ ->
+            updateStaticVerticesRaw = GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader { _, _, _, _, _, _, _, _, _ ->
                 rawUploads++
             },
             onDynamicShadowMotion = { shadowMotionCalls++ },

@@ -39,52 +39,57 @@ internal fun <T : Any> SharedTextureCacheCoordinator<T>.trimMemoryImpl(
     tier: MemoryTrimTier,
     protectActiveFrame: Boolean = true,
 ) {
-    val safeBudget = budgetBytes.coerceAtLeast(0L)
-    val targetBytes = when (tier) {
-        MemoryTrimTier.MODERATE -> (safeBudget / 4L) * 3L
-        MemoryTrimTier.NORMAL -> safeBudget / 2L
-        MemoryTrimTier.AGGRESSIVE -> 0L
-    }
-    val allowEvictUsedThisFrame = tier == MemoryTrimTier.AGGRESSIVE && !protectActiveFrame
-    val nowMs = clockMs()
-    fun resolveActiveIds(): Set<UUID>? = if (protectActiveFrame && !allowEvictUsedThisFrame) {
-        resolveFrameActiveTextureIds(nowMs)
-    } else {
-        null
-    }
-    if (tier == MemoryTrimTier.AGGRESSIVE) {
-        if (mediaTextures.isNotEmpty()) {
-            if (allowEvictUsedThisFrame) {
-                pruneMediaTextures(nowMs = nowMs, forceAll = true, protectedIds = null)
-            } else {
-                val resolvedActiveIds = resolveActiveIds()
-                if (resolvedActiveIds != null) {
-                    pruneMediaTextures(nowMs = nowMs, forceAll = true, protectedIds = resolvedActiveIds)
+    invalidateFrameActiveTextureIds()
+    try {
+        val safeBudget = budgetBytes.coerceAtLeast(0L)
+        val targetBytes = when (tier) {
+            MemoryTrimTier.MODERATE -> (safeBudget / 4L) * 3L
+            MemoryTrimTier.NORMAL -> safeBudget / 2L
+            MemoryTrimTier.AGGRESSIVE -> 0L
+        }
+        val allowEvictUsedThisFrame = tier == MemoryTrimTier.AGGRESSIVE && !protectActiveFrame
+        val nowMs = clockMs()
+        fun resolveActiveIds(): Set<UUID>? = if (protectActiveFrame && !allowEvictUsedThisFrame) {
+            resolveFrameActiveTextureIds(nowMs)
+        } else {
+            null
+        }
+        if (tier == MemoryTrimTier.AGGRESSIVE) {
+            if (mediaTextures.isNotEmpty()) {
+                if (allowEvictUsedThisFrame) {
+                    pruneMediaTextures(nowMs = nowMs, forceAll = true, protectedIds = null)
                 } else {
-                    pruneMediaTextures(nowMs = nowMs, forceAll = false)
+                    val resolvedActiveIds = resolveActiveIds()
+                    if (resolvedActiveIds != null) {
+                        pruneMediaTextures(nowMs = nowMs, forceAll = true, protectedIds = resolvedActiveIds)
+                    } else {
+                        pruneMediaTextures(nowMs = nowMs, forceAll = false)
+                    }
                 }
             }
+        } else {
+            pruneMediaTextures(nowMs = nowMs, forceAll = false)
         }
-    } else {
-        pruneMediaTextures(nowMs = nowMs, forceAll = false)
-    }
-    if (lru.bytesUsed > targetBytes) {
-        val resolvedActiveIds = resolveActiveIds()
-        val isProtected: ((SharedTextureCacheCoordinator.LruEntryKey) -> Boolean)? =
-            resolvedActiveIds?.takeIf { it.isNotEmpty() }?.let { ids -> { key -> isActiveFrameProtected(key, ids) } }
-        lru.evictToBudget(
-            targetBytes = targetBytes,
-            allowEvictUsedThisFrame = allowEvictUsedThisFrame,
-            isProtected = isProtected,
-            onEvict = ::handleLruEvictionImpl,
-        )
-        if (tier != MemoryTrimTier.AGGRESSIVE && resolvedActiveIds != null && lru.bytesUsed > targetBytes) {
-            evictMediaToBudgetImpl(
-                targetTotalBytes = targetBytes,
-                incomingBytes = 0L,
-                activeIds = resolvedActiveIds,
+        if (lru.bytesUsed > targetBytes) {
+            val resolvedActiveIds = resolveActiveIds()
+            val isProtected: ((SharedTextureCacheCoordinator.LruEntryKey) -> Boolean)? =
+                resolvedActiveIds?.takeIf { it.isNotEmpty() }?.let { ids -> { key -> isActiveFrameProtected(key, ids) } }
+            lru.evictToBudget(
+                targetBytes = targetBytes,
+                allowEvictUsedThisFrame = allowEvictUsedThisFrame,
+                isProtected = isProtected,
+                onEvict = ::handleLruEvictionImpl,
             )
+            if (tier != MemoryTrimTier.AGGRESSIVE && resolvedActiveIds != null && lru.bytesUsed > targetBytes) {
+                evictMediaToBudgetImpl(
+                    targetTotalBytes = targetBytes,
+                    incomingBytes = 0L,
+                    activeIds = resolvedActiveIds,
+                )
+            }
         }
+    } finally {
+        invalidateFrameActiveTextureIds()
     }
 }
 
@@ -118,19 +123,21 @@ internal fun <T : Any> SharedTextureCacheCoordinator<T>.evictForImpl(
     protectedMediaId: UUID? = null,
 ) {
     if (lru.bytesUsed + incomingBytes <= budgetBytes) return
+    val nowMs = clockMs()
     if (incomingBytes == 0L &&
         frameEvictionExhausted &&
         (frameEvictionExhaustedProtectedMediaId == null || frameEvictionExhaustedProtectedMediaId == protectedMediaId)
     ) {
-        val nowMs = clockMs()
-        if (!cachedFrameActiveTextureIdsValid ||
+        val exhaustionFresh = frameEvictionExhaustedAtMs != Long.MIN_VALUE &&
+            kotlin.math.abs(nowMs - frameEvictionExhaustedAtMs) < SharedTextureCacheCoordinator.ACTIVE_TEXTURE_IDS_CACHE_MAX_AGE_MS
+        val activeCacheFresh = !cachedFrameActiveTextureIdsValid ||
             kotlin.math.abs(nowMs - cachedFrameActiveTextureIdsAtMs) < SharedTextureCacheCoordinator.ACTIVE_TEXTURE_IDS_CACHE_MAX_AGE_MS
-        ) {
+        if (exhaustionFresh && activeCacheFresh) {
             return
         }
         invalidateFrameActiveTextureIds()
     }
-    val activeIds = resolveFrameActiveTextureIds()
+    val activeIds = resolveFrameActiveTextureIds(nowMs)
     val isProtected: ((SharedTextureCacheCoordinator.LruEntryKey) -> Boolean)? =
         if (activeIds.isNullOrEmpty() && protectedMediaId == null) {
             null
@@ -152,6 +159,7 @@ internal fun <T : Any> SharedTextureCacheCoordinator<T>.evictForImpl(
     }
     if (lru.bytesUsed > budgetBytes) {
         frameEvictionExhausted = true
+        frameEvictionExhaustedAtMs = nowMs
         frameEvictionExhaustedProtectedMediaId =
             if (activeIds != null &&
                 protectedMediaId != null &&
@@ -178,7 +186,11 @@ internal fun <T : Any> SharedTextureCacheCoordinator<T>.evictMediaToBudgetImpl(
     val candidates = mediaTextures.keys
         .mapTo(LinkedHashSet()) { it.id }
         .asSequence()
-        .filter { id -> id != protectedMediaId && (activeIds == null || id !in activeIds) }
+        .filter { id ->
+            id != protectedMediaId &&
+                (activeIds == null || id !in activeIds) &&
+                !lru.isUsedThisFrame(SharedTextureCacheCoordinator.LruEntryKey.Media(id))
+        }
         .sortedBy { id -> mediaLastUsed[id] ?: Long.MIN_VALUE }
         .toList()
     for (id in candidates) {

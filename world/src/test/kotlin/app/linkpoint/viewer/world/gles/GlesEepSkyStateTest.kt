@@ -342,10 +342,17 @@ class GlesEepSkyStateTest {
         val samplerRegex = Regex("""uniform\s+(?:(?:lowp|mediump|highp|HIGHP)\s+)?sampler2D\s+\w+;""")
         assertEquals(5, samplerRegex.findAll(skyEs2).count())
         assertEquals(2, samplerRegex.findAll(cloudsEs2).count())
+        assertEquals(2, samplerRegex.findAll(cloudsEs3).count())
 
         assertTrue("ES2 SKY must wrap rainbow U with fract()", skyEs2.contains("vec2(fract(rad + 0.5), rcoord)"))
         assertTrue("ES2 SKY_CLOUDS must wrap cloud UVs with fract()", cloudsEs2.contains("HIGHP vec2 wuv = fract(uv);"))
-        assertTrue("ES3 SKY_CLOUDS must use 2-octave self-shadowing", cloudsEs3.contains("cloudNoise(uv3).x") && cloudsEs3.contains("cloudNoise(uv2).x"))
+        assertTrue(
+            "ES3 SKY_CLOUDS must use 2-octave density and 3-tap volumetric sun march",
+            cloudsEs3.contains("cloudNoise(uv3).x") &&
+                cloudsEs3.contains("cloudNoise(uv1 + sunStep * 0.0125).x") &&
+                cloudsEs3.contains("cloudNoise(uv1 + sunStep * 0.0300).x") &&
+                cloudsEs3.contains("cloudNoise(uv1 + sunStep * 0.0600).x"),
+        )
         assertFalse("ES2 SKY_CLOUDS must use reduced-tap path without disturbance taps", cloudsEs2.contains("disturbance"))
     }
 

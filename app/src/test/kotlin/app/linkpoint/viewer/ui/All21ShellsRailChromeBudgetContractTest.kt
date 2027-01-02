@@ -190,14 +190,18 @@ class All21ShellsRailChromeBudgetContractTest(
 
             NavChrome.LEFT_RAIL -> {
                 val railBaseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp)
+                val safeLabelLineHeight = sanitizeShellRailBudgetDp(labelLineHeight)
+                    .let { if (it > 0.dp) it else SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT }
                 val minHeader = resolveRuleAndRailMinHeaderHeight(
                     mergeHeaderIntoRail = mergeHeaderIntoRail,
                     fontScale = fontScale,
+                    labelLineHeight = labelLineHeight,
                 )
                 val baseHeader = maxOf(
                     resolveRuleAndRailBaseHeaderHeight(
                         mergeHeaderIntoRail = mergeHeaderIntoRail,
                         fontScale = fontScale,
+                        labelLineHeight = labelLineHeight,
                     ),
                     minHeader,
                 )
@@ -206,7 +210,7 @@ class All21ShellsRailChromeBudgetContractTest(
                     labelLineHeight = labelLineHeight,
                     interSlotSpacing = 2.dp,
                 )
-                val wordmarkMin = 8.dp + 32.dp * fontScale.coerceAtLeast(1f)
+                val wordmarkMin = 8.dp + safeLabelLineHeight * 2f * fontScale.coerceAtLeast(1f)
                 ShellRailBudgetSpec(
                     itemCount = defaultItemCount,
                     baseItemHeight = 68.dp,
@@ -482,13 +486,16 @@ class All21ShellsRailChromeBudgetContractTest(
                 val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 4.dp)
                 val divider = resolveShellRuleWidth(pack.borderWidth, fallback = 1.dp)
                 val safeScale = fontScale.coerceAtLeast(1f)
+                val safeLabelLineHeight = sanitizeShellRailBudgetDp(labelLineHeight)
+                    .let { if (it > 0.dp) it else SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT }
                 val budget = resolveWinampRailChromeBudget(
                     baseGap = railBaseGap,
                     mergeHeaderIntoRail = mergeHeaderIntoRail,
                     dividerThickness = divider,
                     fontScale = safeScale,
+                    labelLineHeight = labelLineHeight,
                 )
-                val scaledPlaylistHeader = 4.dp + SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT * safeScale
+                val scaledPlaylistHeader = 4.dp + safeLabelLineHeight * safeScale
                 ShellRailBudgetSpec(
                     itemCount = defaultItemCount,
                     baseItemHeight = 66.dp,
@@ -1014,6 +1021,82 @@ class All21ShellsRailChromeBudgetContractTest(
                         resolveVerticalRailItemMinHeight(fontScale = invalidScale, interSlotSpacing = 2.dp),
                     )
                 }
+
+                // Large Type (22.dp labelSmall line height) budgets 2 * 22dp * fontScale for the 2-line wordmark.
+                for ((scale, expectedUnmergedBase, expectedUnmergedMin) in listOf(
+                    Triple(1.0f, 60.dp, 52.dp),
+                    Triple(1.5f, 82.dp, 74.dp),
+                    Triple(2.0f, 104.dp, 96.dp),
+                )) {
+                    assertEquals(
+                        expectedUnmergedBase,
+                        resolveRuleAndRailBaseHeaderHeight(
+                            mergeHeaderIntoRail = false,
+                            fontScale = scale,
+                            labelLineHeight = 22.dp,
+                        ),
+                    )
+                    assertEquals(
+                        expectedUnmergedMin,
+                        resolveRuleAndRailMinHeaderHeight(
+                            mergeHeaderIntoRail = false,
+                            fontScale = scale,
+                            labelLineHeight = 22.dp,
+                        ),
+                    )
+                    assertEquals(
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + expectedUnmergedBase,
+                        resolveRuleAndRailBaseHeaderHeight(
+                            mergeHeaderIntoRail = true,
+                            fontScale = scale,
+                            labelLineHeight = 22.dp,
+                        ),
+                    )
+                    assertEquals(
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + expectedUnmergedMin,
+                        resolveRuleAndRailMinHeaderHeight(
+                            mergeHeaderIntoRail = true,
+                            fontScale = scale,
+                            labelLineHeight = 22.dp,
+                        ),
+                    )
+                }
+
+                // Non-positive, unspecified, infinite, or NaN labelLineHeight inputs fall back to 16.dp.
+                for (invalidLineHeight in listOf(0.dp, (-4).dp, Dp.Unspecified, Dp.Infinity, Float.NaN.dp)) {
+                    assertEquals(
+                        64.dp,
+                        resolveRuleAndRailBaseHeaderHeight(
+                            mergeHeaderIntoRail = false,
+                            fontScale = 1.5f,
+                            labelLineHeight = invalidLineHeight,
+                        ),
+                    )
+                    assertEquals(
+                        56.dp,
+                        resolveRuleAndRailMinHeaderHeight(
+                            mergeHeaderIntoRail = false,
+                            fontScale = 1.5f,
+                            labelLineHeight = invalidLineHeight,
+                        ),
+                    )
+                    assertEquals(
+                        112.dp,
+                        resolveRuleAndRailBaseHeaderHeight(
+                            mergeHeaderIntoRail = true,
+                            fontScale = 1.5f,
+                            labelLineHeight = invalidLineHeight,
+                        ),
+                    )
+                    assertEquals(
+                        104.dp,
+                        resolveRuleAndRailMinHeaderHeight(
+                            mergeHeaderIntoRail = true,
+                            fontScale = 1.5f,
+                            labelLineHeight = invalidLineHeight,
+                        ),
+                    )
+                }
             }
 
             NavChrome.FRUTIGER_AERO -> {
@@ -1410,6 +1493,59 @@ class All21ShellsRailChromeBudgetContractTest(
                 assertEquals(44.dp, subScale.baseHeaderHeight)
                 assertEquals(20.dp, subScale.minHeaderHeight)
                 assertEquals(5.dp, subScale.extraFixedHeight)
+
+                // Large Type (24.dp labelLarge line height) scales the SGC header at 1.0x, 1.5x, and 2.0x.
+                for ((scale, expectedUnmergedBase, expectedUnmergedMin) in listOf(
+                    Triple(1.0f, 44.dp, 24.dp),
+                    Triple(1.5f, 44.dp, 36.dp),
+                    Triple(2.0f, 48.dp, 48.dp),
+                )) {
+                    val largeUnmerged = resolveStargateRailChromeBudget(
+                        baseGap = 4.dp,
+                        mergeHeaderIntoRail = false,
+                        dividerThickness = 1.dp,
+                        fontScale = scale,
+                        headerLabelLineHeight = 24.dp,
+                    )
+                    assertEquals(expectedUnmergedBase, largeUnmerged.baseHeaderHeight)
+                    assertEquals(expectedUnmergedMin, largeUnmerged.minHeaderHeight)
+
+                    val largeMerged = resolveStargateRailChromeBudget(
+                        baseGap = 4.dp,
+                        mergeHeaderIntoRail = true,
+                        dividerThickness = 1.dp,
+                        fontScale = scale,
+                        headerLabelLineHeight = 24.dp,
+                    )
+                    val expectedMergedHeader = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT +
+                        STARGATE_RAIL_CHEVRON_STRIP_HEIGHT +
+                        expectedUnmergedMin
+                    assertEquals(expectedMergedHeader, largeMerged.baseHeaderHeight)
+                    assertEquals(expectedMergedHeader, largeMerged.minHeaderHeight)
+                }
+
+                // Invalid headerLabelLineHeight inputs fall back to the 20.dp baseline.
+                for (invalidLineHeight in listOf(0.dp, (-4).dp, Dp.Unspecified, Dp.Infinity, Float.NaN.dp)) {
+                    val fallbackUnmerged = resolveStargateRailChromeBudget(
+                        baseGap = 4.dp,
+                        mergeHeaderIntoRail = false,
+                        dividerThickness = 1.dp,
+                        fontScale = 1.5f,
+                        headerLabelLineHeight = invalidLineHeight,
+                    )
+                    assertEquals(44.dp, fallbackUnmerged.baseHeaderHeight)
+                    assertEquals(30.dp, fallbackUnmerged.minHeaderHeight)
+
+                    val fallbackMerged = resolveStargateRailChromeBudget(
+                        baseGap = 4.dp,
+                        mergeHeaderIntoRail = true,
+                        dividerThickness = 1.dp,
+                        fontScale = 1.5f,
+                        headerLabelLineHeight = invalidLineHeight,
+                    )
+                    assertEquals(88.dp, fallbackMerged.baseHeaderHeight)
+                    assertEquals(88.dp, fallbackMerged.minHeaderHeight)
+                }
             }
 
             NavChrome.WINAMP_CLASSIC -> {
@@ -1449,6 +1585,57 @@ class All21ShellsRailChromeBudgetContractTest(
                 assertEquals(20.dp, subScale.baseHeaderHeight)
                 assertEquals(20.dp, subScale.minHeaderHeight)
                 assertEquals(0.dp, subScale.extraFixedHeight)
+
+                // Large Type (22.dp labelSmall line height) scales the PLAYLIST header at 1.0x, 1.5x, and 2.0x.
+                for ((scale, expectedUnmergedHeader) in listOf(
+                    1.0f to 26.dp,
+                    1.5f to 37.dp,
+                    2.0f to 48.dp,
+                )) {
+                    val largeUnmerged = resolveWinampRailChromeBudget(
+                        baseGap = 4.dp,
+                        mergeHeaderIntoRail = false,
+                        dividerThickness = 1.dp,
+                        fontScale = scale,
+                        labelLineHeight = 22.dp,
+                    )
+                    assertEquals(expectedUnmergedHeader, largeUnmerged.baseHeaderHeight)
+                    assertEquals(expectedUnmergedHeader, largeUnmerged.minHeaderHeight)
+
+                    val largeMerged = resolveWinampRailChromeBudget(
+                        baseGap = 4.dp,
+                        mergeHeaderIntoRail = true,
+                        dividerThickness = 1.dp,
+                        fontScale = scale,
+                        labelLineHeight = 22.dp,
+                    )
+                    val expectedMergedHeader = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + expectedUnmergedHeader
+                    assertEquals(expectedMergedHeader, largeMerged.baseHeaderHeight)
+                    assertEquals(expectedMergedHeader, largeMerged.minHeaderHeight)
+                }
+
+                // Invalid labelLineHeight inputs fall back to the 16.dp baseline.
+                for (invalidLineHeight in listOf(0.dp, (-4).dp, Dp.Unspecified, Dp.Infinity, Float.NaN.dp)) {
+                    val fallbackUnmerged = resolveWinampRailChromeBudget(
+                        baseGap = 4.dp,
+                        mergeHeaderIntoRail = false,
+                        dividerThickness = 1.dp,
+                        fontScale = 1.5f,
+                        labelLineHeight = invalidLineHeight,
+                    )
+                    assertEquals(28.dp, fallbackUnmerged.baseHeaderHeight)
+                    assertEquals(28.dp, fallbackUnmerged.minHeaderHeight)
+
+                    val fallbackMerged = resolveWinampRailChromeBudget(
+                        baseGap = 4.dp,
+                        mergeHeaderIntoRail = true,
+                        dividerThickness = 1.dp,
+                        fontScale = 1.5f,
+                        labelLineHeight = invalidLineHeight,
+                    )
+                    assertEquals(76.dp, fallbackMerged.baseHeaderHeight)
+                    assertEquals(76.dp, fallbackMerged.minHeaderHeight)
+                }
             }
 
             NavChrome.LCARS_SPLIT_FRAME -> {
