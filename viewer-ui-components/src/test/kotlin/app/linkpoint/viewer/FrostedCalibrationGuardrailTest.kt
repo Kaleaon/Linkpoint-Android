@@ -517,8 +517,8 @@ class FrostedCalibrationGuardrailTest {
         val manifest = FrostedCalibrationScanner.loadRatchetManifest(repoRoot)
         val zeroBaselineFiles = listOf(
             "app/src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/VehicleCockpitOverlay.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTargetPickerSheet.kt",
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/VehicleCockpitOverlay.kt",
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldTargetPickerSheet.kt",
             "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/components/BedtimeWindDownSheet.kt",
             "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleTagChipControls.kt",
             "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleToggleAndMenuControls.kt",
