@@ -42,6 +42,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Behavioral Robolectric Compose tests verifying Mac OS X Aqua ([LayoutPacks.MAC_AQUA]) text-field
@@ -50,6 +51,7 @@ import org.robolectric.RobolectricTestRunner
  * support, and non-Aqua isolation.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MacAquaTextFieldAndProgressComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()

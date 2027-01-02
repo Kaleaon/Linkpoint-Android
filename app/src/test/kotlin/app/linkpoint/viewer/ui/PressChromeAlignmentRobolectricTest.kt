@@ -112,6 +112,7 @@ import java.util.UUID
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PressChromeAlignmentRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -437,7 +438,6 @@ class PressChromeAlignmentRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun pressWideRailContentsHeaderRemainsSingleLineAtLargeFontScale() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
@@ -472,7 +472,6 @@ class PressChromeAlignmentRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun pressCompactScrollableUnderlineScalesBeyond32DpAtLargeFontScale() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
@@ -2696,7 +2695,6 @@ class PressChromeAlignmentRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun pressEditorialShellWrapsLongSubtitleWithin46ChCapAndHidesInCompactHeight() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -3025,7 +3023,6 @@ class PressChromeAlignmentRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun pressInlineSubscreenHeaderRendersHairlineReturnToTabActionAtLargeFontScale() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

@@ -7,6 +7,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -42,8 +45,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ToolPanelCloseFocusAndTrafficLightsComposeTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -86,8 +91,10 @@ class ToolPanelCloseFocusAndTrafficLightsComposeTest {
         var activeIdx by mutableIntStateOf(0)
         var closeCount = 0
         val headerRequester = FocusRequester()
+        var inputModeManager: InputModeManager? = null
 
         composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
             val pack = packs[activeIdx]
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
                 key(pack.key) {
@@ -138,6 +145,9 @@ class ToolPanelCloseFocusAndTrafficLightsComposeTest {
                 .assertExists()
 
             // Verify keyboard/D-pad focusability.
+            composeRule.runOnIdle {
+                val _ = inputModeManager?.requestInputMode(InputMode.Keyboard)
+            }
             val _ = closeNode.performSemanticsAction(SemanticsActions.RequestFocus)
             composeRule.waitForIdle()
             val _ = closeNode.assertIsFocused()

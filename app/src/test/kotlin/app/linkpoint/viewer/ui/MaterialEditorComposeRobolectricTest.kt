@@ -67,6 +67,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.util.Locale
 import java.util.UUID
@@ -74,6 +75,7 @@ import kotlin.math.PI
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MaterialEditorComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -395,6 +397,10 @@ class MaterialEditorComposeRobolectricTest {
         var draft by mutableStateOf(MaterialEditorDraft(doubleSided = false))
 
         composeRule.setContent {
+            val inputModeManager = androidx.compose.ui.platform.LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                inputModeManager.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+            }
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 MaterialEditorContent(
                     mode = MaterialEditMode.Edit(materialItem),
@@ -745,12 +751,14 @@ class MaterialEditorComposeRobolectricTest {
                 "material_editor_alpha_mask",
                 "material_editor_alpha_blend",
             )
-            val alphaBounds = alphaTags.map { tag ->
-                val node = composeRule.onNodeWithTag(tag)
-                node.performScrollTo()
+            alphaTags.forEach { tag ->
+                composeRule.onNodeWithTag(tag)
+                    .performScrollTo()
                     .assertIsDisplayed()
                     .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
-                tag to node.getUnclippedBoundsInRoot().also { bounds ->
+            }
+            val alphaBounds = alphaTags.map { tag ->
+                tag to composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().also { bounds ->
                     assertWithinViewport(tag, bounds, viewportWidth, fontScale)
                 }
             }
@@ -784,12 +792,14 @@ class MaterialEditorComposeRobolectricTest {
 
             // UV channel selector chips
             val uvTags = MaterialEditorTextureSlot.entries.map { "material_editor_uv_slot_${it.tagKey}" }
-            val uvBounds = uvTags.map { tag ->
-                val node = composeRule.onNodeWithTag(tag)
-                node.performScrollTo()
+            uvTags.forEach { tag ->
+                composeRule.onNodeWithTag(tag)
+                    .performScrollTo()
                     .assertIsDisplayed()
                     .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
-                tag to node.getUnclippedBoundsInRoot().also { bounds ->
+            }
+            val uvBounds = uvTags.map { tag ->
+                tag to composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().also { bounds ->
                     assertWithinViewport(tag, bounds, viewportWidth, fontScale)
                 }
             }

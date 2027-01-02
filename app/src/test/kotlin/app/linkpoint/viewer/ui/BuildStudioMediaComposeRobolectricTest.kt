@@ -61,6 +61,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BuildStudioMediaComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -366,7 +367,6 @@ class BuildStudioMediaComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "+es")
     fun compact360DpComfortableDensityAnd2xFontScaleWrapMediaActionsInsideCard() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -626,7 +626,6 @@ class BuildStudioMediaComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun narrow320DpAnd2xFontScaleWrapSummaryActionsWithoutOverlap() {
         RuntimeEnvironment.setQualifiers("w320dp-h891dp")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()

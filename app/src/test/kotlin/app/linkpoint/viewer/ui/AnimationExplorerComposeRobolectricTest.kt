@@ -75,6 +75,7 @@ import java.util.UUID
  * Unknown source graceful degradation, offline safety, >= 48dp touch targets, and AO preservation.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AnimationExplorerComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -834,7 +835,6 @@ class AnimationExplorerComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun narrow320dpViewportAt200PercentFontScaleReflowsControlsAndPreservesTouchTargets() {
         val animId = UUID.randomUUID()
         val objId = UUID.randomUUID()

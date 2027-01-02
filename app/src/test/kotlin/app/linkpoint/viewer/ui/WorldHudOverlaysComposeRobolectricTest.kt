@@ -128,6 +128,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -139,6 +140,7 @@ import kotlin.math.sqrt
  * production Kotlin source files.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WorldHudOverlaysComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -151,7 +153,6 @@ class WorldHudOverlaysComposeRobolectricTest {
         var zoomClicks = 0
         var rotateClicks = 0
         var closeClicks = 0
-
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 WorldMinimapOverlay(
@@ -171,7 +172,6 @@ class WorldHudOverlaysComposeRobolectricTest {
                 )
             }
         }
-
         val _ = composeRule.onNodeWithTag("world_minimap_overlay")
             .assertIsDisplayed()
             .assertWidthIsEqualTo(196.dp)

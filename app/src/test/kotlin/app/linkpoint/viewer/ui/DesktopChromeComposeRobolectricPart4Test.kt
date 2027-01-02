@@ -18,8 +18,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -967,7 +970,6 @@ class DesktopChromeComposeRobolectricPart4Test : DesktopChromeComposeRobolectric
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    @GraphicsMode(GraphicsMode.Mode.LEGACY)
     fun desktopMenuBar_keyboardNavigationAndActivationEmitExpectedAudioCuesWithoutPointerDuplicates() {
         val capturedSounds = mutableListOf<UiInteractionSound>()
         val dispatchedActions = mutableListOf<DesktopMenuAction>()
@@ -1092,11 +1094,12 @@ class DesktopChromeComposeRobolectricPart4Test : DesktopChromeComposeRobolectric
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    @GraphicsMode(GraphicsMode.Mode.LEGACY)
     fun desktopMenuBar_rtlKeyboardNavigationMatchesVisualMenuOrder() {
         val floaters = defaultDesktopFloaters()
+        var inputModeManager: InputModeManager? = null
 
         composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
             LinkpointTheme(
                 palette = Palettes.ALL.first(),
                 layout = LayoutPacks.DEFAULT,
@@ -1144,6 +1147,9 @@ class DesktopChromeComposeRobolectricPart4Test : DesktopChromeComposeRobolectric
         val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertIsDisplayed()
 
         // Escape restores focus to File header; DirectionLeft focuses Edit and DirectionRight returns to File.
+        composeRule.runOnIdle {
+            val _ = inputModeManager?.requestInputMode(InputMode.Keyboard)
+        }
         val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").performKeyInput {
             pressKey(Key.Escape)
         }
@@ -1163,7 +1169,6 @@ class DesktopChromeComposeRobolectricPart4Test : DesktopChromeComposeRobolectric
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
-    @GraphicsMode(GraphicsMode.Mode.LEGACY)
     fun desktopTaskbarPillsAndDockButtonsEmitModeAwareSemanticAudioCues() {
         val capturedSounds = mutableListOf<UiInteractionSound>()
         var splitMode by mutableStateOf(SplitCockpitMode.DESKTOP_FLOATERS)

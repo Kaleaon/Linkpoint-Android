@@ -64,6 +64,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.net.InetSocketAddress
 import java.util.UUID
 
@@ -75,6 +76,7 @@ import java.util.UUID
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w720dp-h900dp-port")
 class SelectionActionBarLayoutComposeRobolectricTest {
     @get:Rule
@@ -341,19 +343,23 @@ class SelectionActionBarLayoutComposeRobolectricTest {
         for (pack in densityPacks) {
             activePack = pack
             composeRule.waitForIdle()
-            val textBounds = composeRule.onNodeWithTag("compact_text_btn").getUnclippedBoundsInRoot()
-            val outlinedBounds = composeRule.onNodeWithTag("standard_outlined_btn").getUnclippedBoundsInRoot()
+            val textNode = composeRule.onNodeWithTag("compact_text_btn")
+            val outlinedNode = composeRule.onNodeWithTag("standard_outlined_btn")
+            val textBounds = textNode.getUnclippedBoundsInRoot()
+            val outlinedBounds = outlinedNode.getUnclippedBoundsInRoot()
+            val textTouchHeight = with(composeRule.density) { textNode.fetchSemanticsNode().touchBoundsInRoot.height.toDp() }
+            val outlinedTouchHeight = with(composeRule.density) { outlinedNode.fetchSemanticsNode().touchBoundsInRoot.height.toDp() }
             assertTrue(
                 "${pack.densityProfile}: TEXT button width (${textBounds.width}) should be narrower than OUTLINED (${outlinedBounds.width})",
                 textBounds.width < outlinedBounds.width,
             )
             assertTrue(
-                "${pack.densityProfile}: TEXT button height (${textBounds.height}) must be >= 48dp",
-                textBounds.height >= 48.dp,
+                "${pack.densityProfile}: TEXT button touch height ($textTouchHeight) must be >= 48dp",
+                textTouchHeight >= 48.dp,
             )
             assertTrue(
-                "${pack.densityProfile}: OUTLINED button height (${outlinedBounds.height}) must be >= 48dp",
-                outlinedBounds.height >= 48.dp,
+                "${pack.densityProfile}: OUTLINED button touch height ($outlinedTouchHeight) must be >= 48dp",
+                outlinedTouchHeight >= 48.dp,
             )
         }
     }

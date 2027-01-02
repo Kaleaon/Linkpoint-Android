@@ -90,6 +90,7 @@ import java.util.UUID
  * (`TranscriptList` and `Composer`), plus isolation for non-Pip-Boy layout packs.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PipBoyHudAndChatComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -756,7 +757,6 @@ class PipBoyHudAndChatComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun worldChatBarAndNearbyChatOverlayStripPipBoyBracketsHonorSplitHighContrastAcrossCanonicalPalettes() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val sampleToast = NearbyChatToastItem(
@@ -896,7 +896,6 @@ class PipBoyHudAndChatComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun worldChatBarAndNearbyChatOverlayStripPipBoyBracketsUpgradeMidContrastAccentOnSplitFlags() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val palette = requireNotNull(Palettes.byKey("pipboy_green"))

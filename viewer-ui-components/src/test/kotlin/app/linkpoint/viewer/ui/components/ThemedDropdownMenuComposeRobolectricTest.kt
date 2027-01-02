@@ -27,8 +27,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -69,6 +72,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Behavioral Robolectric Compose tests verifying that [ThemedDropdownMenu] and
@@ -77,6 +81,7 @@ import org.robolectric.RobolectricTestRunner
  * preserving `testTag`, dismiss behavior, and keyboard focus.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThemedDropdownMenuComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -196,8 +201,10 @@ class ThemedDropdownMenuComposeRobolectricTest {
         var expanded by mutableStateOf(false)
         var selectedItem by mutableStateOf<String?>(null)
         var dismissCount = 0
+        var inputModeManager: InputModeManager? = null
 
         composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
             androidx.compose.runtime.key(activePack) {
                 WithPackTheme(activePack) {
                     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
@@ -217,6 +224,7 @@ class ThemedDropdownMenuComposeRobolectricTest {
                                 },
                                 modifier = Modifier.testTag("themed_dropdown_container"),
                             ) {
+                                inputModeManager = LocalInputModeManager.current
                                 ThemedDropdownMenuItem(
                                     text = { Text("Sort by Distance") },
                                     onClick = {
@@ -279,6 +287,9 @@ class ThemedDropdownMenuComposeRobolectricTest {
         val beforeDismiss = dismissCount
         val _ = composeRule.onNodeWithTag("dropdown_trigger").performClick()
         composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            val _ = inputModeManager?.requestInputMode(InputMode.Keyboard)
+        }
         val focusedItem = composeRule.onNodeWithTag("menu_item_name")
         val _ = focusedItem.requestFocus()
         composeRule.waitForIdle()

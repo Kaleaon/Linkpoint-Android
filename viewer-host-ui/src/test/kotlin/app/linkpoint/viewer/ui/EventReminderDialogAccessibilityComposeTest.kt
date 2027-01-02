@@ -40,6 +40,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Behavioral Robolectric Compose tests verifying WCAG 2.2 accessibility semantics, initial header
@@ -47,6 +48,7 @@ import org.robolectric.annotation.Config
  * 320.dp / 200% font-scale scrollability in [EventReminderPickerDialog].
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class EventReminderDialogAccessibilityComposeTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()

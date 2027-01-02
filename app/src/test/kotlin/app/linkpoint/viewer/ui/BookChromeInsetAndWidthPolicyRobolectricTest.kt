@@ -55,6 +55,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Robolectric contract tests verifying centralized book-posture safe-area inset preservation,
@@ -62,6 +63,7 @@ import org.robolectric.annotation.Config
  * PolishedGlassShell, LiquidGlassShell, OrbitalHudShell, and CyberpunkShell.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w720dp-h900dp-port")
 class BookChromeInsetAndWidthPolicyRobolectricTest {
     @get:Rule

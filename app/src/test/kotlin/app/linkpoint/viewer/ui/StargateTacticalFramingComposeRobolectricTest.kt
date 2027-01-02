@@ -158,6 +158,7 @@ import kotlin.math.roundToInt
  * and `stargate_destiny` palettes.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StargateTacticalFramingComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -439,7 +440,6 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun worldChatBarRendersStargateFramingAndPreservesTouchTargets() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var palette by mutableStateOf(stargatePalettes.first())
@@ -665,7 +665,6 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun adaptiveNonWorldSplitHostAlignsHingeChevronsAndClipsStargateToggleCorners() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val palette = Palettes.byKey("stargate_atlantis")
@@ -1101,7 +1100,6 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun nearbyChatToastOverlayRendersStargateFramingAndPreserves48dpTouchTarget() {
         var layout by mutableStateOf(LayoutPacks.STARGATE)
         var toastClicks = 0
@@ -1220,7 +1218,6 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun appearanceLivePreviewCardDrawsStargateTacticalFramePixels() {
         var palette by mutableStateOf(stargatePalettes.first())
         var rootView: View? = null
@@ -1346,7 +1343,6 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun moreHubSuppressesProfileAndTileBorderAndPreservesTouchTargetsUnderStargateCommand() {
         val stargatePack = LayoutPacks.STARGATE
         val palette = Palettes.byKey("stargate_sg1")
@@ -1774,7 +1770,6 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun worldChatMiniFeedSuppressesBorderAndRendersUnderStargateAndDefaultPacks() {
         for (targetPalette in stargatePalettes) {
             val stargateCs = buildLinkpointColorScheme(targetPalette, LayoutPacks.STARGATE)
@@ -2249,7 +2244,6 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun stargateParcelAudioBarAndChatComposerClipOuterCornerFillOutsideDiagonalBrackets() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val palette = Palettes.byKey("stargate_atlantis")
@@ -2337,7 +2331,6 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun stargateDockedSheetSuppressesChevronNotchesWhenDragHandleActiveAndDrawsThemWhenAbsent() {
         val palette = Palettes.byKey("stargate_atlantis")
         val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
@@ -2424,7 +2417,6 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun stargateChevronDragHandleRendersThreeSymmetricChevronsAndRespectsPackSwitchingAndHighContrast() {
         val palette = Palettes.byKey("stargate")
         val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
@@ -2562,7 +2554,6 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun stargateTacticalFrameInsetsTopChevronNotchesToStrokeWidthAndSkipsUndersizedSurfaces() {
         val bg = Color(0xFF0E1722)
         val border = Color(0xFF38BDF8)
@@ -2636,7 +2627,6 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun chromeSurfaceFramePreservesTopSurfaceColorContrastWithCustomCornerRadii() {
         val palette = Palettes.byKey("stargate_atlantis")
         val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
@@ -2727,7 +2717,6 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun themedChromeSurfaceDecorationForwardsFrameContainerAndTopSurfaceColors() {
         val palette = Palettes.byKey("stargate_atlantis")
         val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
@@ -2833,7 +2822,6 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun themedToolPanelForwardsSurfaceAndTintedHeaderColorsToStargateFrame() {
         var rootView: View? = null
         var density: Density? = null
@@ -2930,7 +2918,6 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun themedDialogForwardsSurfaceAndTintedHeaderColorsToStargateFrame() {
         var dialogView: View? = null
         var density: Density? = null
@@ -3179,7 +3166,6 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun themedViewportOverlayAndClickableSurfaceRenderStargateBracketsAndHonorOptOut() {
         val palette = Palettes.byKey("stargate_atlantis")
         var hostView: View? = null
@@ -3304,7 +3290,6 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun themedSegmentedSelectorRendersStargateTacticalFrameAndChevronLockBars() {
         var palette by mutableStateOf(stargatePalettes.first())
         var layout by mutableStateOf(LayoutPacks.STARGATE)
@@ -3595,7 +3580,6 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun stargateThemedTelemetryCardRendersCornerBracketsWithoutChevronsAndPreservesBounds() {
         var palette by mutableStateOf(stargatePalettes.first())
         var layout by mutableStateOf(LayoutPacks.STARGATE)

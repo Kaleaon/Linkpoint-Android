@@ -84,6 +84,7 @@ import kotlin.math.sin
  * Saver or thermal throttling).
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LiquidGlassDisabledFallbackRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -137,7 +138,6 @@ class LiquidGlassDisabledFallbackRobolectricTest {
         look = LocalLinkpointLook.current,
     )
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun themedLiquidGlass_rendersOpaqueSolidFillWithoutSpecularSheenWhenGlassDisabledAndTogglesCleanly() {
         var glassEnabled by mutableStateOf(false)
@@ -215,7 +215,6 @@ class LiquidGlassDisabledFallbackRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun liquidGlassSurface_asymmetricCornersDrawsOpaqueFillWithoutSpecularSheenWhenDisabled() {
         val baseFill = Color(0xFF223344)
@@ -439,7 +438,6 @@ class LiquidGlassDisabledFallbackRobolectricTest {
         composeRule.onNodeWithTag("world_radial_ring_frosted_backdrop").assertDoesNotExist()
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun virtualTouchJoystick_drawsOpaqueBaseFillWhenFrostedGlassDisabled() {
         var glassEnabled by mutableStateOf(false)
@@ -515,7 +513,6 @@ class LiquidGlassDisabledFallbackRobolectricTest {
         val _ = composeRule.onNodeWithTag("virtual_touch_joystick_frosted_backdrop").assertExists()
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun worldRadialPieMenu_drawsOpaqueDisabledSlicesWhenFrostedGlassDisabled() {
         var expectedDisabledFill by mutableStateOf(Color.Unspecified)
@@ -583,7 +580,6 @@ class LiquidGlassDisabledFallbackRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun themedSurfaceTile_withTranslucentContainerOverrideRendersOpaqueWhenGlassDisabled() {
         var backdropColor by mutableStateOf(Color(0xFF00FF00))
@@ -735,7 +731,6 @@ class LiquidGlassDisabledFallbackRobolectricTest {
         assertFalse("Non-frosted ThemedToolPanel must not provide frosted host", toolPanelHostFlag)
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun frostedThemedSurfaceAndCard_renderOpaqueWithoutTopSheenWhenGlassDisabledAndToggleCleanly() {
         var glassEnabled by mutableStateOf(false)
@@ -835,7 +830,6 @@ class LiquidGlassDisabledFallbackRobolectricTest {
         assertOpaqueWithoutTopSheen("frosted_disabled_themed_card", expectedCardArgb, "Re-disabled")
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun frostedParcelAudioBar_rendersOpaqueWithoutTopSheenWhenGlassDisabledAndTogglesCleanly() {
         var glassEnabled by mutableStateOf(false)
@@ -913,7 +907,6 @@ class LiquidGlassDisabledFallbackRobolectricTest {
         assertParcelAudioBarOpaque("Re-disabled")
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun themedSurfaceTreatment_nonShaderFrostedRetainsTopSheenOnlyWhenGlassEnabled() {
         var glassEnabled by mutableStateOf(false)
@@ -979,7 +972,6 @@ class LiquidGlassDisabledFallbackRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun liquidGlassSurface_disabledFallbackKeepsEffectiveOverlayTintAndMatchesBaseTintWithoutOverlay() {
         val baseTint = Color(0xC2223344)

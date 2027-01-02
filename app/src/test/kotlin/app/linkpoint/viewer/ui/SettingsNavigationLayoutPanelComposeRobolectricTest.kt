@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -17,7 +18,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -77,10 +80,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsNavigationLayoutPanelComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -93,17 +98,13 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.resetNavigationLayoutSettings()
-
         assertEquals(NavigationLayoutSettings.DEFAULT, host.navigationLayoutSettings.value)
-
         host.applyNavigationLayoutPreset(NavigationLayoutPreset.EXPLORER)
         assertEquals(NavigationLayoutPreset.EXPLORER.toSettings(), host.navigationLayoutSettings.value)
         assertEquals(NavigationLayoutPreset.EXPLORER.toSettings(), host.prefs.navigationLayoutSettings)
-
         host.updateNavigationLayoutSettings { it.toggleHidden(NavigationLayoutSettings.KEY_OUTFITS) }
         assertTrue(host.navigationLayoutSettings.value.isHidden(NavigationLayoutSettings.KEY_OUTFITS))
         assertTrue(host.prefs.navigationLayoutSettings.isHidden(NavigationLayoutSettings.KEY_OUTFITS))
-
         host.resetNavigationLayoutSettings()
         assertEquals(NavigationLayoutSettings.DEFAULT, host.navigationLayoutSettings.value)
         assertEquals(NavigationLayoutSettings.DEFAULT, host.prefs.navigationLayoutSettings)
@@ -114,7 +115,6 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.resetNavigationLayoutSettings()
-
         composeRule.setContent {
             val snackbarHost = remember { SnackbarHostState() }
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -148,7 +148,6 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         // compact vs rail/overflow, and protected destinations disable Hide while keeping >=48.dp targets.
         val compactStatus = app.getString(R.string.settings_nav_layout_status_compact_bar)
         val moreHubStatus = app.getString(R.string.settings_nav_layout_status_more_hub)
-
         assertEquals(
             "Radar must not render as a navigation layout row",
             0,
@@ -170,7 +169,6 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val hiddenState = app.getString(FeatureSettingsR.string.settings_nav_layout_status_hidden)
         val protectedState = app.getString(R.string.settings_nav_layout_status_protected)
         val swapSourceState = app.getString(R.string.settings_nav_layout_status_swap_source)
-
         val groupsVis = composeRule.onNodeWithTag("settings_nav_layout_visibility_groups")
         val _ = groupsVis.performScrollTo()
         val _ = groupsVis.assertIsEnabled()
@@ -178,7 +176,6 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val _ = groupsVis.assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, visibleState),
         )
-
         val worldVis = composeRule.onNodeWithTag("settings_nav_layout_visibility_world")
         val _ = worldVis.performScrollTo()
         val _ = worldVis.assertIsNotEnabled()
@@ -188,7 +185,6 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val _ = worldVis.assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, protectedState),
         )
-
         val moreVis = composeRule.onNodeWithTag("settings_nav_layout_visibility_more")
         val _ = moreVis.performScrollTo()
         val _ = moreVis.assertIsNotEnabled()
@@ -226,7 +222,6 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val _ = groupsMoveUp.assertIsEnabled()
         val _ = groupsMoveUp.performClick()
         composeRule.waitForIdle()
-
         assertEquals(4, host.navigationLayoutSettings.value.destinationOrder.indexOf("groups"))
         assertEquals(5, host.navigationLayoutSettings.value.destinationOrder.indexOf("inventory"))
         val _ = groupsRow.assert(
@@ -257,14 +252,12 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val _ = groupsRow.assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, swapSourceState),
         )
-
         val outfitsSwap = composeRule.onNodeWithTag("settings_nav_layout_swap_outfits")
         val _ = outfitsSwap.performScrollTo()
         val _ = outfitsSwap.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
         val _ = outfitsSwap.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
         val _ = outfitsSwap.performClick()
         composeRule.waitForIdle()
-
         assertEquals(4, host.navigationLayoutSettings.value.destinationOrder.indexOf("outfits"))
         assertEquals(6, host.navigationLayoutSettings.value.destinationOrder.indexOf("groups"))
         val _ = groupsRow.assert(
@@ -331,22 +324,18 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         // Verify Reset with Undo snackbar restores prior snapshot
         val snapshotBeforeReset = host.navigationLayoutSettings.value
         assertFalse(snapshotBeforeReset.isDefault)
-
         val resetButton = composeRule.onNodeWithTag("settings_nav_layout_reset")
         val _ = resetButton.performScrollTo()
         val _ = resetButton.assertHeightIsAtLeast(48.dp)
         val _ = resetButton.assertIsEnabled()
         val _ = resetButton.performClick()
         composeRule.waitForIdle()
-
         assertEquals(NavigationLayoutSettings.DEFAULT, host.navigationLayoutSettings.value)
-
         val undoLabel = app.getString(R.string.shell_undo_action)
         val undoButton = composeRule.onNodeWithText(undoLabel)
         val _ = undoButton.assertIsDisplayed()
         val _ = undoButton.performClick()
         composeRule.waitForIdle()
-
         assertEquals(
             "Tapping Undo must restore the pre-reset NavigationLayoutSettings snapshot",
             snapshotBeforeReset,
@@ -359,7 +348,6 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.resetNavigationLayoutSettings()
-
         setPanelContent(host)
 
         // Verify 4, 5, and 6 slot chips have >=48.dp touch targets and update state + preview
@@ -369,7 +357,6 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             val _ = chip.assertHeightIsAtLeast(48.dp)
             val _ = chip.performClick()
             composeRule.waitForIdle()
-
             assertEquals(slots, host.navigationLayoutSettings.value.compactPrimarySlots)
             assertEquals(slots, host.prefs.navigationLayoutSettings.compactPrimarySlots)
             val expectedAnnouncement = app.resources.getQuantityString(
@@ -1539,7 +1526,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val targetKey = initialOrder[2]
         val displacedKey = initialOrder[1]
 
-        setPanelContent(host)
+        setPanelContent(host, keyboardMode = true)
 
         val moveUpButton = composeRule.onNodeWithTag("settings_nav_layout_move_up_$targetKey")
         val _ = moveUpButton.performScrollTo()
@@ -1574,7 +1561,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val targetKey = initialOrder[lastIndex - 2]
         val displacedKey = initialOrder[lastIndex - 1]
 
-        setPanelContent(host)
+        setPanelContent(host, keyboardMode = true)
 
         val moveDownButton = composeRule.onNodeWithTag("settings_nav_layout_move_down_$targetKey")
         val _ = moveDownButton.performScrollTo()
@@ -1623,6 +1610,8 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
     fun boundaryHandoffFallsBackToRowContainerWhenBothMoveButtonsDisable() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             var index by remember { mutableIntStateOf(1) }
             var totalCount by remember { mutableIntStateOf(2) }
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -1683,7 +1672,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         host.resetNavigationLayoutSettings()
         host.applyNavigationLayoutPreset(NavigationLayoutPreset.SOCIAL)
 
-        setPanelContent(host)
+        setPanelContent(host, keyboardMode = true)
 
         val resetButton = composeRule.onNodeWithTag("settings_nav_layout_reset")
         val _ = resetButton.performScrollTo()
@@ -1726,6 +1715,8 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
     @Test
     fun focusedResetWhenButtonStaysEnabledDoesNotStealFocus() {
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 CompositionLocalProvider(LocalSnackbarHostState provides null) {
                     Box(
@@ -1769,6 +1760,8 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         host.applyNavigationLayoutPreset(NavigationLayoutPreset.EXPLORER)
 
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 CompositionLocalProvider(LocalSnackbarHostState provides null) {
                     Box(
@@ -1957,8 +1950,15 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         layoutPack: LayoutPack = LayoutPacks.DEFAULT,
         fontScale: Float? = null,
         containerWidthDp: Dp? = null,
+        keyboardMode: Boolean = false,
     ) {
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            LaunchedEffect(keyboardMode) {
+                if (keyboardMode) {
+                    inputModeManager.requestInputMode(InputMode.Keyboard)
+                }
+            }
             val snackbarHost = remember { SnackbarHostState() }
             val baseDensity = LocalDensity.current
             val resolvedDensity = if (fontScale != null) {

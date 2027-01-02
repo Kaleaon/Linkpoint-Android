@@ -81,10 +81,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PressQuietReadingScreensTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -120,9 +122,7 @@ class PressQuietReadingScreensTest {
                 baseSurface = cs.surfaceContainer,
                 onSurface = cs.onSurface,
             )
-
             assertEquals(CardStyle.QUIET, look.look.card)
-
             val standard = resolveChatTranscriptRowSurfaceStyle(
                 look = look,
                 colorScheme = cs,
