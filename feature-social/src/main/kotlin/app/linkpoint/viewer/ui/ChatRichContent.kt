@@ -85,6 +85,8 @@ fun ChatMessageActionSheet(
     modifier: Modifier = Modifier,
     onSendIm: ((UUID, String) -> Unit)? = null,
     onFocusCamera: ((UUID, String) -> Unit)? = null,
+    onQuoteReply: ((ChatMessageActionTarget) -> Unit)? = null,
+    onMentionSender: ((ChatMessageActionTarget) -> Unit)? = null,
     onTranslateMessage: ((ChatMessageActionTarget) -> Unit)? = null,
     onToggleOriginal: ((Long) -> Unit)? = null,
     onOpenLink: ((String) -> Unit)? = null,
@@ -218,6 +220,67 @@ fun ChatMessageActionSheet(
                     style = MaterialTheme.typography.bodyLarge,
                     color = contentCs.onSurface,
                 )
+            }
+        }
+        if (onQuoteReply != null && target.canQuoteReply && target.bodyText.isNotBlank()) {
+            ThemedButton(
+                onClick = {
+                    onQuoteReply(target)
+                    onDismiss()
+                },
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("chat_message_action_quote_reply"),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Icon(LinkpointIcons.Comms.Reply, contentDescription = null, tint = contentCs.primary)
+                    Text(
+                        text = stringResource(FeatureSocialR.string.social_chat_quote_reply),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = contentCs.onSurface,
+                    )
+                }
+            }
+        }
+        if (
+            onMentionSender != null &&
+            target.canMentionSender &&
+            !target.namesHidden &&
+            !target.isObject &&
+            !target.isOutgoing &&
+            target.senderName.isNotBlank()
+        ) {
+            ThemedButton(
+                onClick = {
+                    onMentionSender(target)
+                    onDismiss()
+                },
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("chat_message_action_mention_sender"),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Icon(LinkpointIcons.Avatar.AccountCircle, contentDescription = null, tint = contentCs.primary)
+                    Text(
+                        text = stringResource(FeatureSocialR.string.social_chat_mention_sender),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = contentCs.onSurface,
+                    )
+                }
             }
         }
         if (onToggleBookmark != null) {

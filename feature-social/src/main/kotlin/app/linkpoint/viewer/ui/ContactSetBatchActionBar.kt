@@ -48,6 +48,8 @@ fun ContactSetBatchActionBar(
     onStartConference: () -> Unit,
     onRequestBatchTeleport: () -> Unit,
     modifier: Modifier = Modifier,
+    onPlanMeetup: (() -> Unit)? = null,
+    planMeetupEnabled: Boolean = true,
 ) {
     val swatch = Color(set.colorArgb)
     Column(
@@ -119,6 +121,15 @@ fun ContactSetBatchActionBar(
                         onClick = onRequestBatchTeleport,
                         modifier = Modifier.testTag("contact_set_batch_teleport_btn"),
                     )
+                    if (onPlanMeetup != null) {
+                        ThemedChip(
+                            label = stringResource(FeatureSocialR.string.social_meetup_plan_title),
+                            icon = LinkpointIcons.World.Calendar,
+                            enabled = planMeetupEnabled,
+                            onClick = onPlanMeetup,
+                            modifier = Modifier.testTag("contact_set_batch_plan_meetup_btn"),
+                        )
+                    }
                 }
             }
         }

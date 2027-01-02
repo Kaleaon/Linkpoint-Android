@@ -41,7 +41,7 @@ class ScreenCatalogContractTest {
             ScreenSubViewRegistry.SCREEN_PARCEL to listOf("general", "media", "permissions", "objects", "access", "terraform", "estate", "experiences", "environment"),
             ScreenSubViewRegistry.SCREEN_TRANSACTIONS to listOf("all", "payments", "receipts"),
             ScreenSubViewRegistry.SCREEN_MUTE_LIST to listOf("all", "residents", "objects", "sounds"),
-            ScreenSubViewRegistry.SCREEN_SEARCH to listOf("destinations", "places", "land_sales", "events", "groups", "people", "classifieds"),
+            ScreenSubViewRegistry.SCREEN_SEARCH to listOf("web", "destinations", "places", "land_sales", "events", "groups", "people", "classifieds"),
             ScreenSubViewRegistry.SCREEN_TELEPORT to listOf("landmark", "history"),
             ScreenSubViewRegistry.SCREEN_CALENDAR to listOf("events", "watchdog"),
             ScreenSubViewRegistry.SCREEN_GESTURES to listOf("list", "editor"),

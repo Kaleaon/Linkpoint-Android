@@ -10,7 +10,6 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ScriptLanguage
 import app.linkpoint.core.script.ScriptOfflineLinter
-import app.linkpoint.viewer.ui.components.ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.ADAPTIVE_DIALOG_STUDIO_DESKTOP_MAX_WIDTH_DP
 import app.linkpoint.viewer.ui.components.ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
@@ -975,7 +974,7 @@ class LslScriptEditorLogicTest {
             ),
         )
 
-        // CREATIVE_STUDIO archetype bounds resolve to 720.dp on tablets, 860.dp on desktop, 680.dp max height,
+        // CREATIVE_STUDIO archetype bounds resolve to 720.dp on tablets (88% height), 860.dp on desktop (84% height),
         // enable twoColumn on tablet/desktop, and clamp twoColumn to false on phone, compact-height viewports
         // (< 480.dp), and narrow foldable safe panes (< 600.dp).
         val phoneSpec = resolveAdaptiveDialogSpec(
@@ -992,7 +991,7 @@ class LslScriptEditorLogicTest {
             windowHeightDp = 900.dp,
         )
         assertEquals(ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP, tabletSpec.maxWidth)
-        assertEquals(ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP, tabletSpec.maxHeight)
+        assertEquals(792.0f, tabletSpec.maxHeight.value, 0.01f)
         assertFalse(tabletSpec.applyReadingMeasure)
         assertTrue(tabletSpec.twoColumn)
         assertTrue(shouldUseTwoColumnScriptEditorLayout(adaptiveDialogTwoColumn = tabletSpec.twoColumn, availableHeight = 540.dp))
@@ -1003,7 +1002,7 @@ class LslScriptEditorLogicTest {
             windowHeightDp = 800.dp,
         )
         assertEquals(ADAPTIVE_DIALOG_STUDIO_DESKTOP_MAX_WIDTH_DP, desktopSpec.maxWidth)
-        assertEquals(ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP, desktopSpec.maxHeight)
+        assertEquals(672.0f, desktopSpec.maxHeight.value, 0.01f)
         assertTrue(desktopSpec.twoColumn)
         assertTrue(shouldUseTwoColumnScriptEditorLayout(adaptiveDialogTwoColumn = desktopSpec.twoColumn, availableHeight = 560.dp))
 

@@ -104,13 +104,11 @@ fun FriendsScreen(
         EventReminderStore.observe(context, gridScope = activeGridScope)
     }.collectAsStateWithLifecycle()
     val upcomingRezDayByFriendId = remember(scheduledReminders) {
-        RezDayReminderSupport.upcomingRezDayDaysByResidentId(
-            reminders = scheduledReminders,
-            maxDaysAhead = RezDayReminderSupport.UPCOMING_BADGE_WINDOW_DAYS,
-        )
+        RezDayReminderSupport.upcomingRezDayDaysByResidentId(reminders = scheduledReminders, maxDaysAhead = RezDayReminderSupport.UPCOMING_BADGE_WINDOW_DAYS)
     }
     val activeRally by host.activeTeleportRally.collectAsStateWithLifecycle()
     var showRallySheet by remember { mutableStateOf(false) }
+    var meetupTarget by remember { mutableStateOf<MeetupPlannerTarget?>(null) }
     var selectedFriendId by remember { mutableStateOf<UUID?>(null) }
     var selectedSetId by remember { mutableStateOf<String?>(null) }
     var showSetsManager by remember { mutableStateOf(false) }
@@ -122,15 +120,9 @@ fun FriendsScreen(
     val conferenceStartFailedMsg = stringResource(R.string.chat_conference_escalate_start_failed)
     LaunchedEffect(isConnected) {
         if (isConnected) {
-            if ((friendsActionFeedback as? AsyncActionFeedback.Error)?.message == disconnectedMsg) {
-                friendsActionFeedback = AsyncActionFeedback.Idle
-            }
-            if ((batchTeleportFeedback as? AsyncActionFeedback.Error)?.message == disconnectedMsg) {
-                batchTeleportFeedback = AsyncActionFeedback.Idle
-            }
-            if ((conferenceSelectionFeedback as? AsyncActionFeedback.Error)?.message == disconnectedMsg) {
-                conferenceSelectionFeedback = AsyncActionFeedback.Idle
-            }
+            if ((friendsActionFeedback as? AsyncActionFeedback.Error)?.message == disconnectedMsg) friendsActionFeedback = AsyncActionFeedback.Idle
+            if ((batchTeleportFeedback as? AsyncActionFeedback.Error)?.message == disconnectedMsg) batchTeleportFeedback = AsyncActionFeedback.Idle
+            if ((conferenceSelectionFeedback as? AsyncActionFeedback.Error)?.message == disconnectedMsg) conferenceSelectionFeedback = AsyncActionFeedback.Idle
         }
     }
     var conferenceSelectMode by remember { mutableStateOf(false) }
@@ -183,6 +175,7 @@ fun FriendsScreen(
             onDismiss = { showSetsManager = false },
         )
     }
+    meetupTarget?.let { PlanMeetupSheet(host = host, target = it, mutedIds = mutedIds, onDismiss = { meetupTarget = null }) }
     FriendsTeleportRallyOverlays(
         host = host,
         sessionState = sessionState,
@@ -326,6 +319,7 @@ fun FriendsScreen(
                                                 testTag = "people_friends_reconnecting_banner",
                                             )
                                         }
+                                        val defaultMeetupTitle = stringResource(R.string.tab_friends)
                                         FriendsHeaderSection(
                                             host = host,
                                             friends = friends,
@@ -336,6 +330,7 @@ fun FriendsScreen(
                                                 conferenceSelectionFeedback = AsyncActionFeedback.Idle
                                                 if (conferenceSelectMode) selectedFriendId = null
                                             },
+                                            onPlanMeetup = { meetupTarget = buildHeaderMeetupTarget(activeSet, friends, host.session.selfId, defaultMeetupTitle) },
                                             sortOrder = sortOrder,
                                             sortMenuExpanded = sortMenuExpanded,
                                             onSortMenuExpandedChange = { sortMenuExpanded = it },
@@ -450,6 +445,8 @@ fun FriendsScreen(
                                                         )
                                                     }
                                                 },
+                                                onPlanMeetup = { meetupTarget = buildHeaderMeetupTarget(currentSet, friends, host.session.selfId, defaultMeetupTitle) },
+                                                planMeetupEnabled = currentSet.memberIds.isNotEmpty(),
                                             )
                                         }
                                     }
@@ -603,6 +600,9 @@ fun FriendsScreen(
                                 },
                                 teleportEnabled = isConnected && (adHocOnline.isNotEmpty() || adHocOffline.isNotEmpty()),
                                 teleportButtonTestTag = "friends_conference_teleport_btn",
+                                onPlanMeetup = { buildConferenceMeetupTarget(friends, selectedConferenceIds, host.session.selfId, adHocTitle)?.let { meetupTarget = it } },
+                                planMeetupEnabled = selectedConferenceIds.size >= 2,
+                                planMeetupButtonTestTag = "friends_conference_plan_meetup_btn",
                             )
                         }
                     }
@@ -662,6 +662,7 @@ private fun FriendsHeaderSection(
     friends: List<Friend>,
     conferenceSelectMode: Boolean,
     onToggleConferenceSelect: () -> Unit,
+    onPlanMeetup: () -> Unit,
     sortOrder: FriendSortOrder,
     sortMenuExpanded: Boolean,
     onSortMenuExpandedChange: (Boolean) -> Unit,
@@ -736,6 +737,15 @@ private fun FriendsHeaderSection(
                 checked = conferenceSelectMode,
                 onClick = onToggleConferenceSelect,
                 modifier = Modifier.testTag("friends_conference_select_toggle"),
+            )
+            ThemedChip(
+                label = stringResource(FeatureSocialR.string.social_meetup_plan_title),
+                icon = LinkpointIcons.World.Calendar,
+                enabled = friends.isNotEmpty(),
+                onClick = onPlanMeetup,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("friends_plan_meetup_button"),
             )
             Box {
                 val currentSortLabel = stringResource(sortOrder.labelRes)
@@ -1350,4 +1360,33 @@ private fun FriendListCard(
             }
         }
     }
+}
+
+private fun buildHeaderMeetupTarget(
+    activeSet: app.linkpoint.core.tools.ContactSet?,
+    friends: List<Friend>,
+    selfId: UUID?,
+    defaultTitle: String,
+): MeetupPlannerTarget {
+    val targetFriends = if (activeSet != null) {
+        val memberIds = activeSet.memberIds
+        friends.filter { it.id.toString() in memberIds && it.id != selfId }
+    } else {
+        friends.filter { it.id != selfId }
+    }
+    return MeetupPlannerTarget(
+        title = activeSet?.name ?: defaultTitle,
+        friends = targetFriends,
+    )
+}
+
+private fun buildConferenceMeetupTarget(
+    friends: List<Friend>,
+    selectedConferenceIds: Set<UUID>,
+    selfId: UUID?,
+    adHocTitle: String,
+): MeetupPlannerTarget? {
+    val selectedFriends = friends.filter { it.id in selectedConferenceIds && it.id != selfId }
+    if (selectedFriends.size < 2) return null
+    return MeetupPlannerTarget(title = adHocTitle, friends = selectedFriends)
 }

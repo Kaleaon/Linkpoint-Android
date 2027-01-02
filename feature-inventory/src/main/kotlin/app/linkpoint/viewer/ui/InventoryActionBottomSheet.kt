@@ -157,6 +157,16 @@ fun InventoryActionBottomSheet(
                     .fillMaxWidth()
                     .compactChromeAdaptiveVerticalScroll(),
             ) {
+                InventoryActionQuickActionsStrip(
+                    target = target,
+                    inv = inv,
+                    uiState = uiState,
+                    onProperties = onProperties,
+                    onRename = onRename,
+                    onMove = onMove,
+                    onShare = onShare,
+                )
+
                 if (target is InventoryTarget.Folder) {
                     InventoryActionFolderSection(
                         folder = target.folder,
@@ -169,13 +179,6 @@ fun InventoryActionBottomSheet(
                         onWearFolderOutfit = onWearFolderOutfit,
                         onTryOnFolderOutfit = onTryOnFolderOutfit,
                         onRemoveFolderOutfit = onRemoveFolderOutfit,
-                        onNewNotecard = onNewNotecard,
-                        onNewScript = onNewScript,
-                        onNewGesture = onNewGesture,
-                        onNewMaterial = onNewMaterial,
-                        onNewClothes = onNewClothes,
-                        onNewBodyParts = onNewBodyParts,
-                        onNewSettings = onNewSettings,
                     )
                 }
 
@@ -235,6 +238,13 @@ fun InventoryActionBottomSheet(
                     mutationBusy = mutationBusy,
                     aisThumbnailSupportedOverride = aisThumbnailSupportedOverride,
                     otherPaneTarget = otherPaneTarget,
+                    onNewNotecard = onNewNotecard,
+                    onNewScript = onNewScript,
+                    onNewGesture = onNewGesture,
+                    onNewMaterial = onNewMaterial,
+                    onNewClothes = onNewClothes,
+                    onNewBodyParts = onNewBodyParts,
+                    onNewSettings = onNewSettings,
                     onShare = onShare,
                     onFindOriginal = onFindOriginal,
                     onFindAllLinks = onFindAllLinks,

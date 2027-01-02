@@ -53,6 +53,7 @@ data class BuildGridSettings(
     val showLightRadius: Boolean = false,
     val showHiddenSelection: Boolean = false,
     val editAxisAtRoot: Boolean = false,
+    val selectBySurrounding: Boolean = false,
 ) {
     /** Effective linear grid step in meters (halved when [snapToSubUnits] is enabled). */
     val effectiveLinearStepMeters: Float

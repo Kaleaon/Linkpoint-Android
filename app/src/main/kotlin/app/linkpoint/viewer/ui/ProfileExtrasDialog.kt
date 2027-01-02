@@ -9,6 +9,8 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -29,17 +31,19 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
-import app.linkpoint.viewer.ui.components.MovableFocusController
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.rememberMovableSlot
+import app.linkpoint.viewer.ui.components.resolveAdaptiveDialogSpec
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
@@ -474,11 +478,22 @@ fun ProfileExtrasDialog(
 
         val hasUnsavedChanges = state.hasUnsavedChanges()
         val fontScaleFactor = currentEffectiveFontScale().coerceAtLeast(1f)
+        val windowDensity = LocalDensity.current
+        val windowContainerSize = LocalWindowInfo.current.containerSize
+        val expectedTwoColumn = resolveAdaptiveDialogSpec(
+            windowWidthDp = with(windowDensity) { windowContainerSize.width.toDp() },
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = with(windowDensity) { windowContainerSize.height.toDp() },
+        ).twoColumn
         val profileBodyHeaderReserve = (
             136.dp +
                 (if (!isConnected) 56.dp else 0.dp) +
                 (if (statusText != null) 64.dp else 0.dp) +
-                (if (!isOwnProfile && showSocialQuickActions) 340.dp else 64.dp)
+                when {
+                    expectedTwoColumn -> 0.dp
+                    !isOwnProfile && showSocialQuickActions -> 340.dp
+                    else -> 64.dp
+                }
             ) * fontScaleFactor
 
         ThemedDialog(
@@ -488,7 +503,7 @@ fun ProfileExtrasDialog(
             canDismiss = !hasUnsavedChanges,
             onDismissBlocked = { showDiscardConfirm = true },
             accentColor = cs.primary,
-            maxWidth = 540.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
             maxHeight = 660.dp,
             scrollableBody = false,
             compactBodyHeaderReserve = profileBodyHeaderReserve,
@@ -784,16 +799,13 @@ private fun ProfileExtrasBodyWithQuickActions(
     quickActionsContent: @Composable () -> Unit,
     bodyContent: @Composable ColumnScope.() -> Unit,
 ) {
+    val density = LocalLinkpointLook.current.densityTokens
     val imeVisible = rememberImeVisible()
     val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+    val adaptiveTwoColumn = LocalAdaptiveDialogSpec.current.twoColumn
     val isBookPosture = LocalWindowPosture.current.kind == DevicePostureKind.BOOK
     val bodyScrollState = rememberScrollState()
-    val quickActionsFocusController = remember { MovableFocusController(null) }
-    val movableQuickActionsBar = rememberMovableSlot(focusController = quickActionsFocusController) { slotModifier ->
-        Column(modifier = slotModifier.fillMaxWidth()) {
-            quickActionsContent()
-        }
-    }
+    val actionsScrollState = rememberScrollState()
     BoxWithConstraints(modifier = modifier) {
         val foldQuickActionsIntoBody = shouldFoldProfileQuickActionsIntoBody(
             containerWidth = maxWidth,
@@ -802,32 +814,57 @@ private fun ProfileExtrasBodyWithQuickActions(
             effectiveFontScale = currentEffectiveFontScale(),
             isBookPosture = isBookPosture,
         )
-        quickActionsFocusController.onTransitionKey(foldQuickActionsIntoBody)
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier
+        val twoColumn = adaptiveTwoColumn && !unifiedScroll
+        MovableTwoPaneContainer(
+            useTwoPane = twoColumn,
+            layoutKey = Triple(twoColumn, unifiedScroll, foldQuickActionsIntoBody),
+            twoPaneModifier = Modifier.fillMaxWidth(),
+            stackedModifier = if (!unifiedScroll && foldQuickActionsIntoBody) {
+                Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (unifiedScroll) {
-                            Modifier
-                        } else {
-                            Modifier
-                                .weight(1f, fill = false)
-                                .verticalScroll(bodyScrollState)
-                        },
-                    ),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                bodyContent()
-                if (foldQuickActionsIntoBody) {
-                    movableQuickActionsBar(Modifier)
+                    .verticalScroll(bodyScrollState)
+            } else {
+                Modifier.fillMaxWidth()
+            },
+            primaryTwoPaneModifier = {
+                Modifier
+                    .weight(1.35f)
+                    .verticalScroll(bodyScrollState)
+            },
+            secondaryTwoPaneModifier = {
+                Modifier
+                    .weight(0.65f)
+                    .verticalScroll(actionsScrollState)
+            },
+            primaryStackedModifier = {
+                if (unifiedScroll || foldQuickActionsIntoBody) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(bodyScrollState)
                 }
-            }
-
-            if (!foldQuickActionsIntoBody) {
-                movableQuickActionsBar(Modifier)
-            }
-        }
+            },
+            secondaryStackedModifier = { Modifier.fillMaxWidth() },
+            horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            primaryContent = { paneModifier ->
+                Column(
+                    modifier = paneModifier.testTag("profile_tab_content_pane"),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    bodyContent()
+                }
+            },
+            secondaryContent = { paneModifier ->
+                Column(
+                    modifier = paneModifier.testTag("profile_actions_pane"),
+                ) {
+                    quickActionsContent()
+                }
+            },
+        )
     }
 }
 

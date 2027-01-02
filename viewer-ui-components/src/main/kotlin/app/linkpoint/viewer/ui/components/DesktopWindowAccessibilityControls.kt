@@ -35,6 +35,7 @@ import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -329,143 +330,157 @@ fun DesktopWindowGeometryPopover(
                 .testTag("floater_geometry_popover_$panelId"),
         ) {
             val cs = MaterialTheme.colorScheme
+            val panelStyle = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = MaterialTheme.typography,
+                extra = LocalLinkpoint.current,
+                resolvedLook = look,
+                glassEnabled = glassEnabled,
+            )
             val densityTokens = look.densityTokens
             val compactGap = (densityTokens.listSpacing / 2).coerceAtMost(4.dp)
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(LocalLinkpointDensity.current.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Text(
-                    text = if (look.uppercaseLabels) popoverTitle.uppercase() else popoverTitle,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = pack.headerLetterSpacing.sp,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .linkpointFocusableHeader(
-                            focusRequester = popoverFocusRequester,
-                            shape = MaterialTheme.shapes.small,
+            PanelSpineContainer(
+                spine = panelStyle.spine,
+                accentColor = cs.primary,
+            ) { spineContentModifier ->
+                Column(
+                    modifier = spineContentModifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(LocalLinkpointDensity.current.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Text(
+                        text = if (look.uppercaseLabels) popoverTitle.uppercase() else popoverTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = pack.headerLetterSpacing.sp,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .linkpointFocusableHeader(
+                                focusRequester = popoverFocusRequester,
+                                shape = MaterialTheme.shapes.small,
+                            )
+                            .testTag("floater_geometry_popover_title_$panelId"),
+                    )
+
+                    ThemedSectionTitle(
+                        title = moveSectionLabel,
+                    )
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LpDirectionalPad(
+                            up = LpDirectionalPadAction(
+                                icon = LinkpointIcons.Nav.ChevronUp,
+                                contentDescription = moveUpLabel,
+                                onClick = { applyStep(deltaYDp = -stepDp) },
+                                testTag = "floater_move_up_$panelId",
+                            ),
+                            down = LpDirectionalPadAction(
+                                icon = LinkpointIcons.Nav.ChevronDown,
+                                contentDescription = moveDownLabel,
+                                onClick = { applyStep(deltaYDp = stepDp) },
+                                testTag = "floater_move_down_$panelId",
+                            ),
+                            left = LpDirectionalPadAction(
+                                icon = LinkpointIcons.Nav.ChevronLeft,
+                                contentDescription = moveLeftLabel,
+                                onClick = { applyStep(deltaXDp = -stepDp) },
+                                testTag = "floater_move_left_$panelId",
+                            ),
+                            right = LpDirectionalPadAction(
+                                icon = LinkpointIcons.Nav.ChevronRight,
+                                contentDescription = moveRightLabel,
+                                onClick = { applyStep(deltaXDp = stepDp) },
+                                testTag = "floater_move_right_$panelId",
+                            ),
+                            buttonSize = 48.dp,
+                            iconSize = 20.dp,
+                            gridSpacing = compactGap,
+                            buttonShape = look.buttonShape,
+                            buttonStyle = LpDirectionalPadButtonStyle.FILLED_TONAL,
+                            testTag = "floater_move_pad_$panelId",
                         )
-                        .testTag("floater_geometry_popover_title_$panelId"),
-                )
-
-                ThemedSectionTitle(
-                    title = moveSectionLabel,
-                )
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    LpDirectionalPad(
-                        up = LpDirectionalPadAction(
-                            icon = LinkpointIcons.Nav.ChevronUp,
-                            contentDescription = moveUpLabel,
-                            onClick = { applyStep(deltaYDp = -stepDp) },
-                            testTag = "floater_move_up_$panelId",
-                        ),
-                        down = LpDirectionalPadAction(
-                            icon = LinkpointIcons.Nav.ChevronDown,
-                            contentDescription = moveDownLabel,
-                            onClick = { applyStep(deltaYDp = stepDp) },
-                            testTag = "floater_move_down_$panelId",
-                        ),
-                        left = LpDirectionalPadAction(
-                            icon = LinkpointIcons.Nav.ChevronLeft,
-                            contentDescription = moveLeftLabel,
-                            onClick = { applyStep(deltaXDp = -stepDp) },
-                            testTag = "floater_move_left_$panelId",
-                        ),
-                        right = LpDirectionalPadAction(
-                            icon = LinkpointIcons.Nav.ChevronRight,
-                            contentDescription = moveRightLabel,
-                            onClick = { applyStep(deltaXDp = stepDp) },
-                            testTag = "floater_move_right_$panelId",
-                        ),
-                        buttonSize = 48.dp,
-                        iconSize = 20.dp,
-                        gridSpacing = compactGap,
-                        buttonShape = look.buttonShape,
-                        buttonStyle = LpDirectionalPadButtonStyle.FILLED_TONAL,
-                        testTag = "floater_move_pad_$panelId",
-                    )
-                }
-
-                ThemedSectionTitle(
-                    title = resizeSectionLabel,
-                )
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    LpDirectionalPad(
-                        up = LpDirectionalPadAction(
-                            icon = LinkpointIcons.Nav.ChevronUp,
-                            contentDescription = shorterLabel,
-                            onClick = { applyStep(deltaHeightDp = -stepDp) },
-                            testTag = "floater_resize_shorter_$panelId",
-                        ),
-                        down = LpDirectionalPadAction(
-                            icon = LinkpointIcons.Nav.ChevronDown,
-                            contentDescription = tallerLabel,
-                            onClick = { applyStep(deltaHeightDp = stepDp) },
-                            testTag = "floater_resize_taller_$panelId",
-                        ),
-                        left = LpDirectionalPadAction(
-                            icon = LinkpointIcons.Action.Decrease,
-                            contentDescription = narrowerLabel,
-                            onClick = { applyStep(deltaWidthDp = -stepDp) },
-                            testTag = "floater_resize_narrower_$panelId",
-                        ),
-                        right = LpDirectionalPadAction(
-                            icon = LinkpointIcons.Action.Add,
-                            contentDescription = widerLabel,
-                            onClick = { applyStep(deltaWidthDp = stepDp) },
-                            testTag = "floater_resize_wider_$panelId",
-                        ),
-                        buttonSize = 48.dp,
-                        iconSize = 20.dp,
-                        gridSpacing = compactGap,
-                        buttonShape = look.buttonShape,
-                        buttonStyle = LpDirectionalPadButtonStyle.FILLED_TONAL,
-                        testTag = "floater_resize_pad_$panelId",
-                    )
-                }
-
-                ThemedHorizontalDivider()
-
-                ThemedFlowActionRow(
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
-                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedButton(
-                        onClick = {
-                            onFocus()
-                            onReset()
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("floater_geometry_reset_$panelId"),
-                    ) {
-                        Text(text = resetLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    ThemedButton(
-                        onClick = { dismiss() },
-                        variant = ThemedButtonVariant.PRIMARY,
-                        // ui-audio-quiet: done button dismisses geometry dialog which emits close transition audio
-                        playInteractionSound = false,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("floater_geometry_done_$panelId"),
+
+                    ThemedSectionTitle(
+                        title = resizeSectionLabel,
+                    )
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(text = doneLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        LpDirectionalPad(
+                            up = LpDirectionalPadAction(
+                                icon = LinkpointIcons.Nav.ChevronUp,
+                                contentDescription = shorterLabel,
+                                onClick = { applyStep(deltaHeightDp = -stepDp) },
+                                testTag = "floater_resize_shorter_$panelId",
+                            ),
+                            down = LpDirectionalPadAction(
+                                icon = LinkpointIcons.Nav.ChevronDown,
+                                contentDescription = tallerLabel,
+                                onClick = { applyStep(deltaHeightDp = stepDp) },
+                                testTag = "floater_resize_taller_$panelId",
+                            ),
+                            left = LpDirectionalPadAction(
+                                icon = LinkpointIcons.Action.Decrease,
+                                contentDescription = narrowerLabel,
+                                onClick = { applyStep(deltaWidthDp = -stepDp) },
+                                testTag = "floater_resize_narrower_$panelId",
+                            ),
+                            right = LpDirectionalPadAction(
+                                icon = LinkpointIcons.Action.Add,
+                                contentDescription = widerLabel,
+                                onClick = { applyStep(deltaWidthDp = stepDp) },
+                                testTag = "floater_resize_wider_$panelId",
+                            ),
+                            buttonSize = 48.dp,
+                            iconSize = 20.dp,
+                            gridSpacing = compactGap,
+                            buttonShape = look.buttonShape,
+                            buttonStyle = LpDirectionalPadButtonStyle.FILLED_TONAL,
+                            testTag = "floater_resize_pad_$panelId",
+                        )
+                    }
+
+                    ThemedHorizontalDivider()
+
+                    ThemedFlowActionRow(
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedButton(
+                            onClick = {
+                                onFocus()
+                                onReset()
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("floater_geometry_reset_$panelId"),
+                        ) {
+                            Text(text = resetLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        ThemedButton(
+                            onClick = { dismiss() },
+                            variant = ThemedButtonVariant.PRIMARY,
+                            // ui-audio-quiet: done button dismisses geometry dialog which emits close transition audio
+                            playInteractionSound = false,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("floater_geometry_done_$panelId"),
+                        ) {
+                            Text(text = doneLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }

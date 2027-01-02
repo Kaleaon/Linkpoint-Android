@@ -175,7 +175,7 @@ object PrivacyShieldPolicy {
         Regex("""^Conference\s+"(.+?)"\s+closed(.*)$""")
 
     private val SLURL_IN_TEXT_PATTERN =
-        Regex("""(?:secondlife://[^\s<>"]+|https?://maps\.secondlife\.com/secondlife/[^\s<>"]+)""", RegexOption.IGNORE_CASE)
+        Regex("""(?:(?:secondlife|sl|hop)://[^\s<>"]+|https?://maps\.secondlife\.com/secondlife/[^\s<>"]+)""", RegexOption.IGNORE_CASE)
 
     /**
      * Resolves the effective notification privacy policy from Privacy Shield and RLVa
@@ -231,6 +231,20 @@ object PrivacyShieldPolicy {
         val cleanFallback = fallback?.trim()?.takeIf { it.isNotEmpty() }
         if (hideLocation) return cleanFallback
         return rawLocation?.trim()?.takeIf { it.isNotEmpty() } ?: cleanFallback
+    }
+
+    /**
+     * Replaces embedded Second Life / OpenSim SLURLs (`secondlife://`, `sl://`, `hop://`, and
+     * `maps.secondlife.com`) in [rawText] with [hiddenLocationLabel] when [hideLocation] is `true`.
+     */
+    fun redactSlurlsInText(
+        rawText: String,
+        hideLocation: Boolean,
+        hiddenLocationLabel: String = DEFAULT_HIDDEN_LOCATION,
+    ): String {
+        if (!hideLocation || rawText.isBlank()) return rawText
+        val cleanLocation = hiddenLocationLabel.trim().ifEmpty { DEFAULT_HIDDEN_LOCATION }
+        return SLURL_IN_TEXT_PATTERN.replace(rawText, cleanLocation)
     }
 
     /**
@@ -326,6 +340,9 @@ object PrivacyShieldPolicy {
     ): String {
         if (!hideNames || item.title.isBlank()) return item.title
         val cleanResident = anonymousResidentLabel.trim().ifEmpty { DEFAULT_REDACTED_RESIDENT_NAME }
+        if (item.kind == NotificationKind.FRIEND_PRESENCE && !item.senderIsObject && item.senderName.isNullOrBlank()) {
+            return cleanResident
+        }
         var redacted = redactSystemChatText(
             rawText = item.title,
             hideNames = true,
@@ -549,6 +566,48 @@ object PrivacyShieldPolicy {
         senderName = null,
         senderId = null,
     )
+
+    /**
+     * Applies granular field-level redaction for floating toast presentation according to
+     * [policy] (for example, when RLVa `@shownames=n` or `@showloc=n` is active without Privacy
+     * Shield), preserving unrelated simulator alert copy while redacting resident names, SLURLs,
+     * and `senderId`/`senderName` metadata when restricted.
+     */
+    fun redactNotificationToastForPolicy(
+        record: NotificationRecord,
+        policy: NotificationPrivacyPolicy,
+        anonymousResidentLabel: String = DEFAULT_REDACTED_RESIDENT_NAME,
+        conferenceFallback: String = DEFAULT_REDACTED_CONFERENCE_TITLE,
+        lureFallback: String = DEFAULT_REDACTED_LURE_BODY,
+        teleportRequestFallback: String = DEFAULT_REDACTED_TELEPORT_REQUEST_BODY,
+        hiddenLocationLabel: String = DEFAULT_HIDDEN_LOCATION,
+    ): NotificationRecord {
+        if (!policy.requiresPrivateVisibility) return record
+        return record.copy(
+            title = redactNotificationTitle(
+                item = record,
+                hideNames = policy.hideNames,
+                anonymousResidentLabel = anonymousResidentLabel,
+                conferenceFallback = conferenceFallback,
+            ),
+            subtitle = redactNotificationSubtitle(
+                item = record,
+                hideNames = policy.hideNames,
+                anonymousResidentLabel = anonymousResidentLabel,
+            ),
+            body = redactNotificationBody(
+                item = record,
+                hideNames = policy.hideNames,
+                hideLocation = policy.hideLocation,
+                anonymousResidentLabel = anonymousResidentLabel,
+                lureFallback = lureFallback,
+                teleportRequestFallback = teleportRequestFallback,
+                hiddenLocationLabel = hiddenLocationLabel,
+            ),
+            senderName = if (policy.hideNames) null else record.senderName,
+            senderId = if (policy.hideNames) null else record.senderId,
+        )
+    }
 
     /**
      * Returns a redacted spoken announcement when Privacy Shield is active so sender names,
