@@ -661,7 +661,6 @@ object LoginClient {
         initialUrl: String,
         candidateUrl: String,
         endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
-        allowCleartext: Boolean = false,
     ): String {
         fun blocked(detail: String, typedReason: LoginFailureReason): Nothing = throw LoginFailure("redirect_blocked", "redirect_blocked", false, detail, typedReason = typedReason)
 
@@ -678,7 +677,7 @@ object LoginClient {
 
         val initialScheme = initialUri.scheme.lowercase()
         val candidateScheme = candidateUri.scheme.lowercase()
-        if (initialScheme == "https" && candidateScheme != "https" && !allowCleartext) {
+        if (initialScheme == "https" && candidateScheme != "https") {
             blocked("Blocked login redirect downgrading HTTPS to HTTP", LoginFailureReason.RedirectHttpsDowngrade)
         }
 
@@ -789,7 +788,6 @@ object LoginClient {
                             initialUrl,
                             next,
                             endpointPolicy,
-                            allowCleartext = req.grid.allowCleartextCaps,
                         )
                         method = map["next_method"]?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_LOGIN_METHOD
                         val extra = (map["next_options"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
@@ -1222,7 +1220,6 @@ object LoginClient {
                 fallbackLoginUrl,
                 candidate,
                 endpointPolicy = endpointPolicy,
-                allowCleartext = allowCleartextCaps,
             )
         } ?: fallbackLoginUrl
         val _ = EndpointPolicy.requireHttpsOrLoopback(resolvedLoginUrl, allowCleartext = allowCleartextCaps)
