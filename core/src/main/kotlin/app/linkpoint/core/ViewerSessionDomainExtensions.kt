@@ -346,6 +346,8 @@ internal fun ViewerSession.updateParcelPropertiesInternal(
     category: Int,
     snapshotId: UUID,
     seeAvatars: Boolean,
+    anyAvSounds: Boolean,
+    groupAvSounds: Boolean,
 ): Boolean {
     if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
     val cur = _parcel.value ?: return false
@@ -423,6 +425,8 @@ internal fun ViewerSession.updateParcelPropertiesInternal(
             "obscure_media" to obscureMedia,
             "obscure_music" to obscureMusic,
             "see_avs" to seeAvatars,
+            "any_av_sounds" to anyAvSounds,
+            "group_av_sounds" to groupAvSounds,
         )
         val bodyBytes = Llsd.toXml(payload).toByteArray(Charsets.UTF_8)
         val _ = scope.launch(Dispatchers.IO) {

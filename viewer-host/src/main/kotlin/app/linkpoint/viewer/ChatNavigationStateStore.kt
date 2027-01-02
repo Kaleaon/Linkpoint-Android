@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.viewer.ui.GroupListSortMode
 import app.linkpoint.viewer.ui.ImInboxFilter
+import app.linkpoint.viewer.ui.LocalChatSourceFilter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +53,7 @@ data class ChatNavigationState(
     val activeGroup: ActiveGroupThread? = null,
     val imInboxSearchQuery: String = "",
     val imInboxFilter: ImInboxFilter = ImInboxFilter.ALL,
+    val localChatSourceFilter: LocalChatSourceFilter = LocalChatSourceFilter.ALL,
     val groupSearchQuery: String = "",
     val groupSortMode: GroupListSortMode = GroupListSortMode.RECENT_ACTIVITY,
     val transcriptSearchStates: Map<ChatConversationKey, PersistedTranscriptSearchState> = emptyMap(),
@@ -183,6 +185,12 @@ class ChatNavigationStateStore(
     fun setImInboxFilter(filter: ImInboxFilter) {
         _state.update { current ->
             if (current.imInboxFilter == filter) current else current.copy(imInboxFilter = filter)
+        }
+    }
+
+    fun setLocalChatSourceFilter(filter: LocalChatSourceFilter) {
+        _state.update { current ->
+            if (current.localChatSourceFilter == filter) current else current.copy(localChatSourceFilter = filter)
         }
     }
 

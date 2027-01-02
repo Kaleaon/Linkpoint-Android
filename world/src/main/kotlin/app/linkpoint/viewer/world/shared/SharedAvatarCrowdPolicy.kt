@@ -68,9 +68,9 @@ internal fun SharedAvatarPoseCoordinator.resolveCrowdDemotedAvatars(
         maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         isolatedLocalId = isolatedLocalId,
         ownAvatarId = ownAvatarId,
+        avatarOverrides = avatarOverrides,
     )
     val effectiveWorldDrawDistSq = if (
-        !effectiveFilter.hasMaxAvatarDistance &&
         worldDrawDistanceMeters != null &&
         worldDrawDistanceMeters.isFinite() &&
         worldDrawDistanceMeters >= 0f
@@ -157,6 +157,7 @@ internal fun SharedAvatarPoseCoordinator.resolveMorphCapDemotedAvatars(
         maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         isolatedLocalId = isolatedLocalId,
         ownAvatarId = ownAvatarId,
+        avatarOverrides = avatarOverrides,
     )
     if (maxMorphedRemoteAvatars == 0) {
         for (av in avatars) {

@@ -28,7 +28,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.BalanceRunwayForecast
 import app.linkpoint.viewer.data.BalanceRunwayStatus
 import app.linkpoint.viewer.data.CategorySpendTotal
-import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedBorderTint
@@ -39,9 +38,7 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -208,9 +205,6 @@ internal fun BudgetEnvelopeTile(
     val overBy = (spentLinden - capLinden).coerceAtLeast(0)
     val ratio = if (capLinden > 0) (spentLinden.toFloat() / capLinden.toFloat()).coerceIn(0f, 1f) else 0f
 
-    if (look.look.card == CardStyle.BOX) {
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-    }
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         containerColor = contentCs.surfaceContainerLow,
@@ -288,9 +282,6 @@ internal fun SpendByCategoryCard(
     val cs = MaterialTheme.colorScheme
     val locale = Locale.getDefault()
 
-    if (look.look.card == CardStyle.BOX) {
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-    }
     ThemedAccordionBodyContainer(
         containerColor = cs.surfaceContainerLow,
         boxedContentPadding = compactCardPadding,
