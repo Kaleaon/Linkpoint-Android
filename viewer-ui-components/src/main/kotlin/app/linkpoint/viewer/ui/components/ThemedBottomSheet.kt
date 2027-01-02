@@ -557,7 +557,7 @@ private fun ThemedBottomSheetImpl(
             right = if (currentCanDismiss) {
                 app.linkpoint.viewer.ui.SoftKeyAction(
                     label = currentSheetCloseSoftKeyLabel,
-                    sound = null,
+                    sound = null, // ui-audio-primitive: currentHandleDismissRequest emits sheet close transition audio
                     allowDuringTextInput = true,
                     onInvoke = currentHandleDismissRequest,
                 )

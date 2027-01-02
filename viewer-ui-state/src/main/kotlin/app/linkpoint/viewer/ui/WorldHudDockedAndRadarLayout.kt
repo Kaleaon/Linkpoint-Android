@@ -225,15 +225,40 @@ data class DockedToolHostLayout(
 )
 
 /**
+ * Minimum viewport width required for a trailing side drawer on short landscape viewports
+ * (`< HUD_SHORT_VIEWPORT_MAX_HEIGHT`). Below `720.dp` (e.g., `640x360dp` phones), a `340.dp`
+ * trailing drawer plus margins (`360.dp`) consumes more than half of the horizontal 3D viewport,
+ * so docked tools fall back to [DockedToolHostPlacement.BOTTOM_SHEET] with zero trailing reserve.
+ */
+val HUD_SHORT_LANDSCAPE_DRAWER_MIN_WIDTH: Dp = 720.dp
+
+/**
+ * Returns `true` when `world_docked_tool_host` should present as a bottom sheet rather than a
+ * trailing side drawer: on compact phones (`< 600.dp` width) or short phone-landscape viewports
+ * (`0 < height < 480.dp` and width `< 720.dp`).
+ */
+fun shouldUseDockedBottomSheet(
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+): Boolean {
+    val isShortViewport = viewportHeightDp > 0.dp && viewportHeightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT
+    return viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH ||
+        (isShortViewport && viewportWidthDp < HUD_SHORT_LANDSCAPE_DRAWER_MIN_WIDTH)
+}
+
+/**
  * Computes responsive placement, size, and trailing clearance for `world_docked_tool_host`:
- * - Compact phones (`< HUD_COMPACT_PHONE_MAX_WIDTH` / `600.dp`): bottom-center sheet capped at
- *   [HUD_DOCKED_BOTTOM_SHEET_MAX_WIDTH] (`560.dp`) and `56%` expanded viewport height.
- * - Tablets and wide viewports (`>= 600.dp`): trailing side drawer docked cleanly below
- *   the top-end HUD control bar, sized at [drawerWidth] (`340.dp`) for [DockedToolHostWidthTier.STANDARD_DRAWER]
- *   (or when [preferCompactWidth] is active, e.g. peek-collapsed) and scaling smoothly from
- *   `384.dp`–`460.dp` on medium tablets (`600.dp..839.dp`) up to `720.dp` on wide tablets/desktops
- *   (`>= 840.dp`) for [DockedToolHostWidthTier.CREATIVE_STUDIO] while preserving a live 3D viewport
- *   clearance floor and foldable hinge-safe pane clamping.
+ * - Compact phones (`< HUD_COMPACT_PHONE_MAX_WIDTH` / `600.dp`) and short phone-landscape
+ *   viewports (`< 480.dp` height and `< 720.dp` width): bottom-center sheet capped at
+ *   [HUD_DOCKED_BOTTOM_SHEET_MAX_WIDTH] (`560.dp`) and `56%` expanded viewport height with zero
+ *   trailing reserve and a `160.dp` short-viewport floor.
+ * - Tablets and wide viewports (`>= 600.dp` with `>= 480.dp` height, or `>= 720.dp` landscape):
+ *   trailing side drawer docked cleanly below the top-end HUD control bar, sized at [drawerWidth]
+ *   (`340.dp`) for [DockedToolHostWidthTier.STANDARD_DRAWER] (or when [preferCompactWidth] is
+ *   active, e.g. peek-collapsed) and scaling smoothly from `384.dp`–`460.dp` on medium tablets
+ *   (`600.dp..839.dp`) up to `720.dp` on wide tablets/desktops (`>= 840.dp`) for
+ *   [DockedToolHostWidthTier.CREATIVE_STUDIO] while preserving a live 3D viewport clearance floor
+ *   and foldable hinge-safe pane clamping.
  */
 fun computeDockedToolHostLayout(
     viewportWidthDp: Dp,
@@ -255,7 +280,7 @@ fun computeDockedToolHostLayout(
     ),
 ): DockedToolHostLayout {
     val isShortViewport = viewportHeightDp > 0.dp && viewportHeightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT
-    if (viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH) {
+    if (shouldUseDockedBottomSheet(viewportWidthDp = viewportWidthDp, viewportHeightDp = viewportHeightDp)) {
         val constrainedWidthDp = if (foldableSafePanes.isBookConstrained) {
             minOf(viewportWidthDp, foldableSafePanes.bottomPaneWidthDp)
         } else {
@@ -272,11 +297,21 @@ fun computeDockedToolHostLayout(
         } else {
             minOf(bottomSheetMaxWidth, availableWidth)
         }
+        val expandedHeightFloor = if (isShortViewport) {
+            DockedViewportDetentMath.MIN_COMPACT_LANDSCAPE_EXPANDED_HEIGHT_DP.dp
+        } else {
+            DockedViewportDetentMath.MIN_EXPANDED_HEIGHT_DP.dp
+        }
+        val maxHeightFloor = if (isShortViewport) {
+            DockedViewportDetentMath.MIN_COMPACT_LANDSCAPE_EXPANDED_HEIGHT_DP.dp
+        } else {
+            DockedViewportDetentMath.MIN_COMPACT_HEIGHT_DP.dp
+        }
         val expandedMaxHeight = if (expandedFullWidth && constrainedHeightDp > 0.dp) {
             val topAllowance = if (foldableSafePanes.isTabletopConstrained) edgeMargin else hudTopClearance
             (constrainedHeightDp - topAllowance - edgeMargin - extraBottomPadding)
-                .coerceAtLeast(DockedViewportDetentMath.MIN_EXPANDED_HEIGHT_DP.dp)
-                .coerceAtMost((constrainedHeightDp - edgeMargin).coerceAtLeast(DockedViewportDetentMath.MIN_COMPACT_HEIGHT_DP.dp))
+                .coerceAtLeast(expandedHeightFloor)
+                .coerceAtMost((constrainedHeightDp - edgeMargin).coerceAtLeast(maxHeightFloor))
         } else {
             DockedViewportDetentMath.heightForDetent(DockedViewportDetent.EXPANDED, constrainedHeightDp)
         }

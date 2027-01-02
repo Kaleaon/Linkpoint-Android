@@ -16,7 +16,10 @@ import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import java.util.UUID
 
 /**
@@ -298,53 +301,71 @@ internal class ViewerSessionPathfindingHandler(
             it.copy(isAvailable = true, loading = true, lastError = null, lastErrorReason = null)
         }
         return try {
-            val canModify = caps[Caps.CAP_AGENT_STATE]?.takeIf { it.isNotBlank() }?.let { url ->
-                getLlsdMap(url, Caps.MAX_CAPABILITY_RESPONSE_BYTES, Caps.CAP_AGENT_STATE)
-                    ?.let(PathfindingLlsdCodec::parseAgentState)
-            } ?: session._pathfindingState.value.canModifyNavMesh
+            val next = coroutineScope {
+                val canModifyDeferred = caps[Caps.CAP_AGENT_STATE]?.takeIf { it.isNotBlank() }?.let { url ->
+                    async {
+                        getLlsdMap(url, Caps.MAX_CAPABILITY_RESPONSE_BYTES, Caps.CAP_AGENT_STATE)
+                            ?.let(PathfindingLlsdCodec::parseAgentState)
+                    }
+                }
+                val navStatusDeferred = caps[Caps.CAP_NAV_MESH_GENERATION_STATUS]?.takeIf { it.isNotBlank() }?.let { url ->
+                    async {
+                        getLlsdMap(url, Caps.MAX_CAPABILITY_RESPONSE_BYTES, Caps.CAP_NAV_MESH_GENERATION_STATUS)
+                            ?.let(PathfindingLlsdCodec::parseNavMeshStatus)
+                    }
+                }
+                val regionObjectsDeferred = caps[Caps.CAP_REGION_OBJECTS]?.takeIf { it.isNotBlank() }?.let { url ->
+                    async {
+                        getLlsdMap(url, Caps.MAX_PATHFINDING_OBJECTS_RESPONSE_BYTES, Caps.CAP_REGION_OBJECTS)
+                    }
+                }
+                val objectNavPropsDeferred = caps[Caps.CAP_OBJECT_NAV_MESH_PROPERTIES]?.takeIf { it.isNotBlank() }?.let { url ->
+                    async {
+                        getLlsdMap(url, Caps.MAX_PATHFINDING_OBJECTS_RESPONSE_BYTES, Caps.CAP_OBJECT_NAV_MESH_PROPERTIES)
+                    }
+                }
+                val terrainWalkabilityDeferred = caps[Caps.CAP_TERRAIN_NAV_MESH_PROPERTIES]?.takeIf { it.isNotBlank() }?.let { url ->
+                    async {
+                        getLlsdMap(url, Caps.MAX_CAPABILITY_RESPONSE_BYTES, Caps.CAP_TERRAIN_NAV_MESH_PROPERTIES)
+                            ?.let(PathfindingLlsdCodec::parseTerrainWalkability)
+                    }
+                }
+                val charactersDeferred = caps[Caps.CAP_CHARACTER_PROPERTIES]?.takeIf { it.isNotBlank() }?.let { url ->
+                    async {
+                        getLlsdMap(url, Caps.MAX_PATHFINDING_OBJECTS_RESPONSE_BYTES, Caps.CAP_CHARACTER_PROPERTIES)
+                            ?.let(PathfindingLlsdCodec::parseCharacterProperties)
+                    }
+                }
 
-            val navStatus = caps[Caps.CAP_NAV_MESH_GENERATION_STATUS]?.takeIf { it.isNotBlank() }?.let { url ->
-                getLlsdMap(url, Caps.MAX_CAPABILITY_RESPONSE_BYTES, Caps.CAP_NAV_MESH_GENERATION_STATUS)
-                    ?.let(PathfindingLlsdCodec::parseNavMeshStatus)
-            } ?: session._pathfindingState.value.navMeshStatus
+                val fetchedCanModify = canModifyDeferred?.await()
+                val fetchedNavStatus = navStatusDeferred?.await()
+                val linksets = PathfindingLlsdCodec.parseRegionObjectsAndNavMeshProperties(
+                    regionObjects = regionObjectsDeferred?.await(),
+                    navMeshProps = objectNavPropsDeferred?.await(),
+                )
+                val fetchedTerrainWalkability = terrainWalkabilityDeferred?.await()
+                val characters = charactersDeferred?.await() ?: emptyList()
 
-            val regionObjectsMap = caps[Caps.CAP_REGION_OBJECTS]?.takeIf { it.isNotBlank() }?.let { url ->
-                getLlsdMap(url, Caps.MAX_PATHFINDING_OBJECTS_RESPONSE_BYTES, Caps.CAP_REGION_OBJECTS)
+                session._pathfindingState.updateAndGet { current ->
+                    val navStatus = fetchedNavStatus ?: current.navMeshStatus
+                    PathfindingState(
+                        isAvailable = true,
+                        canModifyNavMesh = fetchedCanModify ?: current.canModifyNavMesh,
+                        navMeshStatus = navStatus,
+                        linksets = linksets,
+                        terrainWalkability = fetchedTerrainWalkability ?: current.terrainWalkability,
+                        characters = characters,
+                        loading = false,
+                        rebaking = navStatus.state == NavMeshStatusState.BUILDING,
+                        lastError = null,
+                        lastErrorReason = null,
+                        loaded = true,
+                    )
+                }
             }
-            val objectNavPropsMap = caps[Caps.CAP_OBJECT_NAV_MESH_PROPERTIES]?.takeIf { it.isNotBlank() }?.let { url ->
-                getLlsdMap(url, Caps.MAX_PATHFINDING_OBJECTS_RESPONSE_BYTES, Caps.CAP_OBJECT_NAV_MESH_PROPERTIES)
-            }
-            val linksets = PathfindingLlsdCodec.parseRegionObjectsAndNavMeshProperties(
-                regionObjects = regionObjectsMap,
-                navMeshProps = objectNavPropsMap,
-            )
-
-            val terrainWalkability = caps[Caps.CAP_TERRAIN_NAV_MESH_PROPERTIES]?.takeIf { it.isNotBlank() }?.let { url ->
-                getLlsdMap(url, Caps.MAX_CAPABILITY_RESPONSE_BYTES, Caps.CAP_TERRAIN_NAV_MESH_PROPERTIES)
-                    ?.let(PathfindingLlsdCodec::parseTerrainWalkability)
-            } ?: session._pathfindingState.value.terrainWalkability
-
-            val characters = caps[Caps.CAP_CHARACTER_PROPERTIES]?.takeIf { it.isNotBlank() }?.let { url ->
-                getLlsdMap(url, Caps.MAX_PATHFINDING_OBJECTS_RESPONSE_BYTES, Caps.CAP_CHARACTER_PROPERTIES)
-                    ?.let(PathfindingLlsdCodec::parseCharacterProperties)
-            } ?: emptyList()
-
-            val next = PathfindingState(
-                isAvailable = true,
-                canModifyNavMesh = canModify,
-                navMeshStatus = navStatus,
-                linksets = linksets,
-                terrainWalkability = terrainWalkability,
-                characters = characters,
-                loading = false,
-                rebaking = navStatus.state == NavMeshStatusState.BUILDING,
-                lastError = null,
-                lastErrorReason = null,
-                loaded = true,
-            )
-            session._pathfindingState.value = next
             Result.success(next)
         } catch (e: CancellationException) {
+            session._pathfindingState.update { it.copy(loading = false) }
             throw e
         } catch (t: Throwable) {
             val ex = t as? PathfindingException ?: PathfindingException(

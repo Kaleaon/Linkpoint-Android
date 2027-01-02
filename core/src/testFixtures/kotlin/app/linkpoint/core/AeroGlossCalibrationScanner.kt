@@ -29,7 +29,6 @@ object AeroGlossCalibrationScanner {
      * hosting arbitrary child subtrees via [GlossedBackdropScope].
      */
     val AERO_GLOSS_ALLOWLIST: Set<String> = setOf(
-        "AppearanceLivePreviewCard.kt",
         "ClassicFrutigerAeroShell.kt",
         "LoginHeaderAndBanners.kt",
         "SettingsThemeStyleCards.kt",

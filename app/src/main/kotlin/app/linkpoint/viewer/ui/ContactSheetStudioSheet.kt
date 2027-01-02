@@ -418,7 +418,6 @@ fun ContactSheetStudioSheet(
                         },
                         variant = ThemedButtonVariant.PRIMARY,
                         enabled = !isBusy && tiles.isNotEmpty(),
-                        shape = MaterialTheme.shapes.large,
                         contentPadding = PaddingValues(
                             horizontal = densityTokens.cardPadding,
                             vertical = densityTokens.listSpacing,
@@ -495,7 +494,6 @@ fun ContactSheetStudioSheet(
                         },
                         variant = ThemedButtonVariant.OUTLINED,
                         enabled = !isBusy && tiles.isNotEmpty(),
-                        shape = MaterialTheme.shapes.large,
                         contentPadding = PaddingValues(
                             horizontal = densityTokens.cardPadding,
                             vertical = densityTokens.listSpacing,

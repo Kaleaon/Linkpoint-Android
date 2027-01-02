@@ -3035,8 +3035,10 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Wide rail renders and the consolidated header slots stay expanded at 1.0x
-        val _ = composeRule.onNodeWithTag("shell_polished_rail").assertExists()
+        // Wide rail is deferred below 840dp on flat portrait tablets (768dp / 800dp), so compact
+        // bottom dock renders while consolidated header slots stay expanded at 1.0x.
+        val _ = composeRule.onNodeWithTag("shell_polished_dock").assertExists()
+        composeRule.onNodeWithTag("shell_polished_rail").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertExists()
         composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
 

@@ -213,8 +213,8 @@ internal fun WorldRenderer.createSplitSheenGpuCache(): FilamentSplitSheenCache =
 internal fun WorldRenderer.createClearcoatIridescenceGpuCache(): FilamentClearcoatIridescenceCache = FilamentClearcoatIridescenceCache(
     engine = engine,
     textureDestroyer = textureDestroyer,
-    maxEntries = lastResolvedBudget.gpuOrmRepackCacheEntries,
-    maxBytes = lastResolvedBudget.gpuOrmRepackCacheBytes,
+    maxEntries = lastResolvedBudget.gpuClearcoatIridescenceCacheEntries,
+    maxBytes = lastResolvedBudget.gpuClearcoatIridescenceCacheBytes,
     stagingPool = sharedPool.textureStagingPool,
 ).also { cache ->
     cache.onBeforeDestroyTexture = { oldTexture ->
@@ -242,8 +242,8 @@ internal fun WorldRenderer.createDiffuseTransmissionGpuCache(): FilamentDiffuseT
     supportsSrgbAstc4x4 = syntheticPbrFormatProfile.supportsSrgbAstc4x4,
     supportsSrgbEtc2Rgba8 = syntheticPbrFormatProfile.supportsSrgbEtc2Rgba8,
     textureDestroyer = textureDestroyer,
-    maxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
-    maxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
+    maxEntries = lastResolvedBudget.gpuDiffuseTransmissionCacheEntries,
+    maxBytes = lastResolvedBudget.gpuDiffuseTransmissionCacheBytes,
     stagingPool = sharedPool.textureStagingPool,
 ).also { cache ->
     cache.onBeforeDestroyTexture = { oldTexture ->

@@ -48,7 +48,7 @@ fun wireframeOuterCornerRadius(
 
     NavChrome.BOTTOM_EDITORIAL,
     NavChrome.BOTTOM_TERMINAL,
-    -> CornerRadius(2f, 2f)
+    -> (2f * density.coerceAtLeast(0f)).let { CornerRadius(it, it) }
 }
 
 fun macAquaWireframeTrafficLightColors(
