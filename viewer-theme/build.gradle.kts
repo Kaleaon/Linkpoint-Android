@@ -20,7 +20,7 @@ android {
 }
 
 dependencies {
-    api(project(":viewer-contracts"))
+    implementation(project(":viewer-contracts"))
     implementation(project(":core"))
     api(platform(libs.compose.bom))
     api(libs.compose.ui)

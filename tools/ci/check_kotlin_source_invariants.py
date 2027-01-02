@@ -126,11 +126,14 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
  29. Untyped system chat string literals under core/src/main/kotlin/:
      rejects system("..."), onSystemMessage("..."), and logSystem("...") calls
      so all :core system chat emissions use typed SystemChatReason values.
- 30. LocalFrostedBackdropHost / LocalAeroGlossHost boundary-reset parity across
-     configured UI Kotlin source roots: every CompositionLocalProvider(...) that
-     resets LocalFrostedBackdropHost provides false must also reset
-     LocalAeroGlossHost provides false so standalone popups, dialogs, sheets,
-     and previews do not inherit nested Aero gloss suppression.
+ 30. Modal and frosted backdrop boundary-reset parity across configured UI Kotlin
+     source roots:
+     (a) every CompositionLocalProvider(...) that resets LocalFrostedBackdropHost
+         provides false must also reset LocalAeroGlossHost provides false and
+         LocalFrostedCompositeEnvelope provides emptyList();
+     (b) every CompositionLocalProvider(...) that sets LocalInsideModalWindow
+         provides true must either reset all three backdrop locals or wrap its
+         body in ProvideStandaloneModalSurfaceScope.
  31. Filament sun shadowFar tier-ceiling wiring:
      WorldRendererEnvironmentDelegate.syncSunShadows and
      WorldRendererSceneSyncFrameUpdate.collectSecondaryPassVisibilityVolumes
@@ -275,14 +278,17 @@ VIEWER_UI_COMPONENTS_MAIN_KOTLIN_REL_PATH = Path("viewer-ui-components/src/main/
 VIEWER_HOST_UI_MAIN_KOTLIN_REL_PATH = Path("viewer-host-ui/src/main/kotlin")
 FEATURE_BUILD_STUDIO_MAIN_KOTLIN_REL_PATH = Path("feature-build-studio/src/main/kotlin")
 FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-settings/src/main/kotlin")
-FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-inventory/src/main/kotlin")
-FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-social/src/main/kotlin")
-FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-world-tools/src/main/kotlin")
+FEATURE_INVENTORY_MAIN_KOTLIN_REL_PATH = Path("feature-inventory/src/main/kotlin")
+FEATURE_SOCIAL_MAIN_KOTLIN_REL_PATH = Path("feature-social/src/main/kotlin")
+FEATURE_WORLD_TOOLS_MAIN_KOTLIN_REL_PATH = Path("feature-world-tools/src/main/kotlin")
 COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
     VIEWER_UI_COMPONENTS_MAIN_KOTLIN_REL_PATH,
     VIEWER_HOST_UI_MAIN_KOTLIN_REL_PATH,
     FEATURE_BUILD_STUDIO_MAIN_KOTLIN_REL_PATH,
     FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH,
+    FEATURE_INVENTORY_MAIN_KOTLIN_REL_PATH,
+    FEATURE_SOCIAL_MAIN_KOTLIN_REL_PATH,
+    FEATURE_WORLD_TOOLS_MAIN_KOTLIN_REL_PATH,
 )
 NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
     WORLD_MAIN_KOTLIN_REL_PATH,
@@ -543,15 +549,18 @@ WORLD_HUD_DRAWER_ALLOWED_FILES: frozenset[str] = frozenset(
         "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheetSpec.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/InspectAvatarAttachmentsSheet.kt",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InspectAvatarAttachmentsSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt",
         "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/SpatialPinSheets.kt",
         "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/SpatialPinSheets.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt",
+        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudBottomControlsOverlay.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLegendSheet.kt",
         "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLegendSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapSearchAndControls.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapSearchAndControls.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt",
         "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt",
@@ -3289,17 +3298,44 @@ _COMPOSITION_LOCAL_PROVIDER_CALL_RE = re.compile(
 )
 _FROSTED_HOST_RESET_RE = re.compile(r"\bLocalFrostedBackdropHost\s+provides\s+false\b")
 _AERO_GLOSS_HOST_RESET_RE = re.compile(r"\bLocalAeroGlossHost\s+provides\s+false\b")
+_FROSTED_COMPOSITE_ENVELOPE_RESET_RE = re.compile(
+    r"\bLocalFrostedCompositeEnvelope\s+provides\s+emptyList\s*(?:<[^>]*>\s*)?\(\s*\)"
+)
+_INSIDE_MODAL_WINDOW_TRUE_RE = re.compile(r"\bLocalInsideModalWindow\s+provides\s+true\b")
+_STANDALONE_MODAL_SURFACE_SCOPE_CALL_RE = re.compile(
+    r"(?<!fun )(?<![A-Za-z0-9_])ProvideStandaloneModalSurfaceScope\b"
+)
+_SPREAD_IDENT_RE = re.compile(r"\*\s*([A-Za-z_][A-Za-z0-9_]*)\b")
+
+
+def _resolve_provider_effective_args(masked: str, match_start: int, call_args: str) -> str:
+    parts = [call_args]
+    prefix = masked[:match_start]
+    for spread_match in _SPREAD_IDENT_RE.finditer(call_args):
+        var_name = spread_match.group(1)
+        decl_matches = list(
+            re.finditer(rf"\b(?:val|var)\s+{re.escape(var_name)}\b", prefix)
+        )
+        if decl_matches:
+            parts.append(prefix[decl_matches[-1].start() :])
+    return "\n".join(parts)
 
 
 def find_frosted_host_reset_missing_aero_gloss_reset_violations(
     source: str,
     rel_repo: str,
 ) -> list[str]:
-    """Flag CompositionLocalProvider calls that reset LocalFrostedBackdropHost without LocalAeroGlossHost."""
-    if "LocalFrostedBackdropHost" not in source:
+    """Flag incomplete frosted backdrop resets and modal window providers missing backdrop resets."""
+    if (
+        "LocalFrostedBackdropHost" not in source
+        and "LocalInsideModalWindow" not in source
+    ):
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
-    if not _FROSTED_HOST_RESET_RE.search(masked):
+    if (
+        not _FROSTED_HOST_RESET_RE.search(masked)
+        and not _INSIDE_MODAL_WINDOW_TRUE_RE.search(masked)
+    ):
         return []
     violations: list[str] = []
     for match in _COMPOSITION_LOCAL_PROVIDER_CALL_RE.finditer(masked):
@@ -3310,22 +3346,52 @@ def find_frosted_host_reset_missing_aero_gloss_reset_violations(
         if end_idx < 0:
             continue
         call_args = masked[open_idx:end_idx]
-        if not _FROSTED_HOST_RESET_RE.search(call_args):
-            continue
-        if _AERO_GLOSS_HOST_RESET_RE.search(call_args):
-            continue
+        effective_args = _resolve_provider_effective_args(masked, match.start(), call_args)
+        has_frosted_reset = bool(_FROSTED_HOST_RESET_RE.search(effective_args))
+        has_aero_reset = bool(_AERO_GLOSS_HOST_RESET_RE.search(effective_args))
+        has_envelope_reset = bool(_FROSTED_COMPOSITE_ENVELOPE_RESET_RE.search(effective_args))
+        has_modal_window = bool(_INSIDE_MODAL_WINDOW_TRUE_RE.search(effective_args))
         line_no = source.count("\n", 0, match.start()) + 1
-        violations.append(
-            f"{rel_repo}:{line_no}: CompositionLocalProvider resets "
-            "LocalFrostedBackdropHost provides false without also resetting "
-            "LocalAeroGlossHost provides false"
-        )
+
+        if has_frosted_reset:
+            missing: list[str] = []
+            if not has_aero_reset:
+                missing.append("LocalAeroGlossHost provides false")
+            if not has_envelope_reset:
+                missing.append("LocalFrostedCompositeEnvelope provides emptyList()")
+            if missing:
+                violations.append(
+                    f"{rel_repo}:{line_no}: CompositionLocalProvider resets "
+                    "LocalFrostedBackdropHost provides false without also resetting "
+                    + " and ".join(missing)
+                )
+
+        if has_modal_window and not (
+            has_frosted_reset and has_aero_reset and has_envelope_reset
+        ):
+            pos = end_idx
+            while pos < len(masked) and masked[pos].isspace():
+                pos += 1
+            body = ""
+            if pos < len(masked) and masked[pos] == "{":
+                body_end = _skip_balanced_braces(masked, pos)
+                if body_end > pos:
+                    body = masked[pos:body_end]
+            if not _STANDALONE_MODAL_SURFACE_SCOPE_CALL_RE.search(body):
+                violations.append(
+                    f"{rel_repo}:{line_no}: CompositionLocalProvider sets "
+                    "LocalInsideModalWindow provides true without wrapping its body in "
+                    "ProvideStandaloneModalSurfaceScope or resetting "
+                    "LocalFrostedBackdropHost provides false, "
+                    "LocalAeroGlossHost provides false, and "
+                    "LocalFrostedCompositeEnvelope provides emptyList()"
+                )
     return violations
 
 
 DOUBLE_SCALED_COMPACT_HEADER_RESERVE_ALLOWLIST: frozenset[str] = frozenset(
     {
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryBulkPermissionsSheet.kt",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryBulkPermissionsSheet.kt",
         "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerPickerSheet.kt",
         "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt",
         "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ProtectedFoldersSheet.kt",
