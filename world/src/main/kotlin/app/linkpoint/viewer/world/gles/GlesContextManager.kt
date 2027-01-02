@@ -278,6 +278,7 @@ internal object GlesTextureCompressionPolicy {
         compressedFormats: IntArray,
     ): TextureCompressionProfile {
         val isEs3 = glMajorVersion >= 3
+        val normalMapFormat = if (isEs3) TexturePixelFormat.EAC_RG11 else TexturePixelFormat.RG8
         val hasAstcExt = extensions
             ?.split(' ', '\t', '\n', '\r')
             ?.any { it == EXT_ASTC_LDR } == true
@@ -312,6 +313,7 @@ internal object GlesTextureCompressionPolicy {
                 worldDiffuseAlphaFormat = worldDiffuse,
                 pressureDiffuseOpaqueFormat = pressureDiffuse,
                 pressureDiffuseAlphaFormat = pressureDiffuse,
+                normalMapFormat = normalMapFormat,
             )
         }
         val hasEtc2Rgb = isEs3 || compressedFormats.any { it == GL_COMPRESSED_RGB8_ETC2 }
@@ -322,7 +324,11 @@ internal object GlesTextureCompressionPolicy {
             else -> TexturePixelFormat.RGBA8
         }
         val alpha = if (hasEtc2Rgba) TexturePixelFormat.ETC2_EAC_RGBA8 else TexturePixelFormat.RGBA8
-        return TextureCompressionProfile(opaqueFormat = opaque, alphaFormat = alpha)
+        return TextureCompressionProfile(
+            opaqueFormat = opaque,
+            alphaFormat = alpha,
+            normalMapFormat = normalMapFormat,
+        )
     }
 
     /**
