@@ -29,15 +29,7 @@ fun ConfirmDestructiveDialog(
     confirmTestTag: String = "confirm_destructive_confirm",
     dismissTestTag: String = "confirm_destructive_dismiss",
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
     val buttonMinWidth = if (LocalDensity.current.fontScale >= 1.5f) 140.dp else 120.dp
-    val destructiveContent = ColorContrast.bestOnColor(
-        container = cs.error,
-        preferred = cs.onError,
-        alternate = cs.onSurface,
-        minRatio = look.textFloor,
-    )
     ThemedDialog(
         title = title,
         onDismissRequest = onDismiss,
@@ -64,6 +56,13 @@ fun ConfirmDestructiveDialog(
         },
         confirmButton = {
             val contentCs = MaterialTheme.colorScheme
+            val contentLook = LocalLinkpointLook.current
+            val destructiveContent = ColorContrast.bestOnColor(
+                container = contentCs.error,
+                preferred = contentCs.onError,
+                alternate = contentCs.onSurface,
+                minRatio = contentLook.textFloor,
+            )
             ThemedButton(
                 onClick = onConfirm,
                 variant = ThemedButtonVariant.PRIMARY,

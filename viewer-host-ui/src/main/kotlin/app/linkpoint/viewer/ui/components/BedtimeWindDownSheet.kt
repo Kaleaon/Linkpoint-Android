@@ -18,6 +18,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -125,6 +126,7 @@ fun SleepTimerChip(
         allowRuleBorderRouting = false,
         allowNeutralCardFillNormalization = false,
     ) {
+        val resolvedContentColor = LocalContentColor.current
         Box(contentAlignment = Alignment.Center) {
             Row(
                 modifier = Modifier.padding(horizontal = if (active || !compactInactive) density.listSpacing else 0.dp),
@@ -134,7 +136,7 @@ fun SleepTimerChip(
                 Icon(
                     imageVector = LinkpointIcons.System.DarkMode,
                     contentDescription = null,
-                    tint = contentColor,
+                    tint = resolvedContentColor,
                     modifier = Modifier.size(if (active) 15.dp else 18.dp),
                 )
                 if (active) {
@@ -144,7 +146,7 @@ fun SleepTimerChip(
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum",
                         ),
-                        color = contentColor,
+                        color = resolvedContentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         softWrap = false,
@@ -153,7 +155,7 @@ fun SleepTimerChip(
                     Text(
                         text = stringResource(UiComponentsR.string.bedtime_wind_down_panel_configure),
                         style = MaterialTheme.typography.labelMedium,
-                        color = contentColor,
+                        color = resolvedContentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         softWrap = false,

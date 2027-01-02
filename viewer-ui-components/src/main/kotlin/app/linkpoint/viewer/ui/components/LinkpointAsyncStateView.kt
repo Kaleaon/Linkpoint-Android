@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -260,6 +261,7 @@ private fun AsyncFailureCard(
             .fillMaxWidth()
             .then(if (cardTag != null) Modifier.testTag(cardTag) else Modifier),
     ) {
+        val resolvedContentColor = LocalContentColor.current
         val stackRetryBelow = onRetry != null && currentEffectiveFontScale() >= 1.5f
         val retryButton: @Composable () -> Unit = {
             if (onRetry != null) {
@@ -290,13 +292,13 @@ private fun AsyncFailureCard(
                     Icon(
                         imageVector = if (isTimeout) LinkpointIcons.Status.PresenceAway else LinkpointIcons.Status.ErrorOutline,
                         contentDescription = null,
-                        tint = cs.onErrorContainer,
+                        tint = resolvedContentColor,
                         modifier = Modifier.size(20.dp),
                     )
                     Text(
                         text = message,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
+                        color = resolvedContentColor,
                         modifier = Modifier
                             .weight(1f)
                             .linkpointPoliteStatus(),
@@ -318,13 +320,13 @@ private fun AsyncFailureCard(
                 Icon(
                     imageVector = if (isTimeout) LinkpointIcons.Status.PresenceAway else LinkpointIcons.Status.ErrorOutline,
                     contentDescription = null,
-                    tint = cs.onErrorContainer,
+                    tint = resolvedContentColor,
                     modifier = Modifier.size(20.dp),
                 )
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onErrorContainer,
+                    color = resolvedContentColor,
                     modifier = Modifier
                         .weight(1f)
                         .linkpointPoliteStatus(),
@@ -475,7 +477,7 @@ fun LinkpointInlineStatusBanner(
                     accentBarColor = accentColor,
                     modifier = bannerModifier,
                 ) {
-                    bannerRow(PaddingValues(0.dp), contentColor)
+                    bannerRow(PaddingValues(0.dp), LocalContentColor.current)
                 }
             }
         }

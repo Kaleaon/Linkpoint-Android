@@ -677,10 +677,12 @@ internal fun SystemDialogSheetContainer(
                     }
                 },
             ) {
+                val sheetCs = MaterialTheme.colorScheme
+                val sheetAccent = accentColorOverride ?: sheetCs.primary
                 ThemedToolPanel(
                     title = categoryLabel,
                     titleTestTag = "system_dialog_category_label",
-                    accentColor = accent,
+                    accentColor = sheetAccent,
                     onClose = {
                         transitionAudio.emitCloseOnce()
                         currentOnClose()
@@ -703,8 +705,8 @@ internal fun SystemDialogSheetContainer(
                         {
                             ThemedSurface(
                                 shape = look.badgeShape,
-                                containerColor = cs.surfaceContainerHighest,
-                                contentColor = cs.onSurfaceVariant,
+                                containerColor = sheetCs.surfaceContainerHighest,
+                                contentColor = sheetCs.onSurfaceVariant,
                                 modifier = Modifier.testTag("system_dialog_queue_badge"),
                             ) {
                                 Text(

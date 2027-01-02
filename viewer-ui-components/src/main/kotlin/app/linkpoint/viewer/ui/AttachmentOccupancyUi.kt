@@ -135,6 +135,11 @@ fun AttachmentBudgetMeter(
             .testTag("outfits_attachment_budget_meter"),
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val contentAccentColor = when {
+            isFull -> contentCs.error
+            isWarning -> contentCs.tertiary
+            else -> contentCs.primary
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -155,7 +160,7 @@ fun AttachmentBudgetMeter(
                         Icon(
                             imageVector = LinkpointIcons.Status.Warning,
                             contentDescription = null,
-                            tint = accentColor,
+                            tint = contentAccentColor,
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -163,7 +168,7 @@ fun AttachmentBudgetMeter(
                         text = countLabel,
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.SemiBold,
-                        color = accentColor,
+                        color = contentAccentColor,
                         modifier = Modifier.testTag("outfits_attachment_budget_count"),
                     )
                 }
@@ -184,7 +189,7 @@ fun AttachmentBudgetMeter(
             }
             ThemedLinearTrack(
                 progress = fraction,
-                fillColor = accentColor,
+                fillColor = contentAccentColor,
                 contentDescription = countLabel,
                 stateDescription = statusLabel,
                 modifier = Modifier.testTag("outfits_attachment_budget_bar"),

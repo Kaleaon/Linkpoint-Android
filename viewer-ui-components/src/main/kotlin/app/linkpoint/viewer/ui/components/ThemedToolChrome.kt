@@ -1008,10 +1008,12 @@ private fun ThemedToolPanelBackdropScope(
             glassAlpha = 0.82f,
             refractionStrength = 0.95f,
         ) {
+            val innerBodyContentColor = style.bodyContentColor.takeIf { it != Color.Unspecified }
+                ?: MaterialTheme.colorScheme.onSurface
             GlossedBackdropScope(
                 active = decorationKind == ChromeSurfaceDecorationKind.GLOSS,
                 containerColor = glossContainerColor,
-                rawContentColor = rawBodyContentColor,
+                rawContentColor = innerBodyContentColor,
                 containerAlpha = glossContainerColor.alpha,
             ) {
                 PanelSpineContainer(

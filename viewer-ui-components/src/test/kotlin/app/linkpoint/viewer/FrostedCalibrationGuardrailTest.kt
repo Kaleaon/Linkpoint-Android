@@ -1,7 +1,9 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.FrostedCalibrationScanner
+import app.linkpoint.core.UiSourceRootManifest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,14 +30,47 @@ class FrostedCalibrationGuardrailTest {
 
     @Test
     fun noOuterColorSchemeForegroundCapturesAcrossAllUiRoots() {
-        val mainRoots = FrostedCalibrationScanner.resolveMainKotlinRoots()
-        val violations = FrostedCalibrationScanner.scanOuterColorSchemeCapturesDirectories(mainRoots)
-
-        assertTrue(
-            "Outer ColorScheme foreground captures found inside frosted host lambdas across manifest src/main/kotlin/ roots:\n" +
-                violations.joinToString("\n"),
-            violations.isEmpty(),
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val mainRoots = FrostedCalibrationScanner.resolveMainKotlinRoots(repoRoot)
+        val existingPaths = UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, mainRoots)
+            .map { it.first }
+            .toSet()
+        val manifest = FrostedCalibrationScanner.loadRatchetManifest(repoRoot)
+        val violations = FrostedCalibrationScanner.scanOuterColorSchemeCapturesRepoRelative(
+            repoRoot = repoRoot,
+            mainRoots = mainRoots,
+            includeOnContainerTokens = true,
         )
+        val evaluation = FrostedCalibrationScanner.evaluateRatchet(
+            label = "outer_color_scheme_capture_caps",
+            violations = violations,
+            recordedCaps = manifest.outerColorSchemeCaptureCaps,
+            existingRepoRelativePaths = existingPaths,
+        )
+
+        assertTrue(evaluation.formatFailures(), evaluation.isClean)
+    }
+
+    @Test
+    fun noAliasedOuterColorCapturesAcrossAllUiRoots() {
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val mainRoots = FrostedCalibrationScanner.resolveMainKotlinRoots(repoRoot)
+        val existingPaths = UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, mainRoots)
+            .map { it.first }
+            .toSet()
+        val manifest = FrostedCalibrationScanner.loadRatchetManifest(repoRoot)
+        val violations = FrostedCalibrationScanner.scanAliasedOuterColorCapturesRepoRelative(
+            repoRoot = repoRoot,
+            mainRoots = mainRoots,
+        )
+        val evaluation = FrostedCalibrationScanner.evaluateRatchet(
+            label = "aliased_outer_color_capture_caps",
+            violations = violations,
+            recordedCaps = manifest.aliasedOuterColorCaptureCaps,
+            existingRepoRelativePaths = existingPaths,
+        )
+
+        assertTrue(evaluation.formatFailures(), evaluation.isClean)
     }
 
     @Test
@@ -307,27 +342,208 @@ class FrostedCalibrationGuardrailTest {
     }
 
     @Test
-    fun noAliasedOuterColorCapturesInGuardedVehicleCockpitOverlay() {
-        val mainRoots = FrostedCalibrationScanner.resolveMainKotlinRoots()
-        val guardedTargets = listOf(
-            "app/linkpoint/viewer/ui/VehicleCockpitOverlay.kt" to "VehicleCockpitOverlay",
-            "app/linkpoint/viewer/ui/VehicleCockpitOverlay.kt" to "TelemetryMetricPill",
-            "app/linkpoint/viewer/ui/VehicleCockpitOverlay.kt" to "RegionBorderGuardBanner",
-        )
-        val directViolations = FrostedCalibrationScanner.scanGuardedOuterColorSchemeCaptures(
-            mainRoots = mainRoots,
-            guardedTargets = guardedTargets,
-        )
-        val aliasedViolations = FrostedCalibrationScanner.scanGuardedAliasedOuterColorCaptures(
-            mainRoots = mainRoots,
-            guardedTargets = guardedTargets,
-        )
-        val violations = directViolations + aliasedViolations
+    fun scannerCoversThemedDockedSheetSurfaceAndThemedViewportOverlay() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun DockedAndViewportHosts(isDragging: Boolean) {
+                val cs = MaterialTheme.colorScheme
+                val accent = cs.primary
+                ThemedDockedSheetSurface(
+                    accentColor = accent,
+                    dragHandle = { handleStyle, defaultHandleColor ->
+                        ThemedSheetDragHandle(
+                            style = handleStyle,
+                            color = if (isDragging) accent else defaultHandleColor,
+                            secondaryColor = cs.secondary,
+                        )
+                    },
+                ) {
+                    Text("DockedBody", color = cs.onSurfaceVariant)
+                    Icon(tint = accent)
+                }
+                ThemedViewportOverlay(containerColor = cs.surfaceContainerHigh) {
+                    Text("OverlayTitle", color = cs.onPrimaryContainer)
+                    Icon(tint = accent)
+                }
+                ThemedViewportOverlay {
+                    val overlayCs = MaterialTheme.colorScheme
+                    Text("CalibratedOverlay", color = overlayCs.onSurface)
+                }
+            }
+            """.trimIndent()
 
+        val directViolations = FrostedCalibrationScanner.scanOuterColorSchemeCapturesSource(
+            filePath = "DockedAndViewportHosts.kt",
+            source = sample,
+            includeOnContainerTokens = true,
+        )
+        assertEquals(
+            "Expected 2 direct outer ColorScheme violations (excluding dragHandle and calibrated overlay), got:\n${directViolations.joinToString("\n")}",
+            2,
+            directViolations.size,
+        )
+        assertTrue(directViolations.any { it.detail.contains("ThemedDockedSheetSurface content lambda") && it.line.contains("DockedBody") })
+        assertTrue(directViolations.any { it.detail.contains("ThemedViewportOverlay content lambda") && it.line.contains("OverlayTitle") })
+        assertTrue(directViolations.none { it.line.contains("ThemedSheetDragHandle") || it.line.contains("secondaryColor") })
+
+        val aliasedViolations = FrostedCalibrationScanner.scanAliasedOuterColorCapturesSource(
+            filePath = "DockedAndViewportHosts.kt",
+            source = sample,
+        )
+        assertEquals(
+            "Expected 2 aliased outer Color violations (excluding dragHandle), got:\n${aliasedViolations.joinToString("\n")}",
+            2,
+            aliasedViolations.size,
+        )
+        assertTrue(aliasedViolations.any { it.detail.contains("ThemedDockedSheetSurface content lambda") })
+        assertTrue(aliasedViolations.any { it.detail.contains("ThemedViewportOverlay content lambda") })
+        assertTrue(aliasedViolations.none { it.line.contains("isDragging") })
+    }
+
+    @Test
+    fun scannerExcludesNonColorLocalsFromAliasedCaptureTracking() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun NonColorLocalsAndRealColorAlias(active: Boolean) {
+                val cs = MaterialTheme.colorScheme
+                val cardModifier = when {
+                    active -> Modifier.fillMaxWidth().background(cs.primary)
+                    else -> Modifier.fillMaxWidth()
+                }
+                val parsed = remember(cs.primary) {
+                    val keywordStyle = SpanStyle(color = cs.primary)
+                    buildAnnotatedString { append("hello") }
+                }
+                val border = look.borderStroke(color = cs.error)
+                val labelStyle = remember(cs.onSurfaceVariant) {
+                    baseLabelStyle.copy(color = cs.onSurfaceVariant)
+                }
+                val lslTransformation = remember(cs.primary) {
+                    LslSyntaxTransformation.fromTheme(cs.primary)
+                }
+                val rowSurfaceStyle = resolveQueuedChatRowSurfaceStyle(accent = cs.primary)
+                val explicitNonColor: CustomPaletteHolder = CustomPaletteHolder(cs.primary)
+                val realColorAlias: Color = if (active) cs.primary else cs.onSurfaceVariant
+                ThemedSurface(modifier = cardModifier) {
+                    Text(text = parsed.text, style = labelStyle, modifier = cardModifier)
+                    ThemedCard(border = border) {
+                        Text(text = "Nested", color = realColorAlias)
+                    }
+                    useExtras(lslTransformation, rowSurfaceStyle, explicitNonColor)
+                }
+            }
+            """.trimIndent()
+
+        val violations = FrostedCalibrationScanner.scanAliasedOuterColorCapturesSource(
+            filePath = "NonColorLocals.kt",
+            source = sample,
+        )
+        assertEquals(
+            "Expected only realColorAlias to be flagged, got:\n${violations.joinToString("\n")}",
+            1,
+            violations.size,
+        )
+        assertTrue(violations[0].detail.contains("'realColorAlias'"))
+    }
+
+    @Test
+    fun ratchetEvaluatorRejectsUnlistedExceededStaleAndInvalidCaps() {
+        fun sampleViolation(path: String, line: Int) = FrostedCalibrationScanner.Violation(
+            kind = FrostedCalibrationScanner.ViolationKind.OUTER_COLOR_SCHEME_CAPTURE,
+            filePath = path,
+            lineNumber = line,
+            line = "Text(color = cs.onPrimaryContainer)",
+            detail = "synthetic violation",
+        )
+
+        val existing = setOf("a/FileA.kt", "b/FileB.kt", "c/FileC.kt", "d/FileD.kt")
+
+        val exactMatch = FrostedCalibrationScanner.evaluateRatchet(
+            label = "test_caps",
+            violations = listOf(sampleViolation("a/FileA.kt", 10), sampleViolation("a/FileA.kt", 12)),
+            recordedCaps = mapOf("a/FileA.kt" to 2),
+            existingRepoRelativePaths = existing,
+        )
+        assertTrue(exactMatch.formatFailures(), exactMatch.isClean)
+
+        val unlisted = FrostedCalibrationScanner.evaluateRatchet(
+            label = "test_caps",
+            violations = listOf(sampleViolation("b/FileB.kt", 20)),
+            recordedCaps = emptyMap(),
+            existingRepoRelativePaths = existing,
+        )
+        assertFalse(unlisted.isClean)
+        assertTrue(unlisted.formatFailures().contains("Unlisted files with violations"))
+        assertTrue(unlisted.formatFailures().contains("b/FileB.kt"))
+
+        val exceeded = FrostedCalibrationScanner.evaluateRatchet(
+            label = "test_caps",
+            violations = listOf(sampleViolation("a/FileA.kt", 10), sampleViolation("a/FileA.kt", 12)),
+            recordedCaps = mapOf("a/FileA.kt" to 1),
+            existingRepoRelativePaths = existing,
+        )
+        assertFalse(exceeded.isClean)
+        assertTrue(exceeded.formatFailures().contains("cap=1, actual=2"))
+
+        val stale = FrostedCalibrationScanner.evaluateRatchet(
+            label = "test_caps",
+            violations = listOf(sampleViolation("a/FileA.kt", 10)),
+            recordedCaps = mapOf("a/FileA.kt" to 2, "c/FileC.kt" to 1),
+            existingRepoRelativePaths = existing,
+        )
+        assertFalse(stale.isClean)
+        assertTrue(stale.formatFailures().contains("Stale ratchet baseline entries"))
+        assertTrue(stale.formatFailures().contains("lower cap to 1"))
+        assertTrue(stale.formatFailures().contains("remove entry"))
+
+        val invalid = FrostedCalibrationScanner.evaluateRatchet(
+            label = "test_caps",
+            violations = emptyList(),
+            recordedCaps = mapOf("d/FileD.kt" to 0, "missing/Deleted.kt" to 1),
+            existingRepoRelativePaths = existing,
+        )
+        assertFalse(invalid.isClean)
+        assertTrue(invalid.formatFailures().contains("non-positive cap=0"))
+        assertTrue(invalid.formatFailures().contains("was not found in scanned UI roots"))
+    }
+
+    @Test
+    fun remediatedSharedControlsAndGuardedSheetsHaveZeroRatchetEntries() {
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val manifest = FrostedCalibrationScanner.loadRatchetManifest(repoRoot)
+        val zeroBaselineFiles = listOf(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/VehicleCockpitOverlay.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTargetPickerSheet.kt",
+            "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/components/BedtimeWindDownSheet.kt",
+            "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleTagChipControls.kt",
+            "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleToggleAndMenuControls.kt",
+            "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ConfirmDestructiveDialog.kt",
+            "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/DesktopMenuBarControls.kt",
+            "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/DesktopTaskbarControls.kt",
+            "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/LinkpointAsyncStateView.kt",
+        )
+        for (path in zeroBaselineFiles) {
+            assertFalse(
+                "$path must not have an outer_color_scheme_capture_caps ratchet entry",
+                path in manifest.outerColorSchemeCaptureCaps,
+            )
+            assertFalse(
+                "$path must not have an aliased_outer_color_capture_caps ratchet entry",
+                path in manifest.aliasedOuterColorCaptureCaps,
+            )
+        }
         assertTrue(
-            "Outer ColorScheme or aliased Color local captures found inside guarded frosted hosts:\n" +
-                violations.joinToString("\n"),
-            violations.isEmpty(),
+            "viewer-ui-components must have zero outer_color_scheme_capture_caps ratchet entries",
+            manifest.outerColorSchemeCaptureCaps.keys.none { it.startsWith("viewer-ui-components/") },
+        )
+        assertTrue(
+            "viewer-ui-components must have zero aliased_outer_color_capture_caps ratchet entries",
+            manifest.aliasedOuterColorCaptureCaps.keys.none { it.startsWith("viewer-ui-components/") },
         )
     }
 }

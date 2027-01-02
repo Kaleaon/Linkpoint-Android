@@ -1,5 +1,9 @@
 package app.linkpoint.core
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
 import java.io.File
 
 /**
@@ -11,8 +15,9 @@ import java.io.File
  *    allowlist (`GamepadActionWheelOverlay.kt`, `ThemedFrostedGlassHost.kt`, `ThemedTextFields.kt`,
  *    `WorldRadialPieMenu.kt`) must pair it with `ThemedFrostedGlassHost(` or `FrostedBackdropScope(`.
  * 2. Frosted host composables (`ThemedSurface`, `ThemedCard`, `ThemedClickableSurface`,
- *    `ThemedDialog`, `ThemedAlertDialog`, `ThemedBottomSheet`, `ThemedDropdownMenu`,
- *    `ThemedExposedDropdownMenu`, `FrostedBackdropScope`, `ThemedFrostedGlassHost`) must not read
+ *    `ThemedDialog`, `ThemedAlertDialog`, `ThemedBottomSheet`, `ThemedDockedSheetSurface`,
+ *    `ThemedViewportOverlay`, `ThemedDropdownMenu`, `ThemedExposedDropdownMenu`,
+ *    `FrostedBackdropScope`, `ThemedFrostedGlassHost`) must not read
  *    an outer `MaterialTheme.colorScheme` or `LocalLinkpointColorScheme.current` variable for the
  *    calibrated foreground tokens (`onSurface`, `onSurfaceVariant`, `primary`, `secondary`,
  *    `tertiary`, `error`, `onPrimaryContainer`, `onSecondaryContainer`, `onTertiaryContainer`,
@@ -21,8 +26,9 @@ import java.io.File
  *    `icon`, `content`), while keeping outer `ColorScheme` reads legal for host parameter arguments
  *    (`containerColor`, `border`, `contentColor`) and allowing captures already taken inside an
  *    enclosing frosted host when no deeper recalibration occurs.
- * 3. Guarded frosted targets must also avoid reading local `val`/`var` `Color` aliases initialized
- *    from outer `ColorScheme` foreground tokens inside frosted host lambdas.
+ * 3. All UI roots must also avoid reading local `val`/`var` `Color` aliases initialized
+ *    from outer `ColorScheme` foreground tokens inside frosted host lambdas, enforced against
+ *    a shrinking per-file baseline ratchet manifest (`tools/ci/frosted_calibration_ratchet_baseline.json`).
  */
 object FrostedCalibrationScanner {
 
@@ -49,6 +55,74 @@ object FrostedCalibrationScanner {
         "WorldRadialPieMenu.kt",
     )
 
+    const val RATCHET_MANIFEST_REL_PATH: String = "tools/ci/frosted_calibration_ratchet_baseline.json"
+    private const val SCHEMA_VERSION_KEY: String = "schema_version"
+    private const val OUTER_COLOR_SCHEME_CAPS_KEY: String = "outer_color_scheme_capture_caps"
+    private const val ALIASED_OUTER_COLOR_CAPS_KEY: String = "aliased_outer_color_capture_caps"
+
+    data class RatchetManifest(
+        val schemaVersion: Int,
+        val outerColorSchemeCaptureCaps: Map<String, Int>,
+        val aliasedOuterColorCaptureCaps: Map<String, Int>,
+    )
+
+    data class RatchetEvaluation(
+        val label: String,
+        val unlistedViolations: Map<String, List<Violation>>,
+        val exceededCaps: Map<String, Pair<Int, List<Violation>>>,
+        val staleCaps: Map<String, Pair<Int, Int>>,
+        val invalidCapEntries: List<String>,
+    ) {
+        val isClean: Boolean
+            get() = unlistedViolations.isEmpty() &&
+                exceededCaps.isEmpty() &&
+                staleCaps.isEmpty() &&
+                invalidCapEntries.isEmpty()
+
+        fun formatFailures(): String {
+            if (isClean) return "$label: clean"
+            val sb = StringBuilder()
+            sb.appendLine("$label ratchet check failed ($RATCHET_MANIFEST_REL_PATH):")
+            if (unlistedViolations.isNotEmpty()) {
+                sb.appendLine("Unlisted files with violations (${unlistedViolations.size}):")
+                for ((path, items) in unlistedViolations.toSortedMap()) {
+                    sb.appendLine("  $path (${items.size}):")
+                    for (item in items) {
+                        sb.appendLine("    $item")
+                    }
+                }
+            }
+            if (exceededCaps.isNotEmpty()) {
+                sb.appendLine("Files exceeding recorded baseline cap (${exceededCaps.size}):")
+                for ((path, pair) in exceededCaps.toSortedMap()) {
+                    val (cap, items) = pair
+                    sb.appendLine("  $path (cap=$cap, actual=${items.size}):")
+                    for (item in items) {
+                        sb.appendLine("    $item")
+                    }
+                }
+            }
+            if (staleCaps.isNotEmpty()) {
+                sb.appendLine(
+                    "Stale ratchet baseline entries (${staleCaps.size}) — violations dropped below cap; " +
+                        "lower or remove these entries in $RATCHET_MANIFEST_REL_PATH:",
+                )
+                for ((path, pair) in staleCaps.toSortedMap()) {
+                    val (cap, actual) = pair
+                    val action = if (actual == 0) "remove entry" else "lower cap to $actual"
+                    sb.appendLine("  $path (cap=$cap, actual=$actual -> $action)")
+                }
+            }
+            if (invalidCapEntries.isNotEmpty()) {
+                sb.appendLine("Invalid manifest entries (${invalidCapEntries.size}):")
+                for (entry in invalidCapEntries) {
+                    sb.appendLine("  $entry")
+                }
+            }
+            return sb.toString().trimEnd()
+        }
+    }
+
     val FROSTED_HOST_COMPOSABLES: Set<String> = setOf(
         "ThemedSurface",
         "ThemedCard",
@@ -56,6 +130,8 @@ object FrostedCalibrationScanner {
         "ThemedDialog",
         "ThemedAlertDialog",
         "ThemedBottomSheet",
+        "ThemedDockedSheetSurface",
+        "ThemedViewportOverlay",
         "ThemedDropdownMenu",
         "ThemedExposedDropdownMenu",
         "FrostedBackdropScope",
@@ -113,7 +189,25 @@ object FrostedCalibrationScanner {
         """\b(?:MaterialTheme\.colorScheme|LocalLinkpointColorScheme\.current)\.(${CALIBRATED_FOREGROUND_TOKENS.joinToString("|")})\b""",
     )
     private val LOCAL_VAR_DECL_REGEX = Regex(
-        """(?<![A-Za-z0-9_.])\b(?:val|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*[^=\n]+)?=(?!=)""",
+        """(?<![A-Za-z0-9_.])\b(?:val|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([^=\n]+?))?\s*=(?!=)""",
+    )
+    private val NON_COLOR_INIT_CONTENT_REGEX = Regex(
+        """(?<![A-Za-z0-9_.])Modifier(?:\s*\.|\b)|(?<![A-Za-z0-9_])(?:BorderStroke|SpanStyle|TextStyle|ParagraphStyle|AnnotatedString|buildAnnotatedString|panelChromeStyle|resolve[A-Za-z0-9_]*Style)\s*\(|[A-Za-z0-9_]*Transformation\b|\.\s*borderStroke\s*\(|[A-Za-z_][A-Za-z0-9_]*Style\s*\.\s*copy\s*\(""",
+    )
+    private val MODIFIER_VAR_CHAIN_INIT_REGEX = Regex(
+        """^[A-Za-z_][A-Za-z0-9_]*[Mm]odifier\s*\.""",
+    )
+    private val NON_COLOR_CONSTRUCTOR_INIT_REGEX = Regex(
+        """^(?:BorderStroke|Brush\s*\.|TextStyle|SpanStyle|ParagraphStyle|AnnotatedString|buildAnnotatedString|ColorFilter\s*\.|Shadow|PathEffect\s*\.|Stroke|Fill|ButtonDefaults\s*\.|OutlinedButtonDefaults\s*\.|TextButtonDefaults\s*\.|CardDefaults\s*\.|SwitchDefaults\s*\.|CheckboxDefaults\s*\.|RadioButtonDefaults\s*\.|SliderDefaults\s*\.|TextFieldDefaults\s*\.|OutlinedTextFieldDefaults\s*\.|NavigationBarItemDefaults\s*\.|NavigationRailItemDefaults\s*\.|IconButtonDefaults\s*\.|FilterChipDefaults\s*\.|AssistChipDefaults\s*\.|InputChipDefaults\s*\.|SuggestionChipDefaults\s*\.|listOf|mutableListOf|setOf|mutableSetOf|mapOf|mutableMapOf|arrayOf|Pair|Triple)\b""",
+    )
+    private val NON_COLOR_FACTORY_INIT_REGEX = Regex(
+        """^(?:parse[A-Z][A-Za-z0-9_]*|build[A-Z][A-Za-z0-9_]*|format[A-Z][A-Za-z0-9_]*)\s*\(""",
+    )
+    private val COLOR_TYPE_NAMES: Set<String> = setOf(
+        "Color",
+        "Color?",
+        "androidx.compose.ui.graphics.Color",
+        "androidx.compose.ui.graphics.Color?",
     )
     private val FUN_DECL_REGEX = Regex(
         """(?m)^[ \t]*(?:(?:public|internal|private|inline|override|suspend)\s+)*fun\s+(?:<[^>]+>\s+)?(?:([A-Za-z0-9_.]+)\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\(""",
@@ -158,6 +252,81 @@ object FrostedCalibrationScanner {
         return violations
     }
 
+    fun loadRatchetManifest(repoRoot: File = UiSourceRootManifest.resolveRepoRoot()): RatchetManifest {
+        val manifestFile = File(repoRoot, RATCHET_MANIFEST_REL_PATH)
+        check(manifestFile.isFile) {
+            "Could not locate $RATCHET_MANIFEST_REL_PATH under ${repoRoot.absolutePath}"
+        }
+        return parseRatchetManifest(manifestFile.readText(Charsets.UTF_8))
+    }
+
+    fun parseRatchetManifest(rawJson: String): RatchetManifest {
+        val root = Json.parseToJsonElement(rawJson).jsonObject
+        val schemaVersion = (root[SCHEMA_VERSION_KEY] as? JsonPrimitive)?.intOrNull
+            ?: error("Manifest $RATCHET_MANIFEST_REL_PATH missing integer '$SCHEMA_VERSION_KEY'")
+        check(schemaVersion == 1) {
+            "Unsupported $RATCHET_MANIFEST_REL_PATH schema_version=$schemaVersion (expected 1)"
+        }
+        fun parseCaps(key: String): Map<String, Int> {
+            val obj = root[key]?.jsonObject
+                ?: error("Manifest $RATCHET_MANIFEST_REL_PATH missing '$key' object")
+            val caps = LinkedHashMap<String, Int>()
+            for ((path, value) in obj) {
+                val count = (value as? JsonPrimitive)?.intOrNull
+                    ?: error("Manifest '$key' entry '$path' must be an integer, got: $value")
+                caps[path.replace('\\', '/')] = count
+            }
+            return caps
+        }
+        return RatchetManifest(
+            schemaVersion = schemaVersion,
+            outerColorSchemeCaptureCaps = parseCaps(OUTER_COLOR_SCHEME_CAPS_KEY),
+            aliasedOuterColorCaptureCaps = parseCaps(ALIASED_OUTER_COLOR_CAPS_KEY),
+        )
+    }
+
+    fun evaluateRatchet(
+        label: String,
+        violations: List<Violation>,
+        recordedCaps: Map<String, Int>,
+        existingRepoRelativePaths: Set<String>? = null,
+    ): RatchetEvaluation {
+        val byFile = violations.groupBy { it.filePath }
+        val unlisted = LinkedHashMap<String, List<Violation>>()
+        val exceeded = LinkedHashMap<String, Pair<Int, List<Violation>>>()
+        val stale = LinkedHashMap<String, Pair<Int, Int>>()
+        val invalid = mutableListOf<String>()
+
+        for ((path, cap) in recordedCaps.toSortedMap()) {
+            if (cap <= 0) {
+                invalid += "$path has non-positive cap=$cap; remove zero/negative entries from $RATCHET_MANIFEST_REL_PATH"
+                continue
+            }
+            if (existingRepoRelativePaths != null && path !in existingRepoRelativePaths) {
+                invalid += "$path is listed in $RATCHET_MANIFEST_REL_PATH (cap=$cap) but was not found in scanned UI roots"
+                continue
+            }
+            val actualItems = byFile[path].orEmpty()
+            val actualCount = actualItems.size
+            when {
+                actualCount > cap -> exceeded[path] = cap to actualItems
+                actualCount < cap -> stale[path] = cap to actualCount
+            }
+        }
+        for ((path, actualItems) in byFile.toSortedMap()) {
+            if (path !in recordedCaps) {
+                unlisted[path] = actualItems
+            }
+        }
+        return RatchetEvaluation(
+            label = label,
+            unlistedViolations = unlisted,
+            exceededCaps = exceeded,
+            staleCaps = stale,
+            invalidCapEntries = invalid,
+        )
+    }
+
     fun scanOuterColorSchemeCapturesDirectories(
         mainRoots: List<File> = resolveMainKotlinRoots(),
         includeOnContainerTokens: Boolean = false,
@@ -168,6 +337,49 @@ object FrostedCalibrationScanner {
                 filePath = relativePath,
                 source = file.readText(),
                 includeOnContainerTokens = includeOnContainerTokens,
+            )
+        }
+        return violations
+    }
+
+    fun scanOuterColorSchemeCapturesRepoRelative(
+        repoRoot: File = UiSourceRootManifest.resolveRepoRoot(),
+        mainRoots: List<File> = resolveMainKotlinRoots(repoRoot),
+        includeOnContainerTokens: Boolean = true,
+    ): List<Violation> {
+        val violations = mutableListOf<Violation>()
+        for ((repoRelativePath, file) in UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, mainRoots)) {
+            violations += scanOuterColorSchemeCapturesSource(
+                filePath = repoRelativePath,
+                source = file.readText(),
+                includeOnContainerTokens = includeOnContainerTokens,
+            )
+        }
+        return violations
+    }
+
+    fun scanAliasedOuterColorCapturesDirectories(
+        mainRoots: List<File> = resolveMainKotlinRoots(),
+    ): List<Violation> {
+        val violations = mutableListOf<Violation>()
+        for ((relativePath, file) in UiSourceRootManifest.listKotlinFiles(mainRoots)) {
+            violations += scanAliasedOuterColorCapturesSource(
+                filePath = relativePath,
+                source = file.readText(),
+            )
+        }
+        return violations
+    }
+
+    fun scanAliasedOuterColorCapturesRepoRelative(
+        repoRoot: File = UiSourceRootManifest.resolveRepoRoot(),
+        mainRoots: List<File> = resolveMainKotlinRoots(repoRoot),
+    ): List<Violation> {
+        val violations = mutableListOf<Violation>()
+        for ((repoRelativePath, file) in UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, mainRoots)) {
+            violations += scanAliasedOuterColorCapturesSource(
+                filePath = repoRelativePath,
+                source = file.readText(),
             )
         }
         return violations
@@ -624,6 +836,8 @@ object FrostedCalibrationScanner {
             val initEnd = findInitializerEnd(sanitized, firstNonWs, enclosing.end)
             if (initEnd <= firstNonWs) continue
             val initText = sanitized.substring(firstNonWs, initEnd)
+            val declaredType = declMatch.groups[2]?.value?.trim()
+            if (isNonColorLocalDeclaration(declaredType, initText)) continue
 
             val inScopeCsVars = colorSchemeDecls
                 .filter { csDecl ->
@@ -723,6 +937,27 @@ object FrostedCalibrationScanner {
             }
         }
         return violations
+    }
+
+    private fun isNonColorLocalDeclaration(
+        declaredType: String?,
+        initText: String,
+    ): Boolean {
+        if (!declaredType.isNullOrBlank()) {
+            val normalizedType = declaredType.replace(Regex("""\s+"""), "")
+            if (normalizedType !in COLOR_TYPE_NAMES) {
+                return true
+            }
+        }
+        val trimmedInit = initText.trimStart()
+        if (NON_COLOR_INIT_CONTENT_REGEX.containsMatchIn(trimmedInit) ||
+            MODIFIER_VAR_CHAIN_INIT_REGEX.containsMatchIn(trimmedInit) ||
+            NON_COLOR_CONSTRUCTOR_INIT_REGEX.containsMatchIn(trimmedInit) ||
+            NON_COLOR_FACTORY_INIT_REGEX.containsMatchIn(trimmedInit)
+        ) {
+            return true
+        }
+        return false
     }
 
     private fun findInitializerEnd(
