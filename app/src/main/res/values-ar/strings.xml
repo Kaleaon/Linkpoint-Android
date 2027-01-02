@@ -2119,6 +2119,7 @@
     <string name="voice_error_missing_voice_capability">الصوت غير مدعوم في هذه المنطقة. انتقل إلى منطقة تدعم الصوت وحاول مرة أخرى.</string>
     <string name="voice_error_no_active_call">لا توجد مكالمة صوتية نشطة متاحة. ابدأ مكالمة أو اقبلها وحاول مرة أخرى.</string>
     <string name="voice_error_no_active_session">لا توجد قناة صوتية نشطة متصلة. انضم إلى قناة صوتية أولاً وحاول مرة أخرى.</string>
+    <string name="voice_error_rlva_restricted">المكالمات الصوتية محظورة بسبب قيد RLVa نشط.</string>
     <string name="voice_error_signaling_http">فشل إرسال إشارة الصوت (HTTP %1$d). انتظر لحظة وحاول مرة أخرى.</string>
     <string name="voice_error_signaling_network">فشل إرسال إشارة الصوت. تحقق من اتصالك وحاول مرة أخرى.</string>
     <string name="voice_incoming_call_title">نداء صوتي وارد</string>

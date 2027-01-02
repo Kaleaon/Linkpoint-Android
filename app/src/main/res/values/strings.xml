@@ -1877,6 +1877,7 @@
     <string name="voice_error_missing_voice_capability">Voice is not supported in this region. Move to a voice-enabled region and try again.</string>
     <string name="voice_error_no_active_call">No active voice call is available. Start or accept a call and try again.</string>
     <string name="voice_error_no_active_session">No active voice channel is connected. Join a voice channel first and try again.</string>
+    <string name="voice_error_rlva_restricted">Voice calls are blocked by an active RLVa restriction.</string>
     <string name="voice_error_signaling_http">Voice signaling failed (HTTP %1$d). Wait a moment and try again.</string>
     <string name="voice_error_signaling_network">Voice signaling failed. Check your connection and try again.</string>
     <string name="voice_incoming_call_title">Incoming voice call</string>

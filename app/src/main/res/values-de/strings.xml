@@ -1875,6 +1875,7 @@
     <string name="voice_error_missing_voice_capability">Sprache wird in dieser Region nicht unterstützt. Wechsle in eine Region mit Sprachfunktion und versuche es erneut.</string>
     <string name="voice_error_no_active_call">Kein aktiver Sprachanruf verfügbar. Starte oder nimm einen Anruf an und versuche es erneut.</string>
     <string name="voice_error_no_active_session">Kein aktiver Sprachkanal verbunden. Tritt zuerst einem Sprachkanal bei und versuche es erneut.</string>
+    <string name="voice_error_rlva_restricted">Sprachanrufe sind durch eine aktive RLVa-Einschränkung blockiert.</string>
     <string name="voice_error_signaling_http">Sprachsignalisierung fehlgeschlagen (HTTP %1$d). Warte kurz und versuche es erneut.</string>
     <string name="voice_error_signaling_network">Sprachsignalisierung fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.</string>
     <string name="voice_incoming_call_title">Eingehender Sprachanruf</string>
