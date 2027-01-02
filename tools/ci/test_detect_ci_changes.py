@@ -3202,6 +3202,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             [
                 "gradle-build-cache-v2-${{ runner.os }}-app-build-",
                 "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                "gradle-build-cache-v2-${{ runner.os }}-lib-debug-",
                 "gradle-build-cache-v2-${{ runner.os }}-core-",
             ],
         )
@@ -3326,10 +3327,12 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         detect_job = jobs.get("detect-changes", {})
         self.assertEqual(detect_job.get("name"), "Detect Changes")
         self.assertNotIn("if", detect_job)
-        guardrails_job = jobs.get("repo-guardrails", {})
-        self.assertEqual(guardrails_job.get("name"), "Repo Guardrails")
-        self.assertNotIn("if", guardrails_job)
-        root_steps = detect_job.get("steps", []) + guardrails_job.get("steps", [])
+        self.assertNotIn("repo-guardrails", jobs)
+        root_steps = detect_job.get("steps", [])
+        self.assertTrue(
+            any("tools/ci/check_repo_guardrails.sh" in str(step.get("run") or "") for step in root_steps),
+            "Expected detect-changes to run tools/ci/check_repo_guardrails.sh",
+        )
         root_helper_steps = [
             step
             for step in root_steps
@@ -3478,10 +3481,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertEqual(
             jobs["benchmarks"].get("needs"),
-            [
-                "detect-changes",
-                *fast_wave_needs,
-            ],
+            ["detect-changes", *fast_wave_needs],
         )
         self.assertEqual(
             jobs["benchmarks"].get("if"),
@@ -3513,6 +3513,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             "${{ needs.detect-changes.outputs.app == 'true' }}",
         )
         self.assertEqual(
+            verify_gate_env.get("RUN_LIB_COMPILE_DEBUG"),
+            "${{ needs.detect-changes.outputs.app == 'true' }}",
+        )
+        self.assertEqual(
             verify_gate_env.get("RUN_APP_COMPILE_DEBUG"),
             "${{ needs.detect-changes.outputs.app == 'true' }}",
         )
@@ -3525,6 +3529,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             "${{ needs.detect-changes.outputs.app == 'true' }}",
         )
         verify_gate_runs = "\n".join(str(step.get("run") or "") for step in verify_gate_steps)
+        self.assertIn('check_job "lib-compile-debug"', verify_gate_runs)
         self.assertIn('check_job "app-compile-debug"', verify_gate_runs)
         self.assertIn('check_job "app-checks"', verify_gate_runs)
         self.assertIn('check_job "lib-unit-tests"', verify_gate_runs)

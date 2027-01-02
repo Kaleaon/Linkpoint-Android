@@ -137,4 +137,42 @@ class Hud2dSnapGridOverlayKeepOutTest {
             )
         }
     }
+
+    @Test
+    fun deflectedGhostAndSnapContrastTokensMeetStandardAndHighContrastFloorsOverBlackAndWhite() {
+        val layout = LayoutPacks.CYBERPUNK
+        for (highContrast in listOf(false, true)) {
+            val minRatio = ColorContrast.chromeFloor(highContrast)
+            for (palette in Palettes.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, layout, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, layout, scheme, highContrast = highContrast)
+                val colors = resolveHud2dSnapGridContrastColors(scheme, extra, highContrast = highContrast)
+
+                val pairs = listOf(
+                    "deflectedRawGhost" to (colors.deflectedRawGhost to colors.deflectedRawGhostHalo),
+                    "deflectedSnap" to (colors.deflectedSnap to colors.deflectedSnapHalo),
+                )
+                for ((name, pair) in pairs) {
+                    val (stroke, halo) = pair
+                    for ((backdropName, backdrop) in listOf("black" to ColorContrast.BLACK, "white" to ColorContrast.WHITE)) {
+                        val haloComp = ColorContrast.compositeOver(halo, backdrop)
+                        val strokeComp = ColorContrast.compositeOver(stroke, haloComp)
+                        val fgVsHalo = ColorContrast.contrastRatio(strokeComp, haloComp)
+                        val bestVsBackdrop = maxOf(
+                            ColorContrast.contrastRatio(strokeComp, backdrop),
+                            ColorContrast.contrastRatio(haloComp, backdrop),
+                        )
+                        assertTrue(
+                            "${palette.key} $name ($backdropName, hc=$highContrast): fg vs halo ($fgVsHalo) < $minRatio",
+                            fgVsHalo >= minRatio - 0.05,
+                        )
+                        assertTrue(
+                            "${palette.key} $name ($backdropName, hc=$highContrast): pair vs $backdropName ($bestVsBackdrop) < $minRatio",
+                            bestVsBackdrop >= minRatio - 0.05,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
