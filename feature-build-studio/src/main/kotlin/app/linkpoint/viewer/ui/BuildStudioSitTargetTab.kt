@@ -437,7 +437,6 @@ fun BuildStudioSitTargetTab(
                     val monoFont = LocalLinkpointLook.current.monoFontFamily
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
-                        embeddedInAccordion = true,
                         containerColor = cs.surfaceContainerLowest,
                         modifier = Modifier
                             .fillMaxWidth()
