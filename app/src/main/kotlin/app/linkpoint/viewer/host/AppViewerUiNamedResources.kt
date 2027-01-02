@@ -239,6 +239,7 @@ internal object AppViewerUiNamedResources {
         "world_oxp_import_failed_summary" -> R.plurals.world_oxp_import_failed_summary
         "world_parcel_highlight_banner_default" -> R.plurals.world_parcel_highlight_banner_default
         "world_parcel_highlight_banner_label_objects" -> R.plurals.world_parcel_highlight_banner_label_objects
+        "world_poser_modified_badge_legend" -> R.plurals.world_poser_modified_badge_legend
         "world_script_debug_line_count" -> R.plurals.world_script_debug_line_count
         "blacklist_summary_permanent_count" -> R.plurals.blacklist_summary_permanent_count
         "bom_layer_clear_slot_confirm_message" -> R.plurals.bom_layer_clear_slot_confirm_message

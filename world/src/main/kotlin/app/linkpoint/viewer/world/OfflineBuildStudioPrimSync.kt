@@ -343,3 +343,31 @@ internal fun <F> syncUploadedStudioPrimsInPlace(
         rebuiltPrimCount = rebuiltPrimCount,
     )
 }
+
+/**
+ * Pure-Kotlin upload dispatcher for Offline Build Studio prim faces:
+ * - Static prims (`isFlexible == false`) pack all visible non-degenerate faces into a single
+ *   consolidated GPU buffer upload via [uploadConsolidated].
+ * - Flexible prims (`isFlexible == true`) retain per-face uploads via [uploadPerFace] so
+ *   in-place vertex updates via `Geometry.updateVertices` never mutate a shared buffer.
+ */
+internal fun <F> uploadStudioPrimFaces(
+    meshFaces: List<MeshFace>,
+    isFlexible: Boolean,
+    uploadConsolidated: (List<MeshFace>) -> List<F>,
+    uploadPerFace: (MeshFace) -> F,
+): List<F> {
+    if (meshFaces.isEmpty()) return emptyList()
+    return if (isFlexible) {
+        meshFaces.map(uploadPerFace)
+    } else {
+        uploadConsolidated(meshFaces)
+    }
+}
+
+/**
+ * Returns `true` when [gpuFace] owns a dedicated vertex buffer that can safely be rewritten at
+ * byte offset 0 by `Geometry.updateVertices`, and `false` for consolidated multi-face slices
+ * (`hasSharedBuffer == true`) so callers fall back cleanly to single-prim rebuild.
+ */
+internal fun canUpdateStudioFaceVerticesInPlace(hasSharedBuffer: Boolean): Boolean = !hasSharedBuffer

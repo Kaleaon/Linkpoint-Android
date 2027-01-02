@@ -3478,7 +3478,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertEqual(
             jobs["benchmarks"].get("needs"),
-            ["detect-changes", *fast_wave_needs],
+            [
+                "detect-changes",
+                *fast_wave_needs,
+            ],
         )
         self.assertEqual(
             jobs["benchmarks"].get("if"),

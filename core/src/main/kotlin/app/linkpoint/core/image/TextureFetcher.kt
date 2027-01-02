@@ -299,7 +299,7 @@ class TextureFetcher(
         highPriority: Boolean = false,
         distantOrPressured: Boolean = false,
     ): TexturePixelFormat = if (usage.isTangentNormalMap) {
-        if (hasAlpha && !usage.isLuminanceBump) TexturePixelFormat.RGBA8 else TexturePixelFormat.RG8
+        if (hasAlpha && !usage.isLuminanceBump) TexturePixelFormat.RGBA8 else profile.normalMapFormat
     } else {
         profile.formatFor(
             hasAlpha = hasAlpha,
