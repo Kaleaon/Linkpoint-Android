@@ -173,6 +173,7 @@ enum class StereoPreviewSummaryKey {
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
+    GOVERNOR_CONSERVE,
     ENABLED,
     DISABLED,
 }
@@ -727,6 +728,7 @@ data class GraphicsControlCapabilities(
         batterySaverEnabled -> StereoPreviewSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> StereoPreviewSummaryKey.THERMAL_THROTTLING
         !tierPolicy.allowStereoPreview -> StereoPreviewSummaryKey.CONSTRAINED_TIER
+        governorBudgetTier == BudgetTier.CONSERVE -> StereoPreviewSummaryKey.GOVERNOR_CONSERVE
         rawEnabled -> StereoPreviewSummaryKey.ENABLED
         else -> StereoPreviewSummaryKey.DISABLED
     }
@@ -1036,11 +1038,15 @@ fun resolveGraphicsControlCapabilities(
         else -> null
     }
 
-    val stereoPreviewEnabled = !effectiveBatterySaver && !thermalProtectionActive && tierPolicy.allowStereoPreview
+    val stereoPreviewEnabled = !effectiveBatterySaver &&
+        !thermalProtectionActive &&
+        tierPolicy.allowStereoPreview &&
+        !governorConserveActive
     val stereoPreviewBadgeKey = when {
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         !tierPolicy.allowStereoPreview -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        governorConserveActive -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
         else -> null
     }
 
