@@ -292,6 +292,91 @@ class SwissHighContrastHairlineAndFloaterRuleRobolectricTest {
     }
 
     @Test
+    fun swissShadedDesktopFloaterRuleHeaderOmitsDuplicateBottomRule() {
+        var highContrast by mutableStateOf(false)
+        var capturedActiveChrome: ResolvedFloaterChrome? = null
+        var capturedInactiveChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("material_design_light"),
+                layout = LayoutPacks.SWISS,
+                highContrastOverride = highContrast,
+            ) {
+                val look = LocalLinkpointLook.current
+                capturedActiveChrome = look.resolveFloaterChrome(isActive = true, isShaded = true)
+                capturedInactiveChrome = look.resolveFloaterChrome(isActive = false, isShaded = true)
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "swiss_rule_shaded_active",
+                        title = "Shaded Active Floater",
+                        rect = LpRect(40, 40, 360, 240),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 2,
+                        isFocused = true,
+                        shaded = true,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Active body", modifier = Modifier.testTag("swiss_shaded_active_body"))
+                    }
+                    FloaterWindowFrame(
+                        panelId = "swiss_rule_shaded_inactive",
+                        title = "Shaded Inactive Floater",
+                        rect = LpRect(440, 40, 360, 240),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = false,
+                        shaded = true,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Inactive body", modifier = Modifier.testTag("swiss_shaded_inactive_body"))
+                    }
+                }
+            }
+        }
+
+        for (hc in listOf(false, true)) {
+            composeRule.runOnIdle { highContrast = hc }
+            composeRule.waitForIdle()
+
+            val activeChrome = requireNotNull(capturedActiveChrome)
+            val inactiveChrome = requireNotNull(capturedInactiveChrome)
+            assertEquals(DesktopHeaderStyle.RULE, activeChrome.headerStyle)
+            assertEquals(DesktopHeaderStyle.RULE, inactiveChrome.headerStyle)
+            assertEquals(0.dp, resolveRuleHeaderStrokeWidth(isActive = true, highContrast = hc, shaded = true))
+            assertEquals(0.dp, resolveRuleHeaderStrokeWidth(isActive = false, highContrast = hc, shaded = true))
+
+            composeRule.onNodeWithTag("swiss_shaded_active_body").assertDoesNotExist()
+            composeRule.onNodeWithTag("swiss_shaded_inactive_body").assertDoesNotExist()
+
+            for (tag in listOf("floater_titlebar_swiss_rule_shaded_active", "floater_titlebar_swiss_rule_shaded_inactive")) {
+                val modifiers = composeRule.onNodeWithTag(tag)
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                    .layoutInfo
+                    .getModifierInfo()
+                    .map { it.modifier.toString() }
+                assertFalse(
+                    "Shaded RULE titlebar ($tag, highContrast=$hc) must omit drawBehind bottom rule: $modifiers",
+                    modifiers.any { it.contains("DrawBehindElement") },
+                )
+            }
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
     fun swissDesktopBars_renderSingleEdgeHairlinesAndScaleFrom1dpTo2dpInHighContrast() {
         var highContrast by mutableStateOf(false)

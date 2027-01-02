@@ -14,6 +14,7 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
+import java.nio.file.Files
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.Random
@@ -411,5 +412,115 @@ class ResidentVaultCodecTest {
         val outFile = File(tempFolder.root, name)
         outFile.writeBytes(prefix + ciphertext)
         return outFile
+    }
+
+    @Test
+    fun stagingAccountingReclaimsOldestFirstAndSkipsNonMatchingAndSymlinks() {
+        val stagingDir = tempFolder.newFolder("vault_staging_reclaim")
+        val externalTarget = tempFolder.newFile("external_target.bin").apply {
+            writeBytes(ByteArray(500) { 9 })
+        }
+
+        val oldestExport = File(stagingDir, "vault_export_old.zip.tmp").apply {
+            writeBytes(ByteArray(100) { 1 })
+            assertTrue(setLastModified(1_000L))
+        }
+        val middleRestoreDir = File(stagingDir, "vault_restore_mid").apply {
+            assertTrue(mkdirs())
+        }
+        val middleRestoreFile = File(middleRestoreDir, "extracted/store.json").apply {
+            assertTrue(parentFile?.mkdirs() == true)
+            writeBytes(ByteArray(200) { 2 })
+            assertTrue(setLastModified(2_000L))
+        }
+        val newerInspect = File(stagingDir, "vault_inspect_new.zip.tmp").apply {
+            writeBytes(ByteArray(300) { 3 })
+            assertTrue(setLastModified(3_000L))
+        }
+        val newestAutoBackupDir = File(stagingDir, "autobackup_restore_newest").apply {
+            assertTrue(mkdirs())
+        }
+        val newestAutoBackupFile = File(newestAutoBackupDir, "decrypted.zip").apply {
+            writeBytes(ByteArray(400) { 4 })
+            assertTrue(setLastModified(4_000L))
+        }
+        val unrelated = File(stagingDir, "unrelated_cache.tmp").apply {
+            writeBytes(ByteArray(700) { 5 })
+        }
+        val symlinkFile = File(stagingDir, "vault_export_symlink.zip.tmp")
+        val _ = Files.createSymbolicLink(symlinkFile.toPath(), externalTarget.toPath())
+
+        // Accounting includes only managed non-symlink staging files (100 + 200 + 300 + 400 = 1000).
+        assertEquals(1_000L, ResidentVaultCodec.stagedBytesUsed(stagingDir))
+
+        // Partial reclamation frees oldest files first and prunes now-empty restore dir.
+        val partial = ResidentVaultCodec.reclaimStaleBytes(stagingDir, bytesToFree = 250L)
+        assertEquals(2, partial.filesRemoved)
+        assertEquals(300L, partial.bytesFreed)
+        assertFalse(oldestExport.exists())
+        assertFalse(middleRestoreFile.exists())
+        assertFalse("Empty vault_restore dir should be pruned", middleRestoreDir.exists())
+        assertTrue(newerInspect.exists())
+        assertTrue(newestAutoBackupFile.exists())
+        assertTrue("Unrelated file must be preserved", unrelated.exists())
+        assertTrue("Symlink target must be preserved", externalTarget.exists())
+        assertTrue("Symlink itself must be skipped", Files.isSymbolicLink(symlinkFile.toPath()))
+        assertEquals(700L, ResidentVaultCodec.stagedBytesUsed(stagingDir))
+
+        // Cleanup sweeps remaining orphans and empty staging dirs.
+        val swept = ResidentVaultCodec.cleanupStaleFiles(stagingDir)
+        assertEquals(2, swept)
+        assertFalse(newerInspect.exists())
+        assertFalse(newestAutoBackupDir.exists())
+        assertEquals(0L, ResidentVaultCodec.stagedBytesUsed(stagingDir))
+        assertTrue(unrelated.exists())
+        assertTrue(externalTarget.exists())
+    }
+
+    @Test
+    fun stagingCleanupPreservesInFlightFilesAndDirectoriesAndSweepsOrphans() {
+        val stagingDir = tempFolder.newFolder("vault_staging_inflight")
+        val activeExport = File(stagingDir, "vault_export_active.zip.tmp").apply {
+            writeBytes(ByteArray(150) { 1 })
+            assertTrue(setLastModified(1_000L))
+        }
+        val activeRestoreDir = File(stagingDir, "vault_restore_active").apply {
+            assertTrue(mkdirs())
+        }
+        val activeRestoreFile = File(activeRestoreDir, "decrypted.zip").apply {
+            writeBytes(ByteArray(250) { 2 })
+            assertTrue(setLastModified(1_500L))
+        }
+        val orphanInspect = File(stagingDir, "vault_inspect_orphan.zip.tmp").apply {
+            writeBytes(ByteArray(120) { 3 })
+            assertTrue(setLastModified(2_000L))
+        }
+
+        ResidentVaultCodec.registerInFlightStagingPathForTesting(activeExport)
+        ResidentVaultCodec.registerInFlightStagingPathForTesting(activeRestoreDir)
+        try {
+            assertEquals(520L, ResidentVaultCodec.stagedBytesUsed(stagingDir))
+
+            val reclaimed = ResidentVaultCodec.reclaimStaleBytes(stagingDir, bytesToFree = 10_000L)
+            assertEquals(1, reclaimed.filesRemoved)
+            assertEquals(120L, reclaimed.bytesFreed)
+            assertFalse(orphanInspect.exists())
+            assertTrue("In-flight export temp zip must be preserved", activeExport.exists())
+            assertTrue("In-flight restore directory must be preserved", activeRestoreDir.exists())
+            assertTrue("File inside in-flight restore directory must be preserved", activeRestoreFile.exists())
+
+            assertEquals(0, ResidentVaultCodec.cleanupStaleFiles(stagingDir))
+            assertTrue(activeExport.exists())
+            assertTrue(activeRestoreFile.exists())
+        } finally {
+            ResidentVaultCodec.unregisterInFlightStagingPathForTesting(activeExport)
+            ResidentVaultCodec.unregisterInFlightStagingPathForTesting(activeRestoreDir)
+        }
+
+        val sweptAfterRelease = ResidentVaultCodec.cleanupStaleFiles(stagingDir)
+        assertEquals(2, sweptAfterRelease)
+        assertFalse(activeExport.exists())
+        assertFalse(activeRestoreDir.exists())
+        assertEquals(0L, ResidentVaultCodec.stagedBytesUsed(stagingDir))
     }
 }
