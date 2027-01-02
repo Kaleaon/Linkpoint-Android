@@ -26,7 +26,9 @@ data class ObservedObjectMediaState(
 )
 
 /** Cohesive internal media state holder owned by [ViewerSession]. */
-internal class ViewerSessionMediaState {
+internal class ViewerSessionMediaState(
+    session: ViewerSession,
+) {
     val voiceRegionEntryGeneration = java.util.concurrent.atomic.AtomicLong(0L)
     val _soundEvents = MutableSharedFlow<app.linkpoint.core.audio.SoundEvent>(extraBufferCapacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val _parcelMedia = MutableStateFlow<ParcelMedia?>(null)
@@ -41,7 +43,7 @@ internal class ViewerSessionMediaState {
     val mediaFetchJobs = ConcurrentHashMap<UUID, Job>()
 
     /** Failed-fetch cooldown per object, so a dead cap does not retry on every object batch. */
-    val mediaFetchCooldownUntil = ConcurrentHashMap<UUID, Long>()
+    val mediaFetchCooldownUntil = SynchronizedLruMap<UUID, Long>(session.tierDefaults.mediaFetchCooldownUntilCap)
 
     /** Playback impls, one per (object full id, face index) with media (design §6, Phase 5 playback). */
     val mediaImpls = ConcurrentHashMap<Pair<UUID, Int>, MediaImplState>()
@@ -71,7 +73,8 @@ internal class ViewerSessionMediaState {
      */
     val unknownStreamingMethods = mutableSetOf<Int>()
     val immediateAgentUpdateWake = AtomicBoolean(false)
-    val lastFetchedMediaVersion = ConcurrentHashMap<UUID, app.linkpoint.core.scene.MediaVersion>()
+    val lastFetchedMediaVersion =
+        SynchronizedLruMap<UUID, app.linkpoint.core.scene.MediaVersion>(session.tierDefaults.lastFetchedMediaVersionCap)
 }
 
 internal val ViewerSession.voiceRegionEntryGeneration get() = mediaState.voiceRegionEntryGeneration

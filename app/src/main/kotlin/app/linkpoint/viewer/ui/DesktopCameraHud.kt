@@ -173,6 +173,7 @@ internal fun DesktopCameraHud(
     val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
     val isStargateCommand = layout.navChrome == NavChrome.STARGATE_COMMAND
     val isArtDeco = layout.navChrome == NavChrome.LEFT_RAIL
+    val isSwissGrid = layout.navChrome == NavChrome.SWISS_GRID
     val showLcarsSweep = hudChrome.showElbowBar
     val lcarsSweepColors = if (showLcarsSweep) {
         resolveLcarsDesktopSweepColors(
@@ -452,6 +453,15 @@ internal fun DesktopCameraHud(
                     showSteppedTicks = true,
                     surfaceBackground = look.viewportOverlaySurface,
                     modifier = Modifier.testTag("desktop_camera_hud_art_deco_divider"),
+                )
+            } else if (isSwissGrid) {
+                ThemedHorizontalDivider(
+                    thickness = resolveHighContrastShellRuleWidth(
+                        layoutBorderWidth = layout.borderWidth,
+                        controlBorderWidth = look.controlBorderWidth,
+                    ),
+                    surfaceColor = look.viewportOverlaySurface,
+                    modifier = Modifier.testTag("desktop_camera_hud_swiss_divider"),
                 )
             }
 

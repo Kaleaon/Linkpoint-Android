@@ -17,7 +17,10 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.Received
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.MediaVersion
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.tools.ParsedLandmarkAsset
 import app.linkpoint.core.tools.ResolvedLandmark
 import kotlinx.coroutines.cancel
@@ -32,6 +35,8 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.SocketAddress
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Behavioral tests verifying tier-scaled LRU bounds, [ViewerSession.trimNavigationCaches],
@@ -45,6 +50,8 @@ class SessionCacheBoundsAndTrimTest {
     private class MinimalSessionSim : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 150 }
         val agent: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val avatarPropertiesRequests = CopyOnWriteArrayList<UUID>()
+        val avatarPropertiesSignal = TestSignal()
 
         @Volatile private var running = true
 
@@ -96,6 +103,14 @@ class SessionCacheBoundsAndTrimTest {
                                 true,
                             ),
                         )
+                    }
+
+                    Msg.AvatarPropertiesRequest -> {
+                        val reader = WireReader(pkt.body)
+                        val _ = reader.uuid()
+                        val _ = reader.uuid()
+                        val _ = avatarPropertiesRequests.add(reader.uuid())
+                        avatarPropertiesSignal.signal()
                     }
 
                     Msg.LogoutRequest -> {
@@ -978,6 +993,369 @@ class SessionCacheBoundsAndTrimTest {
                 assertTrue("Live self legacy name must survive AGGRESSIVE trim", selfId in session.knownNames.value)
                 assertTrue("Live nearby legacy name must survive AGGRESSIVE trim", nearbyId in session.knownNames.value)
                 assertTrue("Active group name must survive AGGRESSIVE trim", activeGroupId in session.knownGroupNames.value)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `radar age, collision cooldown, and object media maps enforce LRU caps and shrink on applyDeviceTier downgrade`() = runBlocking {
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+
+        MinimalSessionSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(
+                http = FakeSessionHttp(),
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                deviceTier = DeviceTier.STANDARD,
+            )
+            try {
+                session.connect(login(sim))
+
+                assertEquals(standard.avatarAgeDaysCacheCap, session.currentAvatarAgeDaysCacheCap)
+                assertEquals(standard.avatarAgeRequestedIdsCap, session.currentAvatarAgeRequestedIdsCap)
+                assertEquals(standard.meanCollisionCooldownsCap, session.currentMeanCollisionCooldownsCap)
+                assertEquals(standard.lastFetchedMediaVersionCap, session.currentLastFetchedMediaVersionCap)
+                assertEquals(standard.mediaFetchCooldownUntilCap, session.currentMediaFetchCooldownUntilCap)
+
+                for (i in 1..(constrained.avatarAgeDaysCacheCap + 40)) {
+                    session.avatarAgeDaysCache[UUID(0x9100L, i.toLong())] = i
+                }
+                synchronized(session.avatarAgeRequestLock) {
+                    for (i in 1..(constrained.avatarAgeRequestedIdsCap + 40)) {
+                        val id = UUID(0x9200L, i.toLong())
+                        val _ = session.avatarAgeRequestedIds.add(id)
+                        session.avatarAgePendingQueue.addLast(id)
+                    }
+                }
+                for (i in 1..(constrained.meanCollisionCooldownsCap + 40)) {
+                    session.meanCollisionCooldowns[UUID(0x9300L, i.toLong()) to 1] = 10_000L + i
+                }
+                for (i in 1..(constrained.lastFetchedMediaVersionCap + 40)) {
+                    session.lastFetchedMediaVersion[UUID(0x9400L, i.toLong())] = MediaVersion(i.toLong(), sim.agent)
+                }
+                for (i in 1..(constrained.mediaFetchCooldownUntilCap + 40)) {
+                    session.mediaFetchCooldownUntil[UUID(0x9500L, i.toLong())] = 50_000L + i
+                }
+
+                // Downgrade live session to CONSTRAINED -> all 5 collections and pending queue shrink immediately.
+                session.applyDeviceTier(DeviceTier.CONSTRAINED)
+
+                assertEquals(constrained.avatarAgeDaysCacheCap, session.currentAvatarAgeDaysCacheCap)
+                assertEquals(constrained.avatarAgeRequestedIdsCap, session.currentAvatarAgeRequestedIdsCap)
+                assertEquals(constrained.meanCollisionCooldownsCap, session.currentMeanCollisionCooldownsCap)
+                assertEquals(constrained.lastFetchedMediaVersionCap, session.currentLastFetchedMediaVersionCap)
+                assertEquals(constrained.mediaFetchCooldownUntilCap, session.currentMediaFetchCooldownUntilCap)
+
+                assertEquals(constrained.avatarAgeDaysCacheCap, session.avatarAgeDaysCache.size)
+                assertEquals(constrained.avatarAgeRequestedIdsCap, session.avatarAgeRequestedIds.size)
+                assertEquals(
+                    constrained.avatarAgeRequestedIdsCap,
+                    synchronized(session.avatarAgeRequestLock) { session.avatarAgePendingQueue.size },
+                )
+                assertEquals(constrained.meanCollisionCooldownsCap, session.meanCollisionCooldowns.size)
+                assertEquals(constrained.lastFetchedMediaVersionCap, session.lastFetchedMediaVersion.size)
+                assertEquals(constrained.mediaFetchCooldownUntilCap, session.mediaFetchCooldownUntil.size)
+
+                // Inserting past CONSTRAINED cap evicts oldest (LRU) entry automatically.
+                val extraAgeId = UUID(0x9100L, 999_999L)
+                session.avatarAgeDaysCache[extraAgeId] = 42
+                assertEquals(constrained.avatarAgeDaysCacheCap, session.avatarAgeDaysCache.size)
+                assertTrue(session.avatarAgeDaysCache.containsKey(extraAgeId))
+
+                val extraReqId = UUID(0x9200L, 999_999L)
+                val _ = session.avatarAgeRequestedIds.add(extraReqId)
+                assertEquals(constrained.avatarAgeRequestedIdsCap, session.avatarAgeRequestedIds.size)
+                assertTrue(extraReqId in session.avatarAgeRequestedIds)
+
+                val extraCollId = UUID(0x9300L, 999_999L)
+                session.meanCollisionCooldowns[extraCollId to 1] = 99_999L
+                assertEquals(constrained.meanCollisionCooldownsCap, session.meanCollisionCooldowns.size)
+                assertTrue(session.meanCollisionCooldowns.containsKey(extraCollId to 1))
+
+                val extraMediaId = UUID(0x9400L, 999_999L)
+                session.lastFetchedMediaVersion[extraMediaId] = MediaVersion(999L, sim.agent)
+                assertEquals(constrained.lastFetchedMediaVersionCap, session.lastFetchedMediaVersion.size)
+                assertTrue(session.lastFetchedMediaVersion.containsKey(extraMediaId))
+
+                val extraCooldownId = UUID(0x9500L, 999_999L)
+                session.mediaFetchCooldownUntil[extraCooldownId] = 99_999L
+                assertEquals(constrained.mediaFetchCooldownUntilCap, session.mediaFetchCooldownUntil.size)
+                assertTrue(session.mediaFetchCooldownUntil.containsKey(extraCooldownId))
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `drainRadarAvatarAgeLookupQueue skips departed avatars and allows re-request on return`() = runBlocking {
+        MinimalSessionSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(
+                http = FakeSessionHttp(),
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            try {
+                session.connect(login(sim))
+                val departedId = UUID(0x9600L, 1L)
+                val activeId = UUID(0x9600L, 2L)
+
+                // Only activeId is in _nearby; departedId is absent.
+                session._nearby.value = listOf(NearbyAvatar(activeId, "Active", 128, 128, 30, 5.0))
+                session.enqueueRadarAvatarAgeLookups(listOf(departedId, activeId))
+
+                // Wait for activeId to be requested via UDP.
+                sim.avatarPropertiesSignal.awaitCondition(
+                    timeoutMs = 5_000L,
+                    what = "Active avatar AvatarPropertiesRequest",
+                ) {
+                    activeId in sim.avatarPropertiesRequests
+                }
+                assertTrue("Active avatar must be requested", activeId in sim.avatarPropertiesRequests)
+                assertFalse("Departed avatar must NOT be requested via UDP", departedId in sim.avatarPropertiesRequests)
+                assertFalse(
+                    "Departed avatar must be removed from avatarAgeRequestedIds so it can be re-requested",
+                    departedId in session.avatarAgeRequestedIds,
+                )
+
+                // When departedId returns to _nearby, it is re-requested.
+                session._nearby.value = listOf(
+                    NearbyAvatar(activeId, "Active", 128, 128, 30, 5.0),
+                    NearbyAvatar(departedId, "Returned", 130, 128, 30, 7.0),
+                )
+                session.enqueueRadarAvatarAgeLookups(listOf(departedId))
+                sim.avatarPropertiesSignal.awaitCondition(
+                    timeoutMs = 5_000L,
+                    what = "Returned avatar AvatarPropertiesRequest",
+                ) {
+                    departedId in sim.avatarPropertiesRequests
+                }
+                assertTrue("Returned avatar must be re-requested", departedId in sim.avatarPropertiesRequests)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `enterSimulator cancels departed radar lookups on teleport while preserving seamless crossing lookups`() = runBlocking {
+        val fakeClock = AtomicLong(100_000L)
+        MinimalSessionSim().use { simA ->
+            MinimalSessionSim().use { simB ->
+                val scope = liveIoTestScope()
+                val session = createTestViewerSession(
+                    http = FakeSessionHttp(),
+                    scope = scope,
+                    clock = fakeClock::get,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                )
+                try {
+                    session.connect(login(simA))
+
+                    val departedId = UUID(0x9700L, 1L)
+                    val crossingSurvivorId = UUID(0x9700L, 2L)
+                    val expiredPerp = UUID(0x9700L, 3L)
+                    val activePerp = UUID(0x9700L, 4L)
+
+                    session._nearby.value = listOf(NearbyAvatar(departedId, "Departed", 128, 128, 30, 5.0))
+                    synchronized(session.avatarAgeRequestLock) {
+                        val _ = session.avatarAgeRequestedIds.add(departedId)
+                        session.avatarAgePendingQueue.addLast(departedId)
+                    }
+                    session.meanCollisionCooldowns[expiredPerp to 1] =
+                        fakeClock.get() - session.meanCollisionCooldownMs - 1_000L
+                    session.meanCollisionCooldowns[activePerp to 1] = fakeClock.get() - 100L
+
+                    // Teleport (clearFlight = true, no promotedWorldEntry): cancels and clears radar lookups, prunes expired cooldowns.
+                    session.enterSimulator(
+                        ip = "127.0.0.1",
+                        port = simB.socket.localPort,
+                        seedCapability = "https://caps.test/seed",
+                        clearFlight = true,
+                        isRegionCrossing = false,
+                        startCapabilities = false,
+                    )
+                    assertEquals(0, session.avatarAgeRequestedIds.size)
+                    assertEquals(0, synchronized(session.avatarAgeRequestLock) { session.avatarAgePendingQueue.size })
+                    assertFalse("Expired collision cooldown must be pruned on enterSimulator", session.meanCollisionCooldowns.containsKey(expiredPerp to 1))
+                    assertTrue("Active collision cooldown must survive enterSimulator", session.meanCollisionCooldowns.containsKey(activePerp to 1))
+
+                    // Seamless crossing with promotedWorldEntry: preserves lookups for avatars in the promoted region, drops departed ones.
+                    val neighborHandle = (1002L * 256 shl 32) or (1001L * 256)
+                    val promotedEntry = session.worldRegions.getOrCreate(
+                        handle = neighborHandle,
+                        regionSizeX = 256f,
+                        regionSizeY = 256f,
+                        simIp = "127.0.0.1",
+                        simPort = simA.socket.localPort,
+                    )
+                    promotedEntry.coarseLocations = Incoming.CoarseLocations(
+                        locations = listOf(intArrayOf(128, 128, 8)),
+                        youIndex = -1,
+                        ids = listOf(crossingSurvivorId),
+                    )
+                    synchronized(session.avatarAgeRequestLock) {
+                        val _ = session.avatarAgeRequestedIds.add(departedId)
+                        session.avatarAgePendingQueue.addLast(departedId)
+                    }
+                    session.enterSimulator(
+                        ip = "127.0.0.1",
+                        port = simA.socket.localPort,
+                        seedCapability = "https://caps.test/seed",
+                        clearFlight = false,
+                        isRegionCrossing = true,
+                        startCapabilities = false,
+                    )
+                    assertFalse("Departed avatar must be pruned on crossing", departedId in session.avatarAgeRequestedIds)
+                    assertTrue(
+                        "Avatar in promoted neighbor region must remain tracked on crossing",
+                        crossingSurvivorId in session.avatarAgeRequestedIds ||
+                            crossingSurvivorId in simA.avatarPropertiesRequests,
+                    )
+                } finally {
+                    session.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `trimNavigationCaches trims radar age, collision cooldown, and object media caches across MODERATE, NORMAL, and AGGRESSIVE`() = runBlocking {
+        val fakeClock = AtomicLong(100_000L)
+        val monoClock = AtomicLong(50_000L)
+        MinimalSessionSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(
+                http = FakeSessionHttp(),
+                scope = scope,
+                clock = fakeClock::get,
+                monotonicClock = monoClock::get,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            try {
+                session.connect(login(sim))
+                val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+
+                val nearbyId = UUID(0x9800L, 1L)
+                val coldResidentId = UUID(0x9800L, 2L)
+                val liveObjectId = UUID(0x9800L, 3L)
+                val coldObjectId = UUID(0x9800L, 4L)
+
+                session._nearby.value = listOf(NearbyAvatar(nearbyId, "Nearby", 128, 128, 30, 5.0))
+                session.scene.putForTest(SimObject(localId = 501, fullId = liveObjectId))
+
+                // Populate beyond half-capacity for MODERATE trim verification.
+                session.avatarAgeDaysCache[nearbyId] = 100
+                for (i in 1..(constrained.avatarAgeDaysCacheCap / 2 + 20)) {
+                    session.avatarAgeDaysCache[UUID(0x9810L, i.toLong())] = i
+                }
+                session.avatarAgeDaysCache[coldResidentId] = 50
+
+                synchronized(session.avatarAgeRequestLock) {
+                    val _ = session.avatarAgeRequestedIds.add(nearbyId)
+                    session.avatarAgePendingQueue.addLast(nearbyId)
+                    val _ = session.avatarAgeRequestedIds.add(coldResidentId)
+                    session.avatarAgePendingQueue.addLast(coldResidentId)
+                    for (i in 1..(constrained.avatarAgeRequestedIdsCap / 2 + 20)) {
+                        val _ = session.avatarAgeRequestedIds.add(UUID(0x9820L, i.toLong()))
+                    }
+                }
+
+                session.meanCollisionCooldowns[nearbyId to 1] = fakeClock.get() - 100L
+                session.meanCollisionCooldowns[coldResidentId to 1] = fakeClock.get() - 100L
+                session.meanCollisionCooldowns[UUID(0x9830L, 999L) to 1] =
+                    fakeClock.get() - session.meanCollisionCooldownMs - 1_000L // expired
+                for (i in 1..(constrained.meanCollisionCooldownsCap / 2 + 20)) {
+                    session.meanCollisionCooldowns[UUID(0x9830L, i.toLong()) to 1] = fakeClock.get() - 100L
+                }
+
+                session.lastFetchedMediaVersion[liveObjectId] = MediaVersion(2L, sim.agent)
+                session.lastFetchedMediaVersion[coldObjectId] = MediaVersion(1L, sim.agent)
+                for (i in 1..(constrained.lastFetchedMediaVersionCap / 2 + 20)) {
+                    session.lastFetchedMediaVersion[UUID(0x9840L, i.toLong())] = MediaVersion(1L, sim.agent)
+                }
+
+                session.mediaFetchCooldownUntil[liveObjectId] = monoClock.get() + 30_000L
+                session.mediaFetchCooldownUntil[coldObjectId] = monoClock.get() + 30_000L
+                session.mediaFetchCooldownUntil[UUID(0x9850L, 999L)] = monoClock.get() - 1L // expired
+                for (i in 1..(constrained.mediaFetchCooldownUntilCap / 2 + 20)) {
+                    session.mediaFetchCooldownUntil[UUID(0x9850L, i.toLong())] = monoClock.get() + 30_000L
+                }
+
+                // 1. MODERATE trim shrinks to half-cap and drops non-protected queue entries + expired cooldowns.
+                session.trimNavigationCaches(MemoryTrimTier.MODERATE)
+
+                assertTrue("Nearby resident age must survive MODERATE", session.avatarAgeDaysCache.containsKey(nearbyId))
+                assertTrue(session.avatarAgeDaysCache.size <= constrained.avatarAgeDaysCacheCap / 2)
+                assertEquals(
+                    listOf(nearbyId),
+                    synchronized(session.avatarAgeRequestLock) { session.avatarAgePendingQueue.toList() },
+                )
+                assertTrue("Nearby requested ID must survive MODERATE", nearbyId in session.avatarAgeRequestedIds)
+                assertTrue(session.avatarAgeRequestedIds.size <= constrained.avatarAgeRequestedIdsCap / 2)
+                assertFalse(
+                    "Expired collision cooldown must be pruned on MODERATE",
+                    session.meanCollisionCooldowns.containsKey(UUID(0x9830L, 999L) to 1),
+                )
+                assertTrue("Nearby collision cooldown must survive MODERATE", session.meanCollisionCooldowns.containsKey(nearbyId to 1))
+                assertTrue(session.meanCollisionCooldowns.size <= constrained.meanCollisionCooldownsCap / 2)
+                assertTrue("Live object media version must survive MODERATE", session.lastFetchedMediaVersion.containsKey(liveObjectId))
+                assertTrue(session.lastFetchedMediaVersion.size <= constrained.lastFetchedMediaVersionCap / 2)
+                assertFalse(
+                    "Expired media cooldown must be pruned on MODERATE",
+                    session.mediaFetchCooldownUntil.containsKey(UUID(0x9850L, 999L)),
+                )
+                assertTrue("Live object media cooldown must survive MODERATE", session.mediaFetchCooldownUntil.containsKey(liveObjectId))
+                assertTrue(session.mediaFetchCooldownUntil.size <= constrained.mediaFetchCooldownUntilCap / 2)
+
+                // 2. NORMAL trim evicts all non-protected entries while keeping protected residents and live scene objects.
+                session.avatarAgeDaysCache[coldResidentId] = 50
+                synchronized(session.avatarAgeRequestLock) {
+                    val _ = session.avatarAgeRequestedIds.add(coldResidentId)
+                    session.avatarAgePendingQueue.addLast(coldResidentId)
+                }
+                session.meanCollisionCooldowns[coldResidentId to 1] = fakeClock.get() - 100L
+                session.lastFetchedMediaVersion[coldObjectId] = MediaVersion(1L, sim.agent)
+                session.mediaFetchCooldownUntil[coldObjectId] = monoClock.get() + 30_000L
+
+                session.trimNavigationCaches(MemoryTrimTier.NORMAL)
+
+                assertTrue("Nearby age must survive NORMAL", session.avatarAgeDaysCache.containsKey(nearbyId))
+                assertFalse("Cold age must be evicted on NORMAL", session.avatarAgeDaysCache.containsKey(coldResidentId))
+                assertEquals(
+                    listOf(nearbyId),
+                    synchronized(session.avatarAgeRequestLock) { session.avatarAgePendingQueue.toList() },
+                )
+                assertTrue("Nearby requested ID must survive NORMAL", nearbyId in session.avatarAgeRequestedIds)
+                assertFalse("Cold requested ID must be evicted on NORMAL", coldResidentId in session.avatarAgeRequestedIds)
+                assertTrue("Nearby collision cooldown must survive NORMAL", session.meanCollisionCooldowns.containsKey(nearbyId to 1))
+                assertFalse("Cold collision cooldown must be evicted on NORMAL", session.meanCollisionCooldowns.containsKey(coldResidentId to 1))
+                assertTrue("Live object media version must survive NORMAL", session.lastFetchedMediaVersion.containsKey(liveObjectId))
+                assertFalse("Cold object media version must be evicted on NORMAL", session.lastFetchedMediaVersion.containsKey(coldObjectId))
+                assertTrue("Live object media cooldown must survive NORMAL", session.mediaFetchCooldownUntil.containsKey(liveObjectId))
+                assertFalse("Cold object media cooldown must be evicted on NORMAL", session.mediaFetchCooldownUntil.containsKey(coldObjectId))
+
+                // 3. AGGRESSIVE trim clears all six structures.
+                session.trimNavigationCaches(MemoryTrimTier.AGGRESSIVE)
+
+                assertEquals(0, session.avatarAgeDaysCache.size)
+                assertEquals(0, session.avatarAgeRequestedIds.size)
+                assertEquals(0, synchronized(session.avatarAgeRequestLock) { session.avatarAgePendingQueue.size })
+                assertEquals(0, session.meanCollisionCooldowns.size)
+                assertEquals(0, session.lastFetchedMediaVersion.size)
+                assertEquals(0, session.mediaFetchCooldownUntil.size)
             } finally {
                 session.logout()
                 scope.cancel()

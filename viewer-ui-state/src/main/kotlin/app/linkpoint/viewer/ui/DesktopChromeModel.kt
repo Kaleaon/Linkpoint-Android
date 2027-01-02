@@ -783,6 +783,7 @@ object DesktopMenuNavigationReducer {
         Key.Escape -> DesktopMenuKeyResult(
             state = closeMenu(state, restoreFocus = false),
             consumed = true,
+            // ui-audio-quiet: Escape closes menu and releases focus without control activation
             sound = null,
             releaseFocus = true,
         )

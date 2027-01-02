@@ -3202,6 +3202,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             [
                 "gradle-build-cache-v2-${{ runner.os }}-app-build-",
                 "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                "gradle-build-cache-v2-${{ runner.os }}-lib-debug-",
                 "gradle-build-cache-v2-${{ runner.os }}-core-",
             ],
         )
@@ -3512,6 +3513,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             "${{ needs.detect-changes.outputs.app == 'true' }}",
         )
         self.assertEqual(
+            verify_gate_env.get("RUN_LIB_COMPILE_DEBUG"),
+            "${{ needs.detect-changes.outputs.app == 'true' }}",
+        )
+        self.assertEqual(
             verify_gate_env.get("RUN_APP_COMPILE_DEBUG"),
             "${{ needs.detect-changes.outputs.app == 'true' }}",
         )
@@ -3524,6 +3529,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             "${{ needs.detect-changes.outputs.app == 'true' }}",
         )
         verify_gate_runs = "\n".join(str(step.get("run") or "") for step in verify_gate_steps)
+        self.assertIn('check_job "lib-compile-debug"', verify_gate_runs)
         self.assertIn('check_job "app-compile-debug"', verify_gate_runs)
         self.assertIn('check_job "app-checks"', verify_gate_runs)
         self.assertIn('check_job "lib-unit-tests"', verify_gate_runs)
