@@ -1603,7 +1603,15 @@
     <string name="upload_mic_studio_selected_duration">Выбрано %1$.1f с</string>
     <string name="upload_mic_studio_subtitle">44,1 кГц моно PCM · Second Life / OpenSim</string>
     <string name="upload_mic_studio_trim_end_a11y">Маркер конца обрезки</string>
+    <string name="upload_mic_studio_trim_end_dec_a11y">Сдвинуть конец обрезки раньше</string>
+    <string name="upload_mic_studio_trim_end_inc_a11y">Сдвинуть конец обрезки позже</string>
+    <string name="upload_mic_studio_trim_end_label">Конец</string>
+    <string name="upload_mic_studio_trim_end_reset_a11y">Сбросить конец обрезки к концу клипа</string>
     <string name="upload_mic_studio_trim_start_a11y">Маркер начала обрезки</string>
+    <string name="upload_mic_studio_trim_start_dec_a11y">Сдвинуть начало обрезки раньше</string>
+    <string name="upload_mic_studio_trim_start_inc_a11y">Сдвинуть начало обрезки позже</string>
+    <string name="upload_mic_studio_trim_start_label">Начало</string>
+    <string name="upload_mic_studio_trim_start_reset_a11y">Сбросить начало обрезки к началу клипа</string>
     <string name="upload_mic_use_clip">Использовать запись</string>
     <string name="upload_pbr_apply_after_upload">Применить к грани предпросмотра после загрузки</string>
     <string name="upload_pbr_error_incomplete_texture_set">Неполный набор подтверждённых текстур</string>

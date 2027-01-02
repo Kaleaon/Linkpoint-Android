@@ -3,20 +3,34 @@ package app.linkpoint.viewer.ui
 import android.Manifest
 import android.app.Application
 import android.os.Looper
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.audio.SoundChunkSplicer
 import app.linkpoint.core.audio.WavPcmParser
 import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.viewer.ui.components.DpadCaptureActiveKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -250,5 +264,244 @@ class SoundStudioComposeRobolectricTest {
         assertTrue(resolved.contains("\"$uuid1\""))
         assertTrue(resolved.contains("\"$uuid2\""))
         assertTrue(resolved.contains("integer gLoop = TRUE;"))
+    }
+
+    @Test
+    fun trimSteppers_adjustTrimBoundsWith48dpTargetsAndDisableAtEdges() {
+        val pcm = makeSinePcm(durationSec = 4, amplitude = 4_000)
+
+        composeRule.setContent {
+            MicSoundRecorderDialog(
+                onRecorded = { _, _ -> },
+                onMultiChunkExport = {},
+                onDismiss = {},
+                initialRecordedPcm = pcm,
+                initialClipName = "stepper_test",
+                ioDispatcher = liveIoTestDispatcher(),
+            )
+        }
+
+        val startDec = composeRule.onNodeWithTag("mic_studio_trim_start_dec")
+        val startInc = composeRule.onNodeWithTag("mic_studio_trim_start_inc")
+        val endDec = composeRule.onNodeWithTag("mic_studio_trim_end_dec")
+        val endInc = composeRule.onNodeWithTag("mic_studio_trim_end_inc")
+        val startHandle = composeRule.onNodeWithTag("mic_studio_trim_start_handle")
+        val endHandle = composeRule.onNodeWithTag("mic_studio_trim_end_handle")
+
+        listOf(startDec, startInc, endDec, endInc).forEach { node ->
+            val _ = node.performScrollTo()
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        }
+
+        val _ = startDec.assertIsNotEnabled()
+        val _ = startInc.assertIsEnabled()
+        val _ = endDec.assertIsEnabled()
+        val _ = endInc.assertIsNotEnabled()
+
+        val _ = startInc.performClick()
+        composeRule.waitForIdle()
+        val startRangeAfterInc = requireNotNull(
+            startHandle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertEquals(0.0625f, startRangeAfterInc.current, 0.005f)
+        val _ = startDec.assertIsEnabled()
+
+        val _ = startDec.performClick()
+        composeRule.waitForIdle()
+        val startRangeAfterDec = requireNotNull(
+            startHandle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertEquals(0f, startRangeAfterDec.current, 0.005f)
+        val _ = startDec.assertIsNotEnabled()
+
+        val _ = endDec.performClick()
+        composeRule.waitForIdle()
+        val endRangeAfterDec = requireNotNull(
+            endHandle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertEquals(0.9375f, endRangeAfterDec.current, 0.005f)
+        val _ = endInc.assertIsEnabled()
+
+        val _ = endInc.performClick()
+        composeRule.waitForIdle()
+        val endRangeAfterInc = requireNotNull(
+            endHandle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertEquals(1f, endRangeAfterInc.current, 0.005f)
+        val _ = endInc.assertIsNotEnabled()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun trimHandles_supportDpadCaptureKeyNudgingClampingAndEscapeExit() {
+        val pcm = makeSinePcm(durationSec = 4, amplitude = 4_000)
+
+        composeRule.setContent {
+            MicSoundRecorderDialog(
+                onRecorded = { _, _ -> },
+                onMultiChunkExport = {},
+                onDismiss = {},
+                initialRecordedPcm = pcm,
+                initialClipName = "dpad_test",
+                ioDispatcher = liveIoTestDispatcher(),
+            )
+        }
+
+        val startHandle = composeRule.onNodeWithTag("mic_studio_trim_start_handle")
+        val endHandle = composeRule.onNodeWithTag("mic_studio_trim_end_handle")
+
+        // Focus start handle, enter D-pad capture, nudge right, jump to end (clamped), jump home, exit with Escape.
+        val _ = startHandle.requestFocus()
+        composeRule.waitForIdle()
+        val _ = startHandle.assertIsFocused()
+        val _ = startHandle.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+        val initialStartState = startHandle.fetchSemanticsNode().config
+            .getOrNull(SemanticsProperties.StateDescription)
+        assertNotNull("Expected initial timestamp stateDescription on start handle", initialStartState)
+
+        val _ = startHandle.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        val _ = startHandle.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, true))
+
+        val _ = startHandle.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        val afterRight = requireNotNull(
+            startHandle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertEquals(0.0625f, afterRight.current, 0.005f)
+
+        val _ = startHandle.performKeyInput { pressKey(Key.MoveEnd) }
+        composeRule.waitForIdle()
+        val afterMoveEnd = requireNotNull(
+            startHandle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        // 4.0s clip -> minSpanFraction = 0.1f / 4.0f = 0.025f, so max start is 0.975f.
+        assertEquals(0.975f, afterMoveEnd.current, 0.005f)
+
+        val _ = startHandle.performKeyInput { pressKey(Key.MoveHome) }
+        composeRule.waitForIdle()
+        val afterMoveHome = requireNotNull(
+            startHandle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertEquals(0f, afterMoveHome.current, 0.005f)
+
+        val _ = startHandle.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        val _ = startHandle.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+
+        // Focus end handle, enter capture with Enter, nudge left, jump home (clamped), jump end, exit with Escape.
+        val _ = endHandle.requestFocus()
+        composeRule.waitForIdle()
+        val _ = endHandle.assertIsFocused()
+        val _ = endHandle.performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitForIdle()
+        val _ = endHandle.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, true))
+
+        val _ = endHandle.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        val endAfterLeft = requireNotNull(
+            endHandle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertEquals(0.9375f, endAfterLeft.current, 0.005f)
+
+        val _ = endHandle.performKeyInput { pressKey(Key.MoveHome) }
+        composeRule.waitForIdle()
+        val endAfterHome = requireNotNull(
+            endHandle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertEquals(0.025f, endAfterHome.current, 0.005f)
+
+        val _ = endHandle.performKeyInput { pressKey(Key.MoveEnd) }
+        composeRule.waitForIdle()
+        val endAfterEnd = requireNotNull(
+            endHandle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertEquals(1f, endAfterEnd.current, 0.005f)
+
+        val _ = endHandle.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        val _ = endHandle.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+    }
+
+    @Test
+    fun trimHandles_exposeRangeSemanticsSetProgressAndCustomActionsWithMinSpanClamping() {
+        val pcm = makeSinePcm(durationSec = 4, amplitude = 4_000)
+
+        composeRule.setContent {
+            MicSoundRecorderDialog(
+                onRecorded = { _, _ -> },
+                onMultiChunkExport = {},
+                onDismiss = {},
+                initialRecordedPcm = pcm,
+                initialClipName = "a11y_semantics_test",
+                ioDispatcher = liveIoTestDispatcher(),
+            )
+        }
+
+        val startHandle = composeRule.onNodeWithTag("mic_studio_trim_start_handle")
+        val endHandle = composeRule.onNodeWithTag("mic_studio_trim_end_handle")
+
+        // Verify setProgress updates and clamps against minSpanFraction (0.025f on 4s clip).
+        val _ = startHandle.performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
+            assertTrue(setProgress(0.5f))
+        }
+        composeRule.waitForIdle()
+        val startAtHalf = requireNotNull(
+            startHandle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertEquals(0.5f, startAtHalf.current, 0.005f)
+        val startStateAtHalf = startHandle.fetchSemanticsNode().config
+            .getOrNull(SemanticsProperties.StateDescription)
+        assertTrue("Expected start stateDescription to include 0:02.0, was $startStateAtHalf", startStateAtHalf?.contains("0:02.0") == true)
+
+        // End handle cannot cross below trimStart + minSpanFraction (0.525f).
+        val _ = endHandle.performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
+            assertTrue(setProgress(0.1f))
+        }
+        composeRule.waitForIdle()
+        val clampedEnd = requireNotNull(
+            endHandle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertEquals(0.525f, clampedEnd.current, 0.005f)
+
+        // Execute customActions on end handle: reset to clip end (1.0f), then step backward.
+        val endActions = endHandle.fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+        assertEquals("Expected 3 custom actions on end trim handle", 3, endActions.size)
+        val endResetAction = endActions.first { it.label.contains("Reset", ignoreCase = true) }
+        composeRule.runOnIdle { assertTrue(endResetAction.action()) }
+        composeRule.waitForIdle()
+        val endAfterReset = requireNotNull(
+            endHandle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertEquals(1f, endAfterReset.current, 0.005f)
+
+        val endStepEarlier = endActions.first { it.label.contains("earlier", ignoreCase = true) }
+        composeRule.runOnIdle { assertTrue(endStepEarlier.action()) }
+        composeRule.waitForIdle()
+        val endAfterEarlier = requireNotNull(
+            endHandle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertEquals(0.9375f, endAfterEarlier.current, 0.005f)
+
+        // Execute customActions on start handle: step earlier, then reset to clip start (0.0f).
+        val startActions = startHandle.fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+        assertEquals("Expected 3 custom actions on start trim handle", 3, startActions.size)
+        val startStepEarlier = startActions.first { it.label.contains("earlier", ignoreCase = true) }
+        composeRule.runOnIdle { assertTrue(startStepEarlier.action()) }
+        composeRule.waitForIdle()
+        val startAfterEarlier = requireNotNull(
+            startHandle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertEquals(0.4375f, startAfterEarlier.current, 0.005f)
+
+        val startResetAction = startActions.first { it.label.contains("Reset", ignoreCase = true) }
+        composeRule.runOnIdle { assertTrue(startResetAction.action()) }
+        composeRule.waitForIdle()
+        val startAfterReset = requireNotNull(
+            startHandle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertEquals(0f, startAfterReset.current, 0.005f)
     }
 }
