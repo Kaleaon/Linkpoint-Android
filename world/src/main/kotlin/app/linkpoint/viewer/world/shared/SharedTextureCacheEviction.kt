@@ -26,6 +26,7 @@ internal fun <T : Any> SharedTextureCacheCoordinator<T>.handleLruEvictionImpl(
                 val _ = queuedHints.remove(key.id)
             }
             refreshResidentHasAlpha(key.id)
+            clearFrameEvictionExhausted()
         }
 
         is SharedTextureCacheCoordinator.LruEntryKey.Media -> {
@@ -45,18 +46,12 @@ internal fun <T : Any> SharedTextureCacheCoordinator<T>.trimMemoryImpl(
         MemoryTrimTier.AGGRESSIVE -> 0L
     }
     val allowEvictUsedThisFrame = tier == MemoryTrimTier.AGGRESSIVE && !protectActiveFrame
-    var activeIds: Set<UUID>? = null
-    var activeIdsCollected = false
-    fun resolveActiveIds(): Set<UUID>? {
-        if (!activeIdsCollected) {
-            activeIdsCollected = true
-            if (protectActiveFrame && !allowEvictUsedThisFrame) {
-                activeIds = collectActiveTextureIds?.invoke()
-            }
-        }
-        return activeIds
-    }
     val nowMs = clockMs()
+    fun resolveActiveIds(): Set<UUID>? = if (protectActiveFrame && !allowEvictUsedThisFrame) {
+        resolveFrameActiveTextureIds(nowMs)
+    } else {
+        null
+    }
     if (tier == MemoryTrimTier.AGGRESSIVE) {
         if (mediaTextures.isNotEmpty()) {
             if (allowEvictUsedThisFrame) {
@@ -94,22 +89,27 @@ internal fun <T : Any> SharedTextureCacheCoordinator<T>.trimMemoryImpl(
 }
 
 internal fun <T : Any> SharedTextureCacheCoordinator<T>.evictInactiveOnRegionChangeImpl() {
-    val activeIds = collectActiveTextureIds?.invoke()
-    if (mediaTextures.isNotEmpty()) {
+    invalidateFrameActiveTextureIds()
+    try {
         val nowMs = clockMs()
-        if (activeIds != null) {
-            pruneMediaTextures(nowMs = nowMs, forceAll = true, protectedIds = activeIds)
-        } else {
-            pruneMediaTextures(nowMs = nowMs, forceAll = false)
+        val activeIds = resolveFrameActiveTextureIds(nowMs)
+        if (mediaTextures.isNotEmpty()) {
+            if (activeIds != null) {
+                pruneMediaTextures(nowMs = nowMs, forceAll = true, protectedIds = activeIds)
+            } else {
+                pruneMediaTextures(nowMs = nowMs, forceAll = false)
+            }
         }
-    }
-    if (lru.bytesUsed > 0L) {
-        val isProtected: ((SharedTextureCacheCoordinator.LruEntryKey) -> Boolean)? =
-            activeIds?.takeIf { it.isNotEmpty() }?.let { ids -> { key -> isActiveFrameProtected(key, ids) } }
-        lru.evictInactiveForRegionChange(
-            isProtected = isProtected,
-            onEvict = ::handleLruEvictionImpl,
-        )
+        if (lru.bytesUsed > 0L) {
+            val isProtected: ((SharedTextureCacheCoordinator.LruEntryKey) -> Boolean)? =
+                activeIds?.takeIf { it.isNotEmpty() }?.let { ids -> { key -> isActiveFrameProtected(key, ids) } }
+            lru.evictInactiveForRegionChange(
+                isProtected = isProtected,
+                onEvict = ::handleLruEvictionImpl,
+            )
+        }
+    } finally {
+        invalidateFrameActiveTextureIds()
     }
 }
 
@@ -118,7 +118,19 @@ internal fun <T : Any> SharedTextureCacheCoordinator<T>.evictForImpl(
     protectedMediaId: UUID? = null,
 ) {
     if (lru.bytesUsed + incomingBytes <= budgetBytes) return
-    val activeIds = collectActiveTextureIds?.invoke()
+    if (incomingBytes == 0L &&
+        frameEvictionExhausted &&
+        (frameEvictionExhaustedProtectedMediaId == null || frameEvictionExhaustedProtectedMediaId == protectedMediaId)
+    ) {
+        val nowMs = clockMs()
+        if (!cachedFrameActiveTextureIdsValid ||
+            kotlin.math.abs(nowMs - cachedFrameActiveTextureIdsAtMs) < SharedTextureCacheCoordinator.ACTIVE_TEXTURE_IDS_CACHE_MAX_AGE_MS
+        ) {
+            return
+        }
+        invalidateFrameActiveTextureIds()
+    }
+    val activeIds = resolveFrameActiveTextureIds()
     val isProtected: ((SharedTextureCacheCoordinator.LruEntryKey) -> Boolean)? =
         if (activeIds.isNullOrEmpty() && protectedMediaId == null) {
             null
@@ -128,6 +140,7 @@ internal fun <T : Any> SharedTextureCacheCoordinator<T>.evictForImpl(
                     (protectedMediaId != null && key is SharedTextureCacheCoordinator.LruEntryKey.Media && key.id == protectedMediaId)
             }
         }
+    evictionLruScanCountForTest++
     lru.evictFor(incomingBytes, budgetBytes, isProtected = isProtected, onEvict = ::handleLruEvictionImpl)
     if (activeIds != null && lru.bytesUsed + incomingBytes > budgetBytes) {
         evictMediaToBudgetImpl(
@@ -136,6 +149,21 @@ internal fun <T : Any> SharedTextureCacheCoordinator<T>.evictForImpl(
             activeIds = activeIds,
             protectedMediaId = protectedMediaId,
         )
+    }
+    if (lru.bytesUsed > budgetBytes) {
+        frameEvictionExhausted = true
+        frameEvictionExhaustedProtectedMediaId =
+            if (activeIds != null &&
+                protectedMediaId != null &&
+                protectedMediaId !in activeIds &&
+                hasAnyMediaResident(protectedMediaId)
+            ) {
+                protectedMediaId
+            } else {
+                null
+            }
+    } else {
+        clearFrameEvictionExhausted()
     }
 }
 
@@ -210,6 +238,7 @@ internal fun <T : Any> SharedTextureCacheCoordinator<T>.flushCachedTexturesImpl(
     for ((key, texture) in evicted) {
         backend.destroyEvictedTexture(key.id, texture)
     }
+    clearFrameEvictionExhausted()
 }
 
 internal fun <T : Any> SharedTextureCacheCoordinator<T>.teardownImpl(destroyBackendResources: Boolean) {
@@ -218,6 +247,9 @@ internal fun <T : Any> SharedTextureCacheCoordinator<T>.teardownImpl(destroyBack
     }
     fetcher.removeCompletionListener(fetcherCompletionListener)
     collectActiveTextureIds = null
+    collectActiveTextureIdsInto = null
+    invalidateFrameActiveTextureIds()
+    activeTextureIdsScratch.clear()
     clearReadyEvents()
     clearFailedEvents()
     loadQueue.clear()
