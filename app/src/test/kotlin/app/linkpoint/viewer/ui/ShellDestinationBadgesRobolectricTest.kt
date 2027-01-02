@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
@@ -16,8 +19,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -39,6 +45,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
@@ -73,10 +80,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import kotlin.math.roundToInt
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1024dp-h768dp-land")
 class ShellDestinationBadgesRobolectricTest {
     @get:Rule
@@ -1252,5 +1262,103 @@ class ShellDestinationBadgesRobolectricTest {
         assertNull(badgeNode.config.getOrNull(SemanticsProperties.Text))
         assertNull(badgeNode.config.getOrNull(SemanticsProperties.ContentDescription))
         assertEquals(expectedChatUnread, badgeNode.config.getOrNull(SemanticsProperties.StateDescription))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun lcarsPrimaryTabs_renderBlockBadgeTokensOnWideRailAndCompactBottomBar() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var rootView: View
+        var expectedActiveBadgeBg = Color.Unspecified
+        var expectedInactiveChatBadgeBg = Color.Unspecified
+        var expectedInactiveSlot3BadgeBg = Color.Unspecified
+        var isWide by mutableStateOf(true)
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars"),
+                layout = LayoutPacks.LCARS,
+            ) {
+                val lcarsColors = resolveLcarsChromeColors(
+                    colorScheme = MaterialTheme.colorScheme,
+                    highContrast = LocalLinkpointLook.current.highContrast,
+                )
+                val navLayout = NavigationLayoutProjection.DEFAULT
+                val activeDest = NavDestination.WORLD
+                val inactiveChatDest = NavDestination.CHAT
+                val slot3Dest = navLayout.compactItems[3]
+                val wideItems = navLayout.wideItems
+                expectedActiveBadgeBg = lcarsColors.primaryBlockFor(0, active = true).badgeBackground
+                val chatIdx = if (isWide) wideItems.indexOf(inactiveChatDest) else navLayout.compactItems.indexOf(inactiveChatDest)
+                val slot3Idx = if (isWide) wideItems.indexOf(slot3Dest) else 3
+                expectedInactiveChatBadgeBg = lcarsColors.primaryBlockFor(chatIdx.coerceAtLeast(0), active = false).badgeBackground
+                expectedInactiveSlot3BadgeBg = lcarsColors.primaryBlockFor(slot3Idx.coerceAtLeast(0), active = false).badgeBackground
+
+                Box(
+                    modifier = if (isWide) {
+                        Modifier.width(960.dp).height(720.dp)
+                    } else {
+                        Modifier.width(412.dp).height(720.dp)
+                    },
+                ) {
+                    LcarsSplitFrameShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Region",
+                            balance = "L$ 0",
+                            isWide = isWide,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            destinationBadges = mapOf(
+                                activeDest to 1,
+                                inactiveChatDest to 1,
+                                slot3Dest to 1,
+                            ),
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = activeDest,
+                            onSelectDestination = {},
+                            navLayout = navLayout,
+                        ),
+                        host = app.host,
+                    ) {
+                        Text("Content")
+                    }
+                }
+            }
+        }
+
+        fun assertBadgeRenderedColor(tag: String, expectedColor: Color, contextLabel: String) {
+            composeRule.waitForIdle()
+            val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot
+            val bitmap = createBitmap(width = rootView.width, height = rootView.height, config = Bitmap.Config.ARGB_8888)
+            composeRule.runOnIdle {
+                rootView.draw(Canvas(bitmap))
+            }
+            val sampleX = (bounds.left + bounds.width * 0.18f).roundToInt()
+            val sampleY = (bounds.top + bounds.height * 0.25f).roundToInt()
+            assertEquals(
+                "$contextLabel ($tag) must render LcarsRailBlockColors.badgeBackground",
+                expectedColor.toArgb(),
+                bitmap.getPixel(sampleX, sampleY),
+            )
+        }
+
+        val slot3Key = NavigationLayoutProjection.DEFAULT.compactItems[3].testTagKey
+
+        // Wide primary rail: active tab + inactive tabs (including slot 3)
+        assertBadgeRenderedColor("nav_tab_badge_world", expectedActiveBadgeBg, "LCARS wide rail active")
+        assertBadgeRenderedColor("nav_tab_badge_chat", expectedInactiveChatBadgeBg, "LCARS wide rail inactive chat")
+        assertBadgeRenderedColor("nav_tab_badge_$slot3Key", expectedInactiveSlot3BadgeBg, "LCARS wide rail inactive slot 3")
+
+        // Compact bottom bar: active tab + inactive tabs (including slot 3)
+        composeRule.runOnUiThread { isWide = false }
+        assertBadgeRenderedColor("nav_tab_badge_world", expectedActiveBadgeBg, "LCARS compact bar active")
+        assertBadgeRenderedColor("nav_tab_badge_chat", expectedInactiveChatBadgeBg, "LCARS compact bar inactive chat")
+        assertBadgeRenderedColor("nav_tab_badge_$slot3Key", expectedInactiveSlot3BadgeBg, "LCARS compact bar inactive slot 3")
     }
 }

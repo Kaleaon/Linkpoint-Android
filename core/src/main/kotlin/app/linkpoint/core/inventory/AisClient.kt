@@ -365,7 +365,6 @@ class AisClient(
         val startMs = clockMs()
         val budgetDeadlineMs = startMs + maxTotalRetryDurationMs
         var attempt = 0
-        var sawTimeout = false
         var sawAmbiguousFault = false
         var waitedThrottleUntilMs = 0L
 
@@ -408,7 +407,7 @@ class AisClient(
                 }
                 attempt++
             } catch (e: AisHttpException) {
-                if (treatRetry404AsSuccess && sawTimeout && e.statusCode == 404) {
+                if (treatRetry404AsSuccess && sawAmbiguousFault && e.statusCode == 404) {
                     return AisHttpResponse(statusCode = 204, body = "")
                 }
                 val isRetryable =
@@ -418,10 +417,7 @@ class AisClient(
                 if (!isRetryable) {
                     throw withRetryContext(e, parsedRetryAfterMs = null, afterTransientFault = sawAmbiguousFault)
                 }
-                if (e.statusCode == 408) {
-                    sawTimeout = true
-                    sawAmbiguousFault = true
-                } else if (e.statusCode in TRANSIENT_SERVER_ERROR_CODES) {
+                if (e.statusCode == 408 || e.statusCode in TRANSIENT_SERVER_ERROR_CODES) {
                     sawAmbiguousFault = true
                 }
                 val now = clockMs()
@@ -756,6 +752,7 @@ class AisClient(
             method = "DELETE",
             url = "$baseUrl/category/$folderId",
             treatRetry404AsSuccess = true,
+            retryOnTransientFault = true,
         )
         notifyFolderVersions(response.body, folderId)
         return response.statusCode in 200..299
@@ -765,6 +762,7 @@ class AisClient(
         val response = executeWithRetry(
             method = "DELETE",
             url = "$baseUrl/category/$folderId/children",
+            retryOnTransientFault = true,
         )
         notifyFolderVersions(response.body, folderId)
         return response.statusCode in 200..299
@@ -777,6 +775,7 @@ class AisClient(
             method = "DELETE",
             url = "$baseUrl/item/$itemId",
             treatRetry404AsSuccess = true,
+            retryOnTransientFault = true,
         )
         val ok = response.statusCode in 200..299
         val versions = if (ok) extractCategoryVersions(response.body) else emptyMap()

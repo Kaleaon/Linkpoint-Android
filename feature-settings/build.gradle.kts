@@ -66,6 +66,7 @@ dependencies {
         }
         testImplementation(platform(libs.compose.bom))
         testImplementation(libs.junit)
+        testImplementation(libs.okhttp)
         testImplementation(libs.kotlinx.coroutines.test)
         testImplementation(libs.robolectric)
         testImplementation(libs.androidx.test.core.ktx)

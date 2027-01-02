@@ -55,6 +55,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThemedLinkpointAndRegionHealthBadgesComposeRobolectricTest {
 
     @get:Rule
@@ -220,7 +221,6 @@ class ThemedLinkpointAndRegionHealthBadgesComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun linkpointBadgeAndRegionHealthBadgeScaleCleanlyAt2xFontScaleAndHighContrast() {
         var fontScale by mutableFloatStateOf(1.0f)
         var highContrast by mutableStateOf(false)

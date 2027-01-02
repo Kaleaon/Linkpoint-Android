@@ -290,6 +290,8 @@ internal fun resolveShellAndNavStringRes(key: ViewerHostStringKey): Int = when (
     ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_EVENTS_SHORT -> ViewerHostR.string.shell_subview_search_events_short
     ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_PEOPLE_SHORT -> ViewerHostR.string.shell_subview_search_people_short
     ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_PLACES_SHORT -> ViewerHostR.string.shell_subview_search_places_short
+    ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_WEB -> ViewerHostR.string.shell_subview_search_web
+    ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_WEB_SHORT -> ViewerHostR.string.shell_subview_search_web_short
     ViewerHostStringKey.SHELL_SUBVIEW_SETTINGS_PREFS -> ViewerHostR.string.shell_subview_settings_prefs
     ViewerHostStringKey.SHELL_SUBVIEW_TRANSACTIONS_PAYMENTS -> ViewerHostR.string.shell_subview_transactions_payments
     ViewerHostStringKey.SHELL_SUBVIEW_TRANSACTIONS_RECEIPTS -> ViewerHostR.string.shell_subview_transactions_receipts
