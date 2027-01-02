@@ -90,8 +90,6 @@ import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
 
-val SHELL_COMPACT_RAIL_HEADER_STACK_GAP: Dp = 4.dp
-
 /**
  * Injectable biometric capability and prompt dispatcher for Guest Handoff unlock in merged-rail
  * headers. Production defaults to [BiometricGate.capability] and [BiometricGate.authenticate].

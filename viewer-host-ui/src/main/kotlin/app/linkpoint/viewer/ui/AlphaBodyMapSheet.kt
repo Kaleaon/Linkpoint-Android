@@ -98,6 +98,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -119,8 +120,6 @@ import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -203,7 +202,6 @@ fun AlphaBodyMapSheet(
     val density = LocalLinkpointDensity.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-
     val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
@@ -564,9 +562,10 @@ fun AlphaBodyMapSheet(
                     modifier = buttonModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("alpha_body_map_save_wear"),
+                    playInteractionSound = false,
                 ) {
                     if (saving) {
-                        CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                        ThemedCircularProgressIndicator(modifier = Modifier.size(16.dp), contentDescription = null)
                         Spacer(Modifier.size(look.densityTokens.listSpacing))
                         Text(
                             text = stringResource(UiComponentsR.string.alpha_body_map_uploading_status),
@@ -858,7 +857,7 @@ private fun AlphaBodyMapControlsPane(
                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
                     if (isPreviewLoading) {
-                        CrystalLoader(modifier = Modifier.size(14.dp), variant = CrystalLoaderVariant.Inline)
+                        ThemedCircularProgressIndicator(modifier = Modifier.size(14.dp), contentDescription = null)
                     } else if (modifiedChannels.isNotEmpty()) {
                         Box(
                             modifier = Modifier
@@ -1485,7 +1484,7 @@ private fun AlphaBodyMapConfirmSaveDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                     ) {
-                        CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                        ThemedCircularProgressIndicator(modifier = Modifier.size(16.dp), contentDescription = null)
                         Text(
                             text = activeQuoteStatus,
                             style = MaterialTheme.typography.bodySmall,

@@ -101,6 +101,13 @@ object FloorplanGeometryUtils {
     }
 }
 
+/** Immutable snapshot of a [FloorplanEditorHistory] session for state persistence. */
+data class FloorplanEditorHistorySnapshot(
+    val current: FloorplanDocument,
+    val undoStack: List<FloorplanDocument> = emptyList(),
+    val redoStack: List<FloorplanDocument> = emptyList(),
+)
+
 /**
  * Pure-JVM bounded immutable undo/redo history for [FloorplanDocument] authoring sessions.
  */
@@ -152,7 +159,50 @@ class FloorplanEditorHistory(
         current = document
     }
 
+    /**
+     * Exports an immutable snapshot of [current], undo entries (oldest-to-newest), and redo
+     * entries (oldest-to-newest), keeping at most [maxEntriesPerStack] most-recent entries per stack.
+     */
+    fun snapshot(maxEntriesPerStack: Int = maxEntries): FloorplanEditorHistorySnapshot {
+        val cap = maxEntriesPerStack.coerceAtLeast(0)
+        return FloorplanEditorHistorySnapshot(
+            current = current,
+            undoStack = if (cap == 0) emptyList() else undoStack.toList().takeLast(cap),
+            redoStack = if (cap == 0) emptyList() else redoStack.toList().takeLast(cap),
+        )
+    }
+
+    /**
+     * Replaces [current] and both stacks from [snapshot], keeping at most [maxEntries] most-recent
+     * entries per stack without exposing mutable internal queues.
+     */
+    fun restore(snapshot: FloorplanEditorHistorySnapshot) {
+        undoStack.clear()
+        redoStack.clear()
+        val effectiveMax = maxEntries.coerceAtLeast(0)
+        if (effectiveMax > 0) {
+            for (entry in snapshot.undoStack.takeLast(effectiveMax)) {
+                undoStack.addLast(entry)
+            }
+            for (entry in snapshot.redoStack.takeLast(effectiveMax)) {
+                redoStack.addLast(entry)
+            }
+        }
+        current = snapshot.current
+    }
+
     companion object {
         const val DEFAULT_MAX_ENTRIES: Int = 64
+
+        /** Rebuilds a [FloorplanEditorHistory] instance from [snapshot]. */
+        fun fromSnapshot(
+            snapshot: FloorplanEditorHistorySnapshot,
+            maxEntries: Int = DEFAULT_MAX_ENTRIES,
+        ): FloorplanEditorHistory = FloorplanEditorHistory(
+            initialDocument = snapshot.current,
+            maxEntries = maxEntries,
+        ).apply {
+            restore(snapshot)
+        }
     }
 }

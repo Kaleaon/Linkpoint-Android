@@ -171,6 +171,8 @@
     <string name="commerce_wishlist_budget_hard_block_hint">الحظر الصارم لحد الإنفاق نشط عند الدفع.</string>
     <string name="commerce_wishlist_buy_tour_started">بدأت جولة الشراء بـ %1$d محطات</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
+    <string name="commerce_wishlist_clean_demos">تنظيف التجارب (%1$d)</string>
+    <string name="commerce_wishlist_clean_demos_ready">تنظيف التجارب</string>
     <string name="commerce_wishlist_close_cd">إغلاق قائمة أمنيات التسوق</string>
     <string name="commerce_wishlist_compare_heading">%1$s — مقارنة النسخ التجريبية</string>
     <string name="commerce_wishlist_daily_cap_hard_block_hint">الحظر الصارم للحد اليومي للإنفاق نشط عند الدفع.</string>
@@ -186,6 +188,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">إلغاء ربط النسخة التجريبية</string>
     <string name="commerce_wishlist_empty_body">ثبّت البائعين من العالم أو البحث في المنطقة لمقارنة النسخ التجريبية وتتبع الإنفاق المخطط وبدء جولة الشراء.</string>
     <string name="commerce_wishlist_empty_title">لا يوجد بائعون مثبّتون بعد</string>
+    <string name="commerce_wishlist_expiring_soon_title">ينتهي قريباً</string>
     <string name="commerce_wishlist_launch_buy_tour">بدء جولة الشراء (%1$d)</string>
     <string name="commerce_wishlist_link_demo">ربط نسخة تجريبية</string>
     <string name="commerce_wishlist_mark_purchased_body">لقد اشتريت للتو \"%1$s\". هل تريد تحديده كتم الشراء في قائمة أمنيات التسوق؟</string>
@@ -198,6 +201,9 @@
     <string name="commerce_wishlist_planned_total">المخطط: %1$s</string>
     <string name="commerce_wishlist_price_less">أقل بـ %1$s</string>
     <string name="commerce_wishlist_price_more">&#x2066;+%1$s&#x2069;</string>
+    <string name="commerce_wishlist_remind_action">تذكير</string>
+    <string name="commerce_wishlist_reminder_permission_needed">فعّل الإشعارات لجدولة تذكيرات العروض.</string>
+    <string name="commerce_wishlist_reminder_scheduled">تم ضبط تذكير العرض لعنصر %1$s</string>
     <string name="commerce_wishlist_remove_item_cd">إزالة %1$s من قائمة الأمنيات</string>
     <plurals name="commerce_wishlist_runway_days">
         <item quantity="zero">مدة كفاية الرصيد التقديرية: %1$d يوم</item>
@@ -215,6 +221,9 @@
         <item quantity="many">يقلل مدة كفاية الرصيد بمقدار %1$d يوماً (المتبقي %2$d)</item>
         <item quantity="other">يقلل مدة كفاية الرصيد بمقدار %1$d يوم (المتبقي %2$d)</item>
     </plurals>
+    <string name="commerce_wishlist_sale_ended">انتهى العرض</string>
+    <string name="commerce_wishlist_sale_ends_in">ينتهي خلال %1$s</string>
+    <string name="commerce_wishlist_sort_sale_deadline">موعد انتهاء العرض</string>
     <string name="commerce_wishlist_teleport_cd">الانتقال إلى %1$s</string>
     <string name="commerce_wishlist_title">قائمة أمنيات التسوق</string>
     <string name="commerce_wishlist_today_spent">اليوم: %1$s</string>
@@ -227,7 +236,7 @@
     <string name="core_notice_rlva_share_restricted">مشاركة المخزون محظورة بقيود RLVa.</string>
     <string name="core_notice_rlva_viewnote_restricted">عرض الملاحظات أو تعديلها محظور بقيود RLVa.</string>
     <string name="inventory_action_change_thumbnail">تغيير الصورة المصغّرة</string>
-    <string name="inventory_action_change_thumbnail_subtitle">تعيين أو مسح الصورة المصغّرة المتزامنة عبر AISv3</string>
+    <string name="inventory_action_change_thumbnail_subtitle">تعيين أو مسح الصورة المصغرة السحابية المتزامنة</string>
     <string name="inventory_action_cleanup_broken_links">تنظيف الروابط المعطلة…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">فحص وإزالة روابط الزي أو المخزون المعلّقة</string>
     <string name="inventory_action_copy">نسخ</string>
@@ -837,7 +846,7 @@
     <string name="inventory_settings_apply_local">تطبيق لي فقط</string>
     <string name="inventory_settings_apply_local_desc">معاينة هذه البيئة محليًا دون تغيير إعدادات القطعة</string>
     <string name="inventory_settings_apply_parcel">تطبيق على القطعة</string>
-    <string name="inventory_settings_apply_parcel_desc">دفع هذه البيئة إلى القطعة الحالية عبر ExtEnvironment</string>
+    <string name="inventory_settings_apply_parcel_desc">تطبيق هذه البيئة على قطعة الأرض الحالية</string>
     <string name="inventory_settings_confirm_parcel_body">تطبيق \"%1$s\" على %2$s؟ سيرى زوار هذه القطعة هذه البيئة.</string>
     <string name="inventory_settings_confirm_parcel_title">تطبيق أصل الإعدادات على القطعة؟</string>
     <string name="inventory_settings_open_eep">فتح في محرر EEP</string>
@@ -1236,6 +1245,8 @@
     <string name="outfits_worn_attachment_edit">تحرير في استوديو البناء</string>
     <string name="outfits_worn_attachment_edit_desc">فتح في عرض العالم ثلاثي الأبعاد لضبط الموضع والحجم</string>
     <string name="outfits_worn_attachment_find_original_desc">إظهار العنصر الأصلي في المخزون</string>
+    <string name="outfits_worn_attachment_fit">ضبط الملحق</string>
+    <string name="outfits_worn_attachment_fit_desc">افتح أستوديو الضبط والمرآة التناظرية باللمس</string>
     <string name="outfits_worn_attachment_scene_unavailable">لم يتم تحميل الملحق في المشهد الحالي بعد.</string>
     <string name="outfits_worn_attachment_sheet_subtitle">مرتدى على %1$s</string>
     <string name="outfits_worn_attachment_take_off_desc">فصل عن الصورة الرمزية</string>
@@ -1493,7 +1504,7 @@
     <string name="thumbnail_clear_confirm_body">هل تريد إزالة الصورة المصغّرة الحالية لـ %1$s؟ لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="thumbnail_clear_confirm_title">مسح الصورة المصغّرة؟</string>
     <string name="thumbnail_picker_dialog_title">اختر خامة الصورة المصغّرة</string>
-    <string name="thumbnail_sheet_ais_unavailable_caption">مزامنة الصور المصغّرة AISv3 غير متوفرة على هذه الشبكة · معاينة محلية فقط</string>
+    <string name="thumbnail_sheet_ais_unavailable_caption">مزامنة الصور المصغرة السحابية غير متاحة على هذه الشبكة · معاينة محلية فقط</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">منظور ثلاثي الأبعاد أو صورة من الجهاز · رسوم رفع &#x2066;L$10&#x2069;</string>
     <string name="thumbnail_sheet_capture_upload_title">التقاط ورفع لقطة</string>
     <string name="thumbnail_sheet_clear_action">مسح الصورة المصغّرة</string>
@@ -1504,8 +1515,8 @@
     <string name="thumbnail_sheet_save_local_title">حفظ معاينة محلية فقط</string>
     <string name="thumbnail_sheet_synced_caption">متزامنة عبر عارضات Second Life</string>
     <string name="thumbnail_sheet_title">تغيير الصورة المصغّرة: %1$s</string>
-    <string name="thumbnail_status_ais_unavailable">مزامنة الصور المصغّرة AISv3 غير متوفرة على هذه الشبكة. لا يزال التقاط المعاينة المحلية يعمل.</string>
-    <string name="thumbnail_status_cleared_local_only">تم مسح الصورة المصغّرة المحلية لـ %1$s (مزامنة AISv3 غير متوفرة على هذه الشبكة).</string>
+    <string name="thumbnail_status_ais_unavailable">مزامنة الصور المصغرة السحابية غير متاحة على هذه الشبكة. لا يزال بإمكانك حفظ معاينة محلية.</string>
+    <string name="thumbnail_status_cleared_local_only">تم مسح الصورة المصغرة المحلية لـ %1$s (المزامنة السحابية غير متاحة على هذه الشبكة).</string>
     <string name="thumbnail_status_synced">تمت مزامنة الصورة المصغّرة لـ %1$s.</string>
     <string name="thumbnail_upload_asset_description">صورة مصغرة لـ%1$s</string>
     <string name="thumbnail_upload_asset_name">صورة %1$s المصغرة</string>

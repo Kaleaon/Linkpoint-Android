@@ -41,6 +41,12 @@ object SkinContractsVerifier {
         )
     private val requiredShaders = listOf("REFRACTIVE_GLASS_AGSL", "FRUTIGER_AERO_GLOSS_AGSL")
     private val requiredSurfaceTreatments = setOf("STANDARD", "BEVEL", "GLOSS", "FROSTED", "AQUA_PORCELAIN")
+    internal val legacyV1V2SliderTrackStyleExceptions =
+        setOf(
+            "MAC_AQUA",
+            "PSP_XMB",
+            "WIN95_CLASSIC",
+        )
     private val expectedNavChrome =
         setOf(
             "BOTTOM_DOCK",
@@ -64,13 +70,6 @@ object SkinContractsVerifier {
             "TOP_PIVOT",
             "WIN95_CLASSIC",
             "WINAMP_CLASSIC",
-        )
-    private val legacyV1V2SliderTrackStyleExceptions =
-        setOf(
-            "MAC_AQUA",
-            "ORBITAL_HUD",
-            "PSP_XMB",
-            "WIN95_CLASSIC",
         )
     private val expectedChromeEnums =
         mapOf(
@@ -697,6 +696,7 @@ object SkinContractsVerifier {
         }
 
         val navChrome = parsed["navChrome"] as? List<Map<String, Any?>>
+        val v1SliderTrackStyleByNavChrome = linkedMapOf<String, String>()
         if (navChrome == null) {
             errors += "'navChrome' must be a JSON array"
         } else {
@@ -705,12 +705,16 @@ object SkinContractsVerifier {
                 val name = entry["name"] as? String
                 val treatment = entry["surfaceTreatment"] as? String
                 val webCardLook = entry["webCardLook"] as? String
+                val sliderTrackStyle = entry["sliderTrackStyle"] as? String
                 if (name.isNullOrBlank()) {
                     errors += "navChrome entry missing 'name'"
                     continue
                 }
                 if (!seenNav.add(name)) {
                     errors += "duplicate navChrome entry '$name'"
+                }
+                if (!sliderTrackStyle.isNullOrBlank()) {
+                    v1SliderTrackStyleByNavChrome[name] = sliderTrackStyle
                 }
                 val allowed = looksByTreatment[treatment]
                 if (treatment == null || allowed == null) {
@@ -731,10 +735,31 @@ object SkinContractsVerifier {
             }
         }
 
+        val canonicalLayouts = canonicalParsed?.get("layouts") as? List<Map<String, Any?>>
+        val canonicalSliderTrackStyleByNavChrome = linkedMapOf<String, String>()
+        if (canonicalLayouts != null) {
+            for (layout in canonicalLayouts) {
+                val navName = layout["navChrome"] as? String
+                val trackStyle = layout["sliderTrackStyle"] as? String
+                if (!navName.isNullOrBlank() && !trackStyle.isNullOrBlank()) {
+                    canonicalSliderTrackStyleByNavChrome[navName] = trackStyle
+                }
+            }
+            for ((navName, v1Style) in v1SliderTrackStyleByNavChrome) {
+                val canonicalStyle = canonicalSliderTrackStyleByNavChrome[navName]
+                if (canonicalStyle != null && canonicalStyle != v1Style) {
+                    errors +=
+                        "navChrome '$navName' sliderTrackStyle mismatch between skin-contracts.v1.json ('$v1Style') " +
+                        "and canonical-tokens.json ('$canonicalStyle')"
+                }
+            }
+        }
+
         if (skinContractsV2File != null && navChrome != null) {
             verifyV1ToV2SliderTrackStyleParity(
                 v1NavChrome = navChrome,
                 skinContractsV2File = skinContractsV2File,
+                canonicalSliderTrackStyleByNavChrome = canonicalSliderTrackStyleByNavChrome,
                 errors = errors,
             )
         }
@@ -804,6 +829,7 @@ object SkinContractsVerifier {
     private fun verifyV1ToV2SliderTrackStyleParity(
         v1NavChrome: List<Map<String, Any?>>,
         skinContractsV2File: File,
+        canonicalSliderTrackStyleByNavChrome: Map<String, String>,
         errors: MutableList<String>,
     ) {
         if (!skinContractsV2File.isFile) {
@@ -833,6 +859,7 @@ object SkinContractsVerifier {
             if (name in legacyV1V2SliderTrackStyleExceptions) continue
             val v1Style = v1Entry["sliderTrackStyle"] as? String
             val v2Style = v2SliderTrackByNav[name]
+            val canonicalStyle = canonicalSliderTrackStyleByNavChrome[name]
             if (v1Style.isNullOrBlank()) {
                 errors += "navChrome '$name' missing 'sliderTrackStyle' in skin-contracts.v1.json"
             } else if (v2Style.isNullOrBlank()) {
@@ -841,6 +868,11 @@ object SkinContractsVerifier {
                 errors +=
                     "navChrome '$name' sliderTrackStyle mismatch between skin-contracts.v1.json ('$v1Style') " +
                     "and skin-contracts.v2.json ('$v2Style'). Align both contracts in linkpoint-design and re-sync."
+            }
+            if (canonicalStyle != null && !v2Style.isNullOrBlank() && canonicalStyle != v2Style) {
+                errors +=
+                    "navChrome '$name' sliderTrackStyle mismatch between canonical-tokens.json ('$canonicalStyle') " +
+                    "and skin-contracts.v2.json controlProfile.sliderTrackStyle ('$v2Style')"
             }
         }
     }

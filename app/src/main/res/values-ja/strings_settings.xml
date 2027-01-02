@@ -221,6 +221,33 @@
     <string name="filament_api_auto_subtitle">Vulkan を検証 Vulkan 1.1+ (Android 11+) GPU や OpenGL ES で使用 それ以外の場合</string>
     <string name="filament_api_opengl_es_subtitle">Filament を強制して OpenGL ES 3.0+ バックエンドを使用する</string>
     <string name="filament_api_vulkan_subtitle">初期化が失敗した場合、Vulkan は、自動 OpenGL ES フォールバックで返します。</string>
+    <string name="outbound_bridge_add_package_button">パッケージを追加</string>
+    <string name="outbound_bridge_add_webhook_button">Webhook を保存</string>
+    <string name="outbound_bridge_card_summary">ルーティンやルールから明示的な Android ブロードキャスト（Tasker、MacroDroid）および署名付きローカル/HTTPS Webhook を送信します。既定では無効です。</string>
+    <string name="outbound_bridge_card_title">アウトバウンドイベントブリッジ</string>
+    <string name="outbound_bridge_copy_secret">シークレットをコピー</string>
+    <string name="outbound_bridge_deliveries_clear">クリア</string>
+    <string name="outbound_bridge_deliveries_title">最近の配信</string>
+    <string name="outbound_bridge_delivery_test_tag">テスト</string>
+    <string name="outbound_bridge_hmac_secret_label">HMAC 署名シークレット</string>
+    <string name="outbound_bridge_kill_switch_blocked">キルスイッチが作動中です。リセットされるまで外部ブロードキャストと Webhook はブロックされます。</string>
+    <string name="outbound_bridge_package_label_input">表示ラベル（任意）</string>
+    <string name="outbound_bridge_package_name_label">Android パッケージ名</string>
+    <string name="outbound_bridge_packages_empty">許可済みパッケージはまだありません。ブロードキャストは常に明示的なパッケージ宛てに送信されます。</string>
+    <string name="outbound_bridge_packages_title">許可済み Android パッケージ</string>
+    <string name="outbound_bridge_remove_cd">ターゲットを削除</string>
+    <string name="outbound_bridge_rotate_secret">シークレットを更新</string>
+    <string name="outbound_bridge_test_button">テストイベント</string>
+    <string name="outbound_bridge_toggle_label">アウトバウンドイベントブリッジを有効にする</string>
+    <string name="outbound_bridge_webhook_allow_private_http">ローカル LAN / ループバックで平文 HTTP を許可</string>
+    <string name="outbound_bridge_webhook_auth_bearer">Bearer トークン</string>
+    <string name="outbound_bridge_webhook_auth_label">認証</string>
+    <string name="outbound_bridge_webhook_auth_none">なし</string>
+    <string name="outbound_bridge_webhook_label_input">エンドポイント名</string>
+    <string name="outbound_bridge_webhook_secret_input">署名シークレット / Bearer トークン（任意）</string>
+    <string name="outbound_bridge_webhook_url_input">Webhook URL（HTTPS またはローカル LAN）</string>
+    <string name="outbound_bridge_webhooks_empty">保存済みの Webhook エンドポイントはまだありません。</string>
+    <string name="outbound_bridge_webhooks_title">保存済み Webhook エンドポイント</string>
     <string name="outfits_choose_starter_avatar">スターターアバターを選択</string>
     <string name="quick_routine_photo_studio_name">フォトスタジオ</string>
     <string name="quick_routine_photo_studio_step_0">フロントカメラ</string>
@@ -311,7 +338,7 @@
     <string name="settings_cache_confirm_clear_bucket_message">%1$s ですべてのキャッシュされたファイルを削除します。必要に応じてアセットを再ダウンロードします。</string>
     <string name="settings_cache_confirm_clear_bucket_title">%1$sキャッシュをクリア?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="other">Androidキーストアに%1$d件の暗号化済みアカウントパスワードを保存中。</item>
+        <item quantity="other">このデバイスに暗号化されたアカウントパスワードが %1$d 件保存されています。</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="other">古いキャッシュファイル %1$d 件を削除しました（%2$s）。</item>
@@ -342,6 +369,7 @@
     <string name="settings_cache_shared_shopping_wishlists_label">ショッピングほしい物リスト</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">旅行ジャーナル索引</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行ジャーナルのサムネイル</string>
+    <string name="settings_cache_shared_sound_studio_chunks_label">サウンドスタジオ一時領域</string>
     <string name="settings_cache_shared_spatial_pins_label">空間ピン</string>
     <string name="settings_cache_shared_studio_build_sync_label">ビルドスタジオ同期マニフェスト</string>
     <string name="settings_cache_shared_studio_local_textures_label">ビルドスタジオローカルテクスチャ</string>
@@ -642,6 +670,8 @@
     <string name="settings_mcp_appfunctions_title">デバイス内AIエージェント（AppFunctions）</string>
     <string name="settings_mcp_audit_action_kill_switch">緊急停止スイッチ</string>
     <string name="settings_mcp_audit_action_kill_switch_reset">MCPを再有効化</string>
+    <string name="settings_mcp_audit_action_outbound_blocked">アウトバウンドがブロックされました</string>
+    <string name="settings_mcp_audit_action_outbound_dispatched">アウトバウンドイベント</string>
     <string name="settings_mcp_audit_action_permission_profile">権限プロファイル</string>
     <string name="settings_mcp_audit_action_resource_read">読み込み: %1$s</string>
     <string name="settings_mcp_audit_action_routine_blocked">ルーチンブロック</string>
@@ -668,6 +698,7 @@
     <string name="settings_mcp_audit_summary_external_intent_invalid_token">トリガートークンが未指定または無効な外部ルーチンインテントを拒否しました</string>
     <string name="settings_mcp_audit_summary_kill_switch_engaged">エージェント操作とアバター移動を停止しました</string>
     <string name="settings_mcp_audit_summary_kill_switch_reset">緊急停止スイッチを解除しました</string>
+    <string name="settings_mcp_audit_summary_outbound_blocked">%1$s → %2$s ブロック: %3$s</string>
     <string name="settings_mcp_audit_summary_permission_profile_applied">権限プロファイルを適用しました: %1$s</string>
     <string name="settings_mcp_audit_summary_routine_blocked">%1$s は緊急停止スイッチによりブロックされました</string>
     <string name="settings_mcp_audit_summary_routine_cancelled">%1$s はステップ %2$d/%3$d でキャンセルされました</string>
@@ -1075,6 +1106,7 @@
     <string name="sound_ui_event_offer_received">持ち物の受け渡し</string>
     <string name="sound_ui_event_preview_cd">%1$sをプレビュー</string>
     <string name="sound_ui_event_radar_alert">レーダーアラート</string>
+    <string name="sound_ui_event_radar_watchlist_alert">ウォッチリスト警告</string>
     <string name="sound_ui_event_snapshot_shutter">スナップショットシャッター</string>
     <string name="sound_ui_event_teleport">テレポート</string>
     <string name="sound_ui_event_vip_friend_im">VIPフレンドIM</string>

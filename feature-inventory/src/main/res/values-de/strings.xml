@@ -151,6 +151,8 @@
     <string name="commerce_wishlist_budget_hard_block_hint">Die harte Ausgabenlimit-Sperre ist beim Bezahlen aktiv.</string>
     <string name="commerce_wishlist_buy_tour_started">Kauftour mit %1$d Stopps gestartet</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
+    <string name="commerce_wishlist_clean_demos">Demos bereinigen (%1$d)</string>
+    <string name="commerce_wishlist_clean_demos_ready">Demos bereinigen</string>
     <string name="commerce_wishlist_close_cd">Einkaufswunschliste schließen</string>
     <string name="commerce_wishlist_compare_heading">%1$s — Demos vergleichen</string>
     <string name="commerce_wishlist_daily_cap_hard_block_hint">Die harte Sperre des Tageslimits ist an der Kasse aktiv.</string>
@@ -166,6 +168,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Demo trennen</string>
     <string name="commerce_wishlist_empty_body">Pinne Verkäufer aus der Welt oder Bereichssuche, um Demos zu vergleichen, geplante Ausgaben zu prüfen und eine Kauftour zu starten.</string>
     <string name="commerce_wishlist_empty_title">Noch keine Verkäufer gepinnt</string>
+    <string name="commerce_wishlist_expiring_soon_title">Läuft bald ab</string>
     <string name="commerce_wishlist_launch_buy_tour">Kauftour starten (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Demo verknüpfen</string>
     <string name="commerce_wishlist_mark_purchased_body">Du hast gerade \"%1$s\" gekauft. Auf deiner Einkaufswunschliste als Gekauft markieren?</string>
@@ -178,6 +181,9 @@
     <string name="commerce_wishlist_planned_total">%1$s geplant</string>
     <string name="commerce_wishlist_price_less">%1$s günstiger</string>
     <string name="commerce_wishlist_price_more">+%1$s</string>
+    <string name="commerce_wishlist_remind_action">Erinnern</string>
+    <string name="commerce_wishlist_reminder_permission_needed">Aktiviere Benachrichtigungen für Angebotserinnerungen.</string>
+    <string name="commerce_wishlist_reminder_scheduled">Angebotserinnerung für %1$s gesetzt</string>
     <string name="commerce_wishlist_remove_item_cd">%1$s von der Wunschliste entfernen</string>
     <plurals name="commerce_wishlist_runway_days">
         <item quantity="one">Vorauss. Guthaben-Reichweite: %1$d Tag</item>
@@ -187,6 +193,9 @@
         <item quantity="one">Verkürzt Guthaben-Reichweite um %1$d Tag (noch %2$d)</item>
         <item quantity="other">Verkürzt Guthaben-Reichweite um %1$d Tage (noch %2$d)</item>
     </plurals>
+    <string name="commerce_wishlist_sale_ended">Angebot beendet</string>
+    <string name="commerce_wishlist_sale_ends_in">Endet in %1$s</string>
+    <string name="commerce_wishlist_sort_sale_deadline">Angebotsende</string>
     <string name="commerce_wishlist_teleport_cd">Zu %1$s teleportieren</string>
     <string name="commerce_wishlist_title">Einkaufswunschliste</string>
     <string name="commerce_wishlist_today_spent">Heute: %1$s</string>
@@ -199,7 +208,7 @@
     <string name="core_notice_rlva_share_restricted">Das Teilen von Inventar ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_viewnote_restricted">Das Anzeigen oder Bearbeiten von Notizkarten ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="inventory_action_change_thumbnail">Vorschaubild ändern</string>
-    <string name="inventory_action_change_thumbnail_subtitle">Synchronisiertes AISv3-Vorschaubild festlegen oder löschen</string>
+    <string name="inventory_action_change_thumbnail_subtitle">Synchronisierte Cloud-Vorschau festlegen oder entfernen</string>
     <string name="inventory_action_cleanup_broken_links">Defekte Links bereinigen…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Verwaiste Outfit- oder Inventarlinks prüfen und entfernen</string>
     <string name="inventory_action_copy">Kopieren</string>
@@ -721,7 +730,7 @@
     <string name="inventory_settings_apply_local">Nur für mich anwenden</string>
     <string name="inventory_settings_apply_local_desc">Diese Umgebung lokal testen, ohne die Parzelleneinstellungen zu ändern</string>
     <string name="inventory_settings_apply_parcel">Auf Parzelle anwenden</string>
-    <string name="inventory_settings_apply_parcel_desc">Diese Umgebung über ExtEnvironment auf die aktuelle Parzelle anwenden</string>
+    <string name="inventory_settings_apply_parcel_desc">Diese Umgebung auf die aktuelle Parzelle anwenden</string>
     <string name="inventory_settings_confirm_parcel_body">\"%1$s\" auf %2$s anwenden? Besucher dieser Parzelle sehen diese Umgebung.</string>
     <string name="inventory_settings_confirm_parcel_title">Einstellungs-Asset auf Parzelle anwenden?</string>
     <string name="inventory_settings_open_eep">Im EEP-Editor öffnen</string>
@@ -1056,6 +1065,8 @@
     <string name="outfits_worn_attachment_edit">Im Bau-Studio bearbeiten</string>
     <string name="outfits_worn_attachment_edit_desc">In der 3D-Weltansicht öffnen, um Position und Größe anzupassen</string>
     <string name="outfits_worn_attachment_find_original_desc">Quellobjekt im Inventar anzeigen</string>
+    <string name="outfits_worn_attachment_fit">Anhang anpassen</string>
+    <string name="outfits_worn_attachment_fit_desc">Touch-Anpassungs- und Symmetrie-Spiegelstudio öffnen</string>
     <string name="outfits_worn_attachment_scene_unavailable">Anhang ist in der aktuellen Szene noch nicht geladen.</string>
     <string name="outfits_worn_attachment_sheet_subtitle">Getragen an %1$s</string>
     <string name="outfits_worn_attachment_take_off_desc">Vom Avatar abnehmen</string>
@@ -1285,7 +1296,7 @@
     <string name="thumbnail_clear_confirm_body">Aktuelles Vorschaubild für %1$s entfernen? Dies kann nicht rückgängig gemacht werden.</string>
     <string name="thumbnail_clear_confirm_title">Vorschaubild entfernen?</string>
     <string name="thumbnail_picker_dialog_title">Vorschaubild-Textur auswählen</string>
-    <string name="thumbnail_sheet_ais_unavailable_caption">AISv3-Vorschaubild-Synchronisierung in diesem Grid nicht verfügbar · Nur lokale Vorschau</string>
+    <string name="thumbnail_sheet_ais_unavailable_caption">Cloud-Vorschausynchronisierung in diesem Grid nicht verfügbar · Nur lokale Vorschau</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">3D-Ansicht oder Gerätefoto · L$10 Upload-Gebühr</string>
     <string name="thumbnail_sheet_capture_upload_title">Schnappschuss aufnehmen &amp; hochladen</string>
     <string name="thumbnail_sheet_clear_action">Vorschaubild löschen</string>
@@ -1296,8 +1307,8 @@
     <string name="thumbnail_sheet_save_local_title">Nur lokale Vorschau speichern</string>
     <string name="thumbnail_sheet_synced_caption">In allen Second Life-Viewern synchronisiert</string>
     <string name="thumbnail_sheet_title">Vorschaubild ändern: %1$s</string>
-    <string name="thumbnail_status_ais_unavailable">Die AISv3-Vorschaubild-Synchronisierung ist in diesem Grid nicht verfügbar. Lokale Vorschauaufnahmen funktionieren weiterhin.</string>
-    <string name="thumbnail_status_cleared_local_only">Lokales Vorschaubild für %1$s gelöscht (AISv3-Synchronisierung in diesem Grid nicht verfügbar).</string>
+    <string name="thumbnail_status_ais_unavailable">Cloud-Vorschausynchronisierung ist in diesem Grid nicht verfügbar. Du kannst weiterhin eine lokale Vorschau speichern.</string>
+    <string name="thumbnail_status_cleared_local_only">Lokale Vorschau für %1$s entfernt (Cloud-Synchronisierung in diesem Grid nicht verfügbar).</string>
     <string name="thumbnail_status_synced">Vorschaubild für %1$s synchronisiert.</string>
     <string name="thumbnail_upload_asset_description">Miniaturansicht für %1$s</string>
     <string name="thumbnail_upload_asset_name">%1$s Miniaturansicht</string>

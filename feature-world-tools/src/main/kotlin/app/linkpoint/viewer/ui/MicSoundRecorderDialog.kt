@@ -78,13 +78,12 @@ import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -232,7 +231,7 @@ private fun mapRecorderErrorMessage(
     else -> ctx.getString(ViewerResourceBridge.stringResByName("upload_mic_unavailable", "Microphone audio recorder could not be initialized."))
 }
 
-const val SOUND_STUDIO_CHUNKS_DIR: String = "sound_studio_chunks"
+const val SOUND_STUDIO_CHUNKS_DIR: String = SoundStudioChunkStager.STAGING_DIR_NAME
 
 internal fun resolveSoundStudioMaxDurationSec(
     host: ViewerHost?,
@@ -1103,7 +1102,7 @@ private suspend fun exportMultiChunkSoundToDisk(
             pcm
         }
         val coroutineContext = currentCoroutineContext()
-        val stagingDir = File(cacheDir, SOUND_STUDIO_CHUNKS_DIR)
+        val stagingDir = SoundStudioChunkStager.stagingDir(cacheDir)
         val split = SoundChunkSplicer.splitToWavFilesAndGenerateLsl(
             pcm16Mono = processed,
             baseName = exportBaseName,
@@ -1112,6 +1111,9 @@ private suspend fun exportMultiChunkSoundToDisk(
             loopPlayback = exportLoop,
             onBeforeWriteChunk = { coroutineContext.ensureActive() },
         )
+        split.chunks.forEach { chunk ->
+            SoundStudioChunkStager.registerActivePath(chunk.filePath)
+        }
         Result.success(
             SoundStudioMultiChunkExport(
                 baseName = exportBaseName,
@@ -1206,10 +1208,9 @@ private fun MicRecorderConfirmButton(
         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("mic_record_use_btn"),
     ) {
         if (isEncodingWav) {
-            CrystalLoader(
-                size = 18.dp,
-                variant = CrystalLoaderVariant.Inline,
-                modifier = Modifier.testTag("mic_record_use_busy"),
+            ThemedCircularProgressIndicator(
+                modifier = Modifier.testTag("mic_record_use_busy").size(18.dp),
+                contentDescription = null,
             )
             Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(stringResource(FeatureWorldToolsR.string.upload_mic_encoding))

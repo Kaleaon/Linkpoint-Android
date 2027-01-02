@@ -37,6 +37,7 @@ import app.linkpoint.core.resolveLocalBakedTextureData
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.FileStudioBuildSyncManifestStore
+import app.linkpoint.core.scene.SafetyWatchlistStore
 import app.linkpoint.core.setLocalBakedTextureEvictionListener
 import app.linkpoint.viewer.ViewerHost.Companion.ASSET_HTTP_MAX_REQUESTS_CONSTRAINED
 import app.linkpoint.viewer.ViewerHost.Companion.ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
@@ -189,6 +190,8 @@ interface ViewerHostRuntimeApi {
     val effectiveVramBudgetMb: StateFlow<Int>
     val maxAllowedVramBudgetMb: StateFlow<Int>
     val assetBlacklistStore: AssetBlacklistStore
+    val safetyWatchlistStore: SafetyWatchlistStore
+    val latestWatchlistAlert: MutableStateFlow<RadarWatchlistAlertState?>
     val isInPictureInPictureMode: StateFlow<Boolean>
     val playTypingAnimation: MutableStateFlow<Boolean>
     val sendLocalTypingIndicators: MutableStateFlow<Boolean>
@@ -219,6 +222,7 @@ interface ViewerHostRuntimeApi {
     val canUndoQuickRoutineStateFlow: MutableStateFlow<Boolean>
     val mcpPendingApprovals: StateFlow<List<app.linkpoint.core.mcp.McpPendingApproval>>
     val subViews: ScreenSubViewRegistry
+    val companionWindowRegistry: CompanionWindowRegistry
     val defaultCreationPermissions: MutableStateFlow<app.linkpoint.core.model.DefaultCreationPermissions>
     fun activeAccountKey(): String
     fun legacyActiveAccountKey(): String
@@ -1066,6 +1070,16 @@ internal class ViewerHostRuntime(
         )
     }
 
+    /**
+     * Account- and grid-scoped persistent safety watchlist store tracking repeat griefers
+     * across sessions.
+     */
+    override val safetyWatchlistStore = SafetyWatchlistStore(
+        initialEntries = prefs.loadSafetyWatchlist(activeAccountKey(), legacyActiveAccountKey()),
+    )
+
+    override val latestWatchlistAlert = MutableStateFlow<RadarWatchlistAlertState?>(null)
+
     internal val backgroundWorldTeardownLock = Any()
 
     internal var backgroundWorldTeardownJob: Job? = null
@@ -1239,6 +1253,8 @@ internal class ViewerHostRuntime(
     override val subViews = ScreenSubViewRegistry()
 
     override val defaultCreationPermissions = MutableStateFlow(prefs.loadDefaultCreationPermissions())
+
+    override val companionWindowRegistry = CompanionWindowRegistry()
 
     internal val lslFolders = LslLocalIncludeFolderController(app, prefs)
 

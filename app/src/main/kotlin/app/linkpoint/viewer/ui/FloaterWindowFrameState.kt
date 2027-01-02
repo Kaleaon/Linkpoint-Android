@@ -185,6 +185,7 @@ internal fun rememberFloaterWindowFrameSnapshot(
     canMinimise: Boolean,
     canClose: Boolean,
     hasExtraAction: Boolean,
+    hasPopOutAction: Boolean = false,
     focusRequester: FocusRequester,
     onFocus: () -> Unit,
     onRectChange: (LpRect) -> Unit,
@@ -310,11 +311,9 @@ internal fun rememberFloaterWindowFrameSnapshot(
         }
     }
 
-    val extraActionReservedWidth = if (hasExtraAction) {
-        state.measuredExtraActionWidthDp ?: FLOATER_EXTRA_ACTION_DEFAULT_WIDTH_DP.dp
-    } else {
-        0.dp
-    }
+    val extraActionReservedWidth =
+        (if (hasExtraAction) state.measuredExtraActionWidthDp ?: FLOATER_EXTRA_ACTION_DEFAULT_WIDTH_DP.dp else 0.dp) +
+            if (hasPopOutAction) minTouchTarget else 0.dp
     val effectiveElbowBadgeWidth = if (chrome.elbowBadge.visible) {
         state.measuredElbowBadgeWidthDp ?: elbowBadgeLayout.estimatedTotalWidth
     } else {

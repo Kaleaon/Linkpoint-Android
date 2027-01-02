@@ -1189,7 +1189,7 @@ class SplitInspectorContractsComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("detail_inspector_status_banner")
                 .assertIsDisplayed()
                 .assertTextContains(
-                    app.getString(R.string.world_hud_status_drop_requested, LocaleFormatters.isolateBidi("Brass Lantern")),
+                    app.getString(FeatureWorldToolsR.string.world_hud_status_drop_requested, LocaleFormatters.isolateBidi("Brass Lantern")),
                     substring = true,
                 )
 
@@ -1228,7 +1228,7 @@ class SplitInspectorContractsComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("detail_inspector_status_banner")
                 .assertIsDisplayed()
                 .assertTextContains(
-                    app.getString(R.string.world_hud_status_drop_requested, LocaleFormatters.isolateBidi("Combat HUD")),
+                    app.getString(FeatureWorldToolsR.string.world_hud_status_drop_requested, LocaleFormatters.isolateBidi("Combat HUD")),
                     substring = true,
                 )
         } finally {

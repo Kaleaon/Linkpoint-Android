@@ -1177,6 +1177,8 @@ private fun ContactsDirectoryHeader(
             ThemedButton(
                 onClick = onAddContactClick,
                 variant = ThemedButtonVariant.TONAL,
+                // ui-audio-quiet: opens add-contact modal sheet which emits DRAWER_OPEN
+                playInteractionSound = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)

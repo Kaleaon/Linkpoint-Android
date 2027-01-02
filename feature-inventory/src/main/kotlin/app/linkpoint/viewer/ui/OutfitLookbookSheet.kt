@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -81,8 +82,6 @@ import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -1178,12 +1177,11 @@ private fun OutfitLookbookOutfitCard(
                         }
                     }
                     if (isThisOutfitBusy) {
-                        CrystalLoader(
+                        ThemedCircularProgressIndicator(
                             modifier = Modifier
                                 .size(16.dp)
                                 .linkpointPoliteStatus(stringResource(ViewerResourceBridge.stringResByName("outfits_updating_folder_status"), folder.name))
                                 .testTag("lookbook_outfit_busy_${folder.id}"),
-                            variant = CrystalLoaderVariant.Inline,
                             contentDescription = null,
                         )
                     }
