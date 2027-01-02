@@ -109,8 +109,7 @@ private class InMemorySharedPreferences : SharedPreferences {
 
 class DeveloperSettingsTest {
 
-    private fun resolveAppFile(relativePath: String): File =
-        KotlinPackageSourceLookup.resolveAppSourceFile(relativePath)
+    private fun resolveAppFile(relativePath: String): File = KotlinPackageSourceLookup.resolveAppSourceFile(relativePath)
 
     private fun readAppSources(vararg relativePaths: String): String = relativePaths.joinToString("\n") {
         resolveAppFile(it).readText()

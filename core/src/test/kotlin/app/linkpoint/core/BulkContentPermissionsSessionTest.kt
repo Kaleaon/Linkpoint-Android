@@ -50,12 +50,12 @@ class BulkContentPermissionsSessionTest {
      */
     private fun advanceVirtualTimeUntilComplete(scheduler: TestCoroutineScheduler, deferred: Deferred<*>) {
         val completed = CountDownLatch(1)
-        val _ = deferred.invokeOnCompletion { completed.countDown() }
+        deferred.invokeOnCompletion { completed.countDown() }
         repeat(100) {
             if (deferred.isCompleted) return
             scheduler.advanceTimeBy(100L)
             scheduler.runCurrent()
-            if (completed.await(10L, TimeUnit.MILLISECONDS)) return
+            completed.await(10L, TimeUnit.MILLISECONDS)
         }
         scheduler.runCurrent()
     }
