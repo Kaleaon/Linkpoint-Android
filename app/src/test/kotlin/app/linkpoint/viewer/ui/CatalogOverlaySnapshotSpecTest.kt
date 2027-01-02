@@ -20,7 +20,13 @@ class CatalogOverlaySnapshotSpecTest {
         assertTrue(ids.containsAll(representative))
         assertTrue(
             spec.CONCRETE_SNAPSHOT_SURFACE_IDS.containsAll(
-                listOf("teleport_rally_detail_sheet", "world_target_picker_sheet", "alt_monitor_sheet", "post_unpack_triage_sheet"),
+                listOf("teleport_rally_detail_sheet", "world_target_picker_sheet", "alt_monitor_sheet"),
+            ),
+        )
+        assertTrue(
+            spec.PRIMARY_SNAPSHOT_SURFACE_IDS.containsAll(
+                OverlayRegistry.CATALOG_ENTRIES.map { it.surfaceId } +
+                    OverlayRegistry.COMMERCE_CONFIRMATION_SHELL_ENTRY.surfaceId,
             ),
         )
         val expected = spec.ALL_EXPECTED_SNAPSHOTS

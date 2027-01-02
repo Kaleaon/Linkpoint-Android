@@ -46,6 +46,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -115,6 +116,7 @@ fun BoxScope.WorldMovementPadOverlay(
     dpadButtonSize: Dp,
     movementButtonSize: Dp,
     movementSpacing: Dp,
+    movementPadScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     onTouchJoystickStateChange: (TouchJoystickState) -> Unit,
     onPulseForwardStep: (Int) -> Unit,
     onPulseTurnStep: (Int) -> Unit,
@@ -250,21 +252,14 @@ fun BoxScope.WorldMovementPadOverlay(
                     )
                 } else {
                     if (vehicleCaps.vehicleControlActive) {
-                        ThemedHudChip(
-                            label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_return_to_cockpit),
-                            icon = LinkpointIcons.System.Gamepad,
-                            active = true,
-                            accent = cs.primary,
-                            enabled = inputEnabled,
-                            recessed = isRecessed,
-                            allowHairlineTab = false,
-                            onClick = {
+                        VehicleCockpitReturnChip(
+                            movementPadScale = movementPadScale,
+                            inputEnabled = inputEnabled,
+                            isRecessed = isRecessed,
+                            onReturn = {
                                 performHaptic(HapticEffect.CHIP_TAP)
                                 onSetVehiclePreferStandardPad(false)
                             },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                                .testTag("world_vehicle_cockpit_return_button"),
                         )
                     }
                     val styleToggleButton: @Composable () -> Unit = {
@@ -886,6 +881,32 @@ fun DirectionalPadButton(
     ) {
         Icon(imageVector = icon, contentDescription = label)
     }
+}
+
+@Composable
+private fun VehicleCockpitReturnChip(
+    movementPadScale: Float,
+    inputEnabled: Boolean,
+    isRecessed: Boolean,
+    onReturn: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(movementPadScale)
+    val returnChipMinSize = computeScaledTouchTargetDp(scale = clampedScale)
+    ThemedHudChip(
+        label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_return_to_cockpit),
+        icon = LinkpointIcons.System.Gamepad,
+        active = true,
+        accent = cs.primary,
+        enabled = inputEnabled,
+        recessed = isRecessed,
+        allowHairlineTab = false,
+        scale = clampedScale,
+        onClick = onReturn,
+        modifier = Modifier
+            .defaultMinSize(minWidth = returnChipMinSize, minHeight = returnChipMinSize)
+            .testTag("world_vehicle_cockpit_return_button"),
+    )
 }
 
 @Composable

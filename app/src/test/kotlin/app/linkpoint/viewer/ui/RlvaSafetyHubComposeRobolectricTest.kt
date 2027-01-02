@@ -703,4 +703,57 @@ class RlvaSafetyHubComposeRobolectricTest {
         val fallbackSummary = summaryText()
         assertTrue(fallbackSummary.contains("Restriction active"))
     }
+
+    @Test
+    fun setcamAvdistAndSetcamTexturesAliasesMapToExistingDescriptionsAndRenderInSafetyHub() {
+        assertEquals(
+            rlvaRestrictionDescriptionRes("camavdist"),
+            rlvaRestrictionDescriptionRes("setcam_avdist"),
+        )
+        assertEquals(
+            rlvaRestrictionDescriptionRes("camtextures"),
+            rlvaRestrictionDescriptionRes("setcam_textures"),
+        )
+        assertEquals(
+            rlvaRestrictionDescriptionRes("camavdist"),
+            rlvaRestrictionDescriptionRes("  SETCAM_AVDIST  "),
+        )
+        assertEquals(
+            rlvaRestrictionDescriptionRes("camtextures"),
+            rlvaRestrictionDescriptionRes("  SETCAM_TEXTURES  "),
+        )
+
+        val host = createHost("rlva_hub_setcam_aliases_prefs")
+        host.setRlvaEnabled(true)
+        val lockId = UUID.fromString("60000000-0000-4000-8000-000000000099")
+        val _ = host.session.rlva.processCommand(
+            lockId,
+            "Alias Camera Controller",
+            "@setcam_avdist:5=n,setcam_textures=n",
+        )
+        host.session.setRlvaEnabled(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RlvaAuditSheet(
+                    host = host,
+                    onClose = {},
+                    embeddedInSheet = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val summaryText = composeRule
+            .onNodeWithTag("rlva_active_guards_summary")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.Text]
+            .joinToString(" ") { it.text }
+        assertTrue(summaryText.contains("Avatars ≤ 5.0 m"))
+        assertTrue(summaryText.contains("Cam textures overridden"))
+        val _ = composeRule.onNodeWithText("(@setcam_avdist:5=n)", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("(@setcam_textures=n)", substring = true).assertIsDisplayed()
+    }
 }

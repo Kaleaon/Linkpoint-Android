@@ -112,6 +112,39 @@ internal fun ViewerHost.syncAccountNotificationGroupsImpl() {
     )
 }
 
+internal fun ViewerHost.teardownAccountAndGridSideEffects(
+    accountScopes: Collection<String> = emptyList(),
+    accountIdentities: Collection<String> = emptyList(),
+    gridCacheKey: String? = null,
+    clearRecentPeople: Boolean = true,
+    syncNotificationGroups: Boolean = false,
+) {
+    val cleanScopes = accountScopes.asSequence()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .toCollection(LinkedHashSet())
+    for (accountScope in cleanScopes) {
+        if (clearRecentPeople) {
+            prefs.clearRecentPeople(accountScope)
+        }
+        backgroundNotifications.retireAccountNotificationGroup(accountScope)
+    }
+    val cleanGridCacheKey = gridCacheKey?.trim()?.takeIf { it.isNotEmpty() }
+    val cleanIdentities = accountIdentities.asSequence()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .toCollection(LinkedHashSet())
+    if (cleanGridCacheKey != null || cleanIdentities.isNotEmpty()) {
+        companionAlertFilterPolicy.invalidateGrid(
+            gridScope = cleanGridCacheKey,
+            accountIdentities = cleanIdentities,
+        )
+    }
+    if (syncNotificationGroups) {
+        syncAccountNotificationGroupsImpl()
+    }
+}
+
 internal fun ViewerHost.updateSavedAccountIdentityImpl(
     profile: SavedAccountProfile,
     accentColorKey: String? = profile.accentColorKey,
@@ -169,6 +202,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     cancelPendingLookbookWritesForAccount(removedScope)
     val _ = snapshotJournalStore.clearAccount(removedScope)
     val _ = explorationPassportStore.clearAccount(removedScope)
+    val _ = imInboxTriage.clearAccount(removedScope)
     val _ = spatialPinStore.clearAccount(removedScope)
     val _ = incidentEvidenceLockerStore.clearAccount(removedScope)
     val _ = scriptDialogShortcutsStore.clearAccount(removedScope)
@@ -196,11 +230,17 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     cancelScheduledGroupNoticesForAccount(removedScope)
     val _ = groupNoticeComposerStore.clearAccount(removedScope)
     scheduleAppSearchClearAccount(removedScope)
-    prefs.clearRecentPeople(removedScope)
     savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
-    backgroundNotifications.retireAccountNotificationGroup(removedScope)
-    companionAlertFilterPolicy.invalidateVipFriends(profile.normalizedIdentity())
-    companionAlertFilterPolicy.invalidateKeywordMatcher(profile.normalizedIdentity())
+    val survivingScopes = savedAccounts.value.mapTo(LinkedHashSet()) { surviving ->
+        prefs.canonicalAccountScope(surviving.gridKey, surviving.residentName)
+    }
+    teardownAccountAndGridSideEffects(
+        accountScopes = if (removedScope in survivingScopes) emptyList() else listOf(removedScope),
+        accountIdentities = listOf(profile.normalizedIdentity()),
+        gridCacheKey = null,
+        clearRecentPeople = true,
+        syncNotificationGroups = false,
+    )
     cachedFavoritesRevision.value += 1L
     val cleanupJob = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
         gridCacheMutex.withLock {

@@ -247,10 +247,12 @@ fun resolveThemedAccordionBodyContentPadding(
 fun ThemedAccordionBodyContainer(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    contentColor: Color? = null,
     boxedContentPadding: PaddingValues = PaddingValues(LocalLinkpointDensity.current.cardPadding),
     shape: Shape? = null,
     borderColor: Color? = null,
     enabled: Boolean = true,
+    bevelRaised: Boolean = true,
     content: @Composable (contentPadding: PaddingValues) -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -269,9 +271,11 @@ fun ThemedAccordionBodyContainer(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = containerColor,
+            contentColor = contentColor,
             shape = shape,
             borderColor = borderColor,
             enabled = enabled,
+            bevelRaised = bevelRaised,
             modifier = modifier.fillMaxWidth(),
         ) {
             content(resolvedPadding)
@@ -497,8 +501,14 @@ fun ThemedAccordionHeader(
     countBadgeTestTag: String? = null,
     isHeading: Boolean = true,
     isDanger: Boolean = false,
+    enabled: Boolean = true,
+    toggleEnabled: Boolean = true,
+    invertBevelWhenExpanded: Boolean = true,
+    onClickLabel: String? = null,
+    headerContentDescription: String? = null,
     expandedStateLabel: String = viewerStringResource("a11y_state_expanded", "Expanded"),
     collapsedStateLabel: String = viewerStringResource("a11y_state_collapsed", "Collapsed"),
+    sound: UiInteractionSound? = if (!expanded) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF,
     headerAccessory: (@Composable RowScope.() -> Unit)? = null,
     interactionSource: MutableInteractionSource? = null,
 ) {
@@ -525,6 +535,8 @@ fun ThemedAccordionHeader(
     val headerBevelRaised = rememberBevelRaised(
         look = look,
         interactionSource = headerInteractionSource,
+        selectedOrActive = invertBevelWhenExpanded && expanded,
+        enabled = enabled,
     )
     val headerBg = resolveThemedAccordionHeaderSurfaceContainerColor(
         look = look,
@@ -690,6 +702,7 @@ fun ThemedAccordionHeader(
             fallbackShape = look.tileShape,
         ),
         borderColor = headerBorder,
+        enabled = enabled,
         bevelRaised = headerBevelRaised,
         modifier = surfaceModifier
             .fillMaxWidth()
@@ -700,13 +713,17 @@ fun ThemedAccordionHeader(
         ThemedExpandableRow(
             expanded = expanded,
             onClick = onToggle,
+            enabled = toggleEnabled,
             role = Role.Button,
+            onClickLabel = onClickLabel,
+            contentDescription = headerContentDescription,
             expandedStateLabel = expandedStateLabel,
             collapsedStateLabel = collapsedStateLabel,
             contentPadding = PaddingValues(horizontal = headerHorizontalPadding, vertical = rowVerticalPadding),
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
             interactionSource = headerInteractionSource,
+            sound = sound,
             modifier = headerModifier,
         ) {
             SectionTitleLeadingIndicatorChrome(
@@ -818,8 +835,14 @@ fun ThemedAccordionSection(
     countBadgeTestTag: String? = null,
     isHeading: Boolean = true,
     isDanger: Boolean = false,
+    enabled: Boolean = true,
+    toggleEnabled: Boolean = true,
+    invertBevelWhenExpanded: Boolean = true,
+    onClickLabel: String? = null,
+    headerContentDescription: String? = null,
     expandedStateLabel: String = viewerStringResource("a11y_state_expanded", "Expanded"),
     collapsedStateLabel: String = viewerStringResource("a11y_state_collapsed", "Collapsed"),
+    sound: UiInteractionSound? = if (!expanded) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF,
     headerAccessory: (@Composable RowScope.() -> Unit)? = null,
     interactionSource: MutableInteractionSource? = null,
     headerSurfaceModifier: Modifier = Modifier,
@@ -848,8 +871,14 @@ fun ThemedAccordionSection(
             countBadgeTestTag = countBadgeTestTag,
             isHeading = isHeading,
             isDanger = isDanger,
+            enabled = enabled,
+            toggleEnabled = toggleEnabled,
+            invertBevelWhenExpanded = invertBevelWhenExpanded,
+            onClickLabel = onClickLabel,
+            headerContentDescription = headerContentDescription,
             expandedStateLabel = expandedStateLabel,
             collapsedStateLabel = collapsedStateLabel,
+            sound = sound,
             headerAccessory = headerAccessory,
             interactionSource = interactionSource,
         )

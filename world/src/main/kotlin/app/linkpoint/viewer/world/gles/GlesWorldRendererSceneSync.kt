@@ -400,28 +400,12 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         lightDir = lighting.lightDir,
         activeProjectors = activeProjectors,
     )
-    val dynamicIblFlag = dynamicSkyIbl
-    val allowDynamicIblRebuild = shouldAllowGlesDynamicSkyIblRebuild(
-        dynamicSkyIbl = dynamicIblFlag,
+    syncSkyIblForFrame(
+        envSynced = envSynced,
         batterySaverEnabled = effectiveBatterySaver,
         thermalThrottling = thermalThrottling,
         budgetAllowsDynamicIblRebuilds = currentBudget.allowDynamicIblRebuilds,
-        isGpuOverloaded = framePacing.isGpuOverloaded,
     )
-    if (envSynced ||
-        lastAppliedDynamicSkyIbl != dynamicIblFlag ||
-        lastAllowedDynamicSkyIblRebuild != allowDynamicIblRebuild
-    ) {
-        lastAppliedDynamicSkyIbl = dynamicIblFlag
-        lastAllowedDynamicSkyIblRebuild = allowDynamicIblRebuild
-        skyIblManager?.syncEnvironment(
-            sample = latestEnvSample,
-            ambient = lighting.ambient,
-            dynamicEnabled = dynamicIblFlag,
-            allowRebuild = allowDynamicIblRebuild,
-        )
-    }
-    val _ = skyIblManager?.pollAndUpload(allowDynamicUpload = allowDynamicIblRebuild)
     val rippleConfig = resolveGlesWaterRippleConfig(
         deviceTier = deviceTier,
         effectsBudgetTier = effectsBudgetTier,
@@ -848,6 +832,40 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         )
     }
     frameUiPhaseNs += (System.nanoTime() - labelsStartNs).coerceAtLeast(0L)
+}
+
+private fun GlesWorldRenderer.syncSkyIblForFrame(
+    envSynced: Boolean,
+    batterySaverEnabled: Boolean,
+    thermalThrottling: Boolean,
+    budgetAllowsDynamicIblRebuilds: Boolean,
+) {
+    val dynamicIblFlag = dynamicSkyIbl
+    val staticIblFlag = effectivePbrMaterialsEnabled() || dynamicIblFlag
+    val allowDynamicIblRebuild = shouldAllowGlesDynamicSkyIblRebuild(
+        dynamicSkyIbl = dynamicIblFlag,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalThrottling = thermalThrottling,
+        budgetAllowsDynamicIblRebuilds = budgetAllowsDynamicIblRebuilds,
+        isGpuOverloaded = framePacing.isGpuOverloaded,
+    )
+    if (envSynced ||
+        lastAppliedDynamicSkyIbl != dynamicIblFlag ||
+        lastAppliedStaticSkyIbl != staticIblFlag ||
+        lastAllowedDynamicSkyIblRebuild != allowDynamicIblRebuild
+    ) {
+        lastAppliedDynamicSkyIbl = dynamicIblFlag
+        lastAppliedStaticSkyIbl = staticIblFlag
+        lastAllowedDynamicSkyIblRebuild = allowDynamicIblRebuild
+        skyIblManager?.syncEnvironment(
+            sample = latestEnvSample,
+            ambient = lighting.ambient,
+            dynamicEnabled = dynamicIblFlag,
+            allowRebuild = allowDynamicIblRebuild,
+            staticEnabled = staticIblFlag,
+        )
+    }
+    val _ = skyIblManager?.pollAndUpload(allowDynamicUpload = allowDynamicIblRebuild)
 }
 
 /**
