@@ -1153,6 +1153,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -1633,6 +1634,7 @@ jobs:
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Download PR lib-debug Gradle build-cache delta artifact (app-benchmark-dex-check)
@@ -1808,6 +1810,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -2035,6 +2038,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -2202,6 +2206,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -2680,6 +2685,7 @@ jobs:
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Restore dedicated Gradle lint build cache (app-lint-release)
@@ -2880,6 +2886,7 @@ jobs:
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Restore dedicated Gradle lint build cache (lib-lint-release)
@@ -3109,6 +3116,7 @@ jobs:
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Restore Gradle configuration cache (app-build)
@@ -3334,6 +3342,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -3638,6 +3647,7 @@ jobs:
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Download PR lib-debug Gradle build-cache delta artifact (app-macrobenchmark)
@@ -4149,6 +4159,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -4376,6 +4387,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
