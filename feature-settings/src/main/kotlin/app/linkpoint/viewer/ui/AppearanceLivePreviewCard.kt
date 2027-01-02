@@ -26,6 +26,7 @@ import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.LocalThemedSurfaceBackdropColor
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
+import app.linkpoint.viewer.ui.components.PipBoyHeaderTelemetryRule
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedFrostedGlassHost
@@ -39,7 +40,9 @@ import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
@@ -393,11 +396,28 @@ fun LiveDesignPreviewCard(
                     drawRim = false,
                 )
 
+        PreviewCardChrome.CRT_TERMINAL -> {
+            val effectiveHighContrast = highContrast || previewLook.highContrast
+            val opaqueCardColor = if (cardColor.alpha < 1f) {
+                cardColor.compositeOver(cs.surface)
+            } else {
+                cardColor
+            }.copy(alpha = 1f)
+            Modifier
+                .fillMaxWidth()
+                .pipBoyCornerBrackets(
+                    color = resolvePipBoyTacticalAccentColor(
+                        accentColor = cs.primary,
+                        surfaceBackground = opaqueCardColor,
+                        highContrast = effectiveHighContrast,
+                    ),
+                )
+        }
+
         PreviewCardChrome.MAC_AQUA_PINSTRIPE,
         PreviewCardChrome.PSP_XMB_FROSTED,
         PreviewCardChrome.BRUTALIST_FRAME,
         PreviewCardChrome.LCARS_CAP,
-        PreviewCardChrome.CRT_TERMINAL,
         PreviewCardChrome.METRO_FLAT,
         PreviewCardChrome.STANDARD,
         -> Modifier.fillMaxWidth()
@@ -428,6 +448,8 @@ fun LiveDesignPreviewCard(
         typography = previewTypography,
     ) {
         CompositionLocalProvider(
+            LocalCrtEffectsEnabled provides effectiveCrtEnabled,
+            LocalCrtStatus provides crtStatus,
             LocalGlassEffectsEnabled provides effectiveGlassEnabled,
             LocalLinkpointLook provides previewLook,
             LocalLinkpointLayout provides activeLayout,
@@ -560,7 +582,9 @@ fun LiveDesignPreviewCard(
                                         LayoutWireframePreview(
                                             chrome = chrome,
                                             selected = true,
-                                            modifier = Modifier.size(width = 72.dp, height = 48.dp),
+                                            modifier = Modifier
+                                                .size(width = 72.dp, height = 48.dp)
+                                                .testTag("appearance_live_preview_wireframe"),
                                         )
                                         Column(
                                             modifier = Modifier.weight(1f),
@@ -619,39 +643,12 @@ fun LiveDesignPreviewCard(
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
-                                            if (chrome == NavChrome.WINAMP_CLASSIC) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .testTag("appearance_live_preview_winamp_eq_well")
-                                                        .background(contentCs.background)
-                                                        .bevel3DFrame(sunken = true, doubleBevel = false)
-                                                        .padding(
-                                                            horizontal = LocalLinkpointDensity.current.compactSpacing,
-                                                            vertical = LocalLinkpointDensity.current.microSpacing,
-                                                        ),
-                                                ) {
-                                                    // Omitted levels is intentional here: appearance picker renders a static theme preview.
-                                                    WinampEqVisualizer(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .height(14.dp),
-                                                        bars = 12,
-                                                    )
-                                                }
-                                            }
-                                            if (chrome == NavChrome.STARGATE_COMMAND) {
-                                                StargateChevronTelemetryAccent(
-                                                    activeIndex = 2,
-                                                    accentColor = contentCs.primary,
-                                                    surfaceBackground = opaqueInnerContainerColor,
-                                                    highContrast = previewLook.highContrast,
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(6.dp)
-                                                        .testTag("appearance_live_preview_stargate_chevron_accent"),
-                                                )
-                                            }
+                                            LiveDesignPreviewHeaderAccent(
+                                                chrome = chrome,
+                                                contentCs = contentCs,
+                                                opaqueInnerContainerColor = opaqueInnerContainerColor,
+                                                highContrast = previewLook.highContrast,
+                                            )
                                             FlowRow(
                                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -788,6 +785,57 @@ fun LiveDesignPreviewCard(
                 LiveDesignProfileSummaryRow(activeLayout = activeLayout)
             }
         }
+    }
+}
+
+@Composable
+private fun LiveDesignPreviewHeaderAccent(
+    chrome: NavChrome,
+    contentCs: ColorScheme,
+    opaqueInnerContainerColor: Color,
+    highContrast: Boolean,
+) {
+    if (chrome == NavChrome.WINAMP_CLASSIC) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("appearance_live_preview_winamp_eq_well")
+                .background(contentCs.background)
+                .bevel3DFrame(sunken = true, doubleBevel = false)
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.compactSpacing,
+                    vertical = LocalLinkpointDensity.current.microSpacing,
+                ),
+        ) {
+            // Omitted levels is intentional here: appearance picker renders a static theme preview.
+            WinampEqVisualizer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(14.dp),
+                bars = 12,
+            )
+        }
+    } else if (chrome == NavChrome.STARGATE_COMMAND) {
+        StargateChevronTelemetryAccent(
+            activeIndex = 2,
+            accentColor = contentCs.primary,
+            surfaceBackground = opaqueInnerContainerColor,
+            highContrast = highContrast,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .testTag("appearance_live_preview_stargate_chevron_accent"),
+        )
+    } else if (chrome == NavChrome.PIP_BOY) {
+        PipBoyHeaderTelemetryRule(
+            activeIndex = 2,
+            accentColor = contentCs.primary,
+            surfaceBackground = opaqueInnerContainerColor,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .testTag("appearance_live_preview_pipboy_telemetry_rule"),
+        )
     }
 }
 
