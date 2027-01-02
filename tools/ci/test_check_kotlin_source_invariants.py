@@ -8731,6 +8731,227 @@ private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes
         )
         self.assertTrue(any(scene_sync_rel in v and "resolveSunShadowFar" in v for v in violations))
 
+    def test_overlay_allowlist_parity_enforces_file_level_allowlist_and_stale_entries(self) -> None:
+        from check_kotlin_source_invariants import find_overlay_allowlist_parity_violations
+
+        app_ui = "app/src/main/kotlin/app/linkpoint/viewer/ui"
+        wt_ui = "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui"
+
+        base_sources = {
+            f"{app_ui}/qr/QrPairingSheet.kt": (
+                "@Composable fun QrPairingSheet() {\n"
+                "    ThemedBottomSheet(archetype = AdaptiveSheetArchetype.CONTENT_READER) {}\n"
+                "}\n"
+            ),
+            f"{app_ui}/qr/ResidentPassSheet.kt": (
+                "@Composable fun ResidentPassSheet() {\n"
+                "    QrPairingSheet()\n"
+                "}\n"
+            ),
+            f"{app_ui}/LegacyNoticeDialog.kt": (
+                "@Composable fun LegacyNoticeDialog() {\n"
+                "    LegacyNoticeContent(picker = { QrPairingSheet() })\n"
+                "}\n"
+            ),
+            f"{app_ui}/ViewportHudOverlay.kt": "@Composable fun ViewportHudOverlay() {}\n",
+            f"{wt_ui}/ScriptDebugConsoleSheet.kt": "@Composable fun ScriptDebugConsoleSheet() {}\n",
+            f"{wt_ui}/LegacyWorldToolSheet.kt": "@Composable fun LegacyWorldToolSheet() {}\n",
+        }
+        base_catalog = {
+            "androidOverlays": [
+                {"id": "qr-pairing-sheet", "androidSource": "QrPairingSheet.kt"},
+                {"id": "resident-pass-sheet", "androidSource": "ResidentPassSheet.kt"},
+                {"id": "script-debug-console-sheet", "androidSource": "ScriptDebugConsoleSheet.kt"},
+            ]
+        }
+        base_allowlist = {
+            "viewportAndHudPrimitives": [
+                {"androidSource": "ViewportHudOverlay.kt", "reason": "HUD overlay"},
+            ],
+            "legacyNonArchetypeOverlays": [
+                {"androidSource": "LegacyNoticeDialog.kt", "reason": "Legacy dialog"},
+            ],
+            "legacyArchetypeExemptions": [
+                {"androidSource": "ScriptDebugConsoleSheet.kt", "reason": "Pending migration"},
+            ],
+        }
+        base_feature_allowlist = {
+            "viewportAndHudPrimitives": [],
+            "legacyNonArchetypeOverlays": [
+                {
+                    "androidSource": "LegacyWorldToolSheet.kt",
+                    "repoPath": f"{wt_ui}/LegacyWorldToolSheet.kt",
+                    "reason": "Pre-existing feature module overlay",
+                }
+            ],
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_root = Path(tmp)
+            self.assertEqual(
+                find_overlay_allowlist_parity_violations(
+                    repo_root,
+                    base_sources,
+                    screen_catalog=base_catalog,
+                    overlay_allowlist=base_allowlist,
+                    feature_module_allowlist=base_feature_allowlist,
+                ),
+                [],
+            )
+
+            # 1. Un-allowlisted non-archetype overlays in app/ and feature-world-tools/ must fail.
+            unallowlisted_sources = dict(base_sources)
+            unallowlisted_sources[f"{app_ui}/SneakyNewSheet.kt"] = (
+                "@Composable fun SneakyNewSheet() { ThemedDialog {} }\n"
+            )
+            unallowlisted_sources[f"{wt_ui}/SneakyFeatureDialog.kt"] = (
+                "@Composable fun SneakyFeatureDialog() { ThemedDialog {} }\n"
+            )
+            unallowlisted_violations = find_overlay_allowlist_parity_violations(
+                repo_root,
+                unallowlisted_sources,
+                screen_catalog=base_catalog,
+                overlay_allowlist=base_allowlist,
+                feature_module_allowlist=base_feature_allowlist,
+            )
+            self.assertTrue(
+                any("SneakyNewSheet.kt" in v and "un-allowlisted" in v for v in unallowlisted_violations),
+                unallowlisted_violations,
+            )
+            self.assertTrue(
+                any("SneakyFeatureDialog.kt" in v and "un-allowlisted" in v for v in unallowlisted_violations),
+                unallowlisted_violations,
+            )
+
+            # 2. Duplicate entry in both screen-catalog.json and android-overlay-allowlist.json must fail.
+            dup_allowlist = {
+                **base_allowlist,
+                "legacyNonArchetypeOverlays": [
+                    *base_allowlist["legacyNonArchetypeOverlays"],
+                    {"androidSource": "ResidentPassSheet.kt", "reason": "Duplicate"},
+                ],
+            }
+            dup_violations = find_overlay_allowlist_parity_violations(
+                repo_root,
+                base_sources,
+                screen_catalog=base_catalog,
+                overlay_allowlist=dup_allowlist,
+                feature_module_allowlist=base_feature_allowlist,
+            )
+            self.assertTrue(
+                any("ResidentPassSheet.kt" in v and "both" in v for v in dup_violations),
+                dup_violations,
+            )
+
+            # 3. Missing allowlist file must fail.
+            missing_allowlist = {
+                **base_allowlist,
+                "legacyNonArchetypeOverlays": [
+                    *base_allowlist["legacyNonArchetypeOverlays"],
+                    {"androidSource": "DeletedOverlayDialog.kt", "reason": "Missing"},
+                ],
+            }
+            missing_violations = find_overlay_allowlist_parity_violations(
+                repo_root,
+                base_sources,
+                screen_catalog=base_catalog,
+                overlay_allowlist=missing_allowlist,
+                feature_module_allowlist=base_feature_allowlist,
+            )
+            self.assertTrue(
+                any("DeletedOverlayDialog.kt" in v and "not found" in v for v in missing_violations),
+                missing_violations,
+            )
+
+            # 4. Stale legacyNonArchetypeOverlays and legacyArchetypeExemptions entries must fail.
+            migrated_sources = dict(base_sources)
+            migrated_sources[f"{app_ui}/LegacyNoticeDialog.kt"] = (
+                "@Composable fun LegacyNoticeDialog() {\n"
+                "    ThemedBottomSheet(archetype = AdaptiveSheetArchetype.CONTENT_READER) {}\n"
+                "}\n"
+            )
+            migrated_sources[f"{wt_ui}/ScriptDebugConsoleSheet.kt"] = (
+                "@Composable fun ScriptDebugConsoleSheet() {\n"
+                "    ThemedBottomSheet(archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER) {}\n"
+                "}\n"
+            )
+            stale_violations = find_overlay_allowlist_parity_violations(
+                repo_root,
+                migrated_sources,
+                screen_catalog=base_catalog,
+                overlay_allowlist=base_allowlist,
+                feature_module_allowlist=base_feature_allowlist,
+            )
+            self.assertTrue(
+                any("LegacyNoticeDialog.kt" in v and "stale legacyNonArchetypeOverlays" in v for v in stale_violations),
+                stale_violations,
+            )
+            self.assertTrue(
+                any(
+                    "ScriptDebugConsoleSheet.kt" in v and "stale legacyArchetypeExemptions" in v
+                    for v in stale_violations
+                ),
+                stale_violations,
+            )
+
+            # 5. migratedPendingUpstreamRemoval allows a migrated mirrored entry until upstream sync,
+            #    but rejects unmigrated entries and stale entries once upstream removes them.
+            ack_feature_allowlist = {
+                **base_feature_allowlist,
+                "migratedPendingUpstreamRemoval": [
+                    {
+                        "androidSource": "LegacyNoticeDialog.kt",
+                        "repoPath": f"{app_ui}/LegacyNoticeDialog.kt",
+                    },
+                    {
+                        "androidSource": "ScriptDebugConsoleSheet.kt",
+                        "repoPath": f"{wt_ui}/ScriptDebugConsoleSheet.kt",
+                    },
+                ],
+            }
+            self.assertEqual(
+                find_overlay_allowlist_parity_violations(
+                    repo_root,
+                    migrated_sources,
+                    screen_catalog=base_catalog,
+                    overlay_allowlist=base_allowlist,
+                    feature_module_allowlist=ack_feature_allowlist,
+                ),
+                [],
+            )
+            unmigrated_ack_violations = find_overlay_allowlist_parity_violations(
+                repo_root,
+                base_sources,
+                screen_catalog=base_catalog,
+                overlay_allowlist=base_allowlist,
+                feature_module_allowlist=ack_feature_allowlist,
+            )
+            self.assertTrue(
+                any(
+                    "LegacyNoticeDialog.kt" in v and "does not use AdaptiveSheetArchetype yet" in v
+                    for v in unmigrated_ack_violations
+                ),
+                unmigrated_ack_violations,
+            )
+            upstream_synced_allowlist = {
+                **base_allowlist,
+                "legacyNonArchetypeOverlays": [],
+            }
+            stale_ack_violations = find_overlay_allowlist_parity_violations(
+                repo_root,
+                migrated_sources,
+                screen_catalog=base_catalog,
+                overlay_allowlist=upstream_synced_allowlist,
+                feature_module_allowlist=ack_feature_allowlist,
+            )
+            self.assertTrue(
+                any(
+                    "LegacyNoticeDialog.kt" in v and "stale migratedPendingUpstreamRemoval" in v
+                    for v in stale_ack_violations
+                ),
+                stale_ack_violations,
+            )
+
     def test_rigid_adaptive_row_violations_flags_unwrapped_rows_and_allows_adaptive_primitives(
         self,
     ) -> None:
