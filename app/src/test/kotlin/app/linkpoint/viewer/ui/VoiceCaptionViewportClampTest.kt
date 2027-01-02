@@ -97,6 +97,19 @@ class VoiceCaptionViewportClampTest {
                 activeToolPresentationMode = WorldToolPresentationMode.DOCKED_VIEWPORT,
             ),
         )
+        assertFalse(
+            shouldShowLiveCaptionsOverlay(
+                supported = true,
+                enabled = true,
+                voiceConnected = true,
+                hasTranscript = true,
+                zenMode = false,
+                camControlsExpanded = false,
+                hud2dEditLayoutMode = false,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                allowVoiceCaptions = false,
+            ),
+        )
     }
 
     @Test

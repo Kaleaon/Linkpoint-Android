@@ -24,6 +24,7 @@ class UnreadNotificationStore(
         val burstLines: ArrayDeque<UnreadLine> = ArrayDeque(),
         var replyPeerId: UUID? = null,
         var replySessionId: UUID? = null,
+        var accountScope: String? = null,
     )
 
     private val conversations = LinkedHashMap<String, MutableConversation>()
@@ -43,10 +44,12 @@ class UnreadNotificationStore(
         replySessionId: UUID? = null,
         countAsUnread: Boolean = true,
         overwriteReplyTarget: Boolean = false,
+        accountScope: String? = null,
     ): UnreadConversationSnapshot? {
         val cleanLine = lineText.trim().take(MAX_LINE_LENGTH)
         if (cleanLine.isEmpty()) return null
         val cleanTitle = title.trim().ifEmpty { "Linkpoint" }
+        val cleanAccountScope = accountScope?.trim()?.takeIf { it.isNotEmpty() }
 
         val convo = conversations.getOrPut(conversationKey) {
             MutableConversation(
@@ -58,6 +61,7 @@ class UnreadNotificationStore(
                 deepLink = deepLink,
                 replyPeerId = replyPeerId,
                 replySessionId = replySessionId,
+                accountScope = cleanAccountScope,
             )
         }
 
@@ -69,6 +73,9 @@ class UnreadNotificationStore(
         convo.deepLink = deepLink
         convo.baseChannel = baseChannel
         convo.deliveryChannel = deliveryChannel
+        if (cleanAccountScope != null) {
+            convo.accountScope = cleanAccountScope
+        }
         if (overwriteReplyTarget) {
             convo.replyPeerId = replyPeerId
             convo.replySessionId = replySessionId
@@ -420,6 +427,7 @@ class UnreadNotificationStore(
             replySessionId = replySessionId,
             catchUpSummary = catchUpSummary,
             burstMessageCount = burstCount,
+            accountScope = accountScope,
         )
     }
 

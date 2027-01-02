@@ -110,4 +110,35 @@ class MemoryBudgetProfileSettingsAssetTest {
         assertEquals(1024, unrestrictedHighEnd.maxAllowedVramBudgetMb)
         assertEquals(1024, unrestrictedHighEnd.effectiveVramBudgetMb)
     }
+
+    @Test
+    fun gpuTextureBudgetBytesMatchesEffectiveVramBudgetMbAcrossAllProfiles() {
+        val ramClassesMb = listOf(0L, 2048L, 3072L, 4096L, 6144L, 8192L)
+        val heapSizesMb = listOf(128L, 192L, 256L, 512L, 1024L)
+        val vramRequestsMb = listOf(64, 96, 128, 192, 256, 512, 768, 1024)
+
+        for (tier in DeviceTier.entries) {
+            for (ramMb in ramClassesMb) {
+                for (lowRam in listOf(false, true)) {
+                    for (heapMb in heapSizesMb) {
+                        for (requestedMb in vramRequestsMb) {
+                            val profile = MemoryBudgetProfile.forDevice(
+                                maxHeapBytes = heapMb * MIB,
+                                totalDeviceRamBytes = ramMb * MIB,
+                                vramBudgetMb = requestedMb,
+                                isLowRamDevice = lowRam,
+                                deviceTier = tier,
+                            )
+                            assertEquals(
+                                "gpuTextureBudgetBytes must equal effectiveVramBudgetMb * MIB for " +
+                                    "tier=$tier ram=${ramMb}MiB lowRam=$lowRam heap=${heapMb}MiB req=${requestedMb}MiB",
+                                profile.effectiveVramBudgetMb.toLong() * MIB,
+                                profile.gpuTextureBudgetBytes,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

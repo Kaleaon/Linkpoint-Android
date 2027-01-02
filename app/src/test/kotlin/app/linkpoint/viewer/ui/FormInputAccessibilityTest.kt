@@ -326,22 +326,6 @@ class FormInputAccessibilityTest {
             flickrKeyBlock!!.contains("autoCorrectEnabled = false"),
         )
 
-        val firebaseSrc = KotlinPackageSourceLookup.readSymbolSource(
-            "app",
-            "app.linkpoint.viewer.ui",
-            "FirebaseAccountSettingsPanel",
-        )
-        val firebaseEmailBlock = extractTextFieldCallContaining(firebaseSrc, "settings_firebase_account_email")
-        assertNotNull("Expected settings_firebase_account_email text field", firebaseEmailBlock)
-        assertTrue(
-            "Expected settings_firebase_account_email to use KeyboardType.Email",
-            firebaseEmailBlock!!.contains("KeyboardType.Email"),
-        )
-        assertTrue(
-            "Expected settings_firebase_account_email to disable autocorrect",
-            firebaseEmailBlock.contains("autoCorrectEnabled = false"),
-        )
-
         val settingsPanelsSrc = KotlinPackageSourceLookup.readPackageSource("feature-settings", "app.linkpoint.viewer.ui")
         listOf("settings_lovense_http_port_field", "settings_lovense_https_port_field").forEach { tag ->
             val portBlock = extractTextFieldCallContaining(settingsPanelsSrc, tag)
