@@ -784,7 +784,7 @@ private fun SlotPointHeaderRow(slot: AttachmentSlotOccupancy) {
 }
 
 @Composable
-private fun TemporaryAttachmentBadge(
+fun TemporaryAttachmentBadge(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
