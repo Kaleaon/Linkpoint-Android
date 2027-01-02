@@ -489,14 +489,14 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                 clearcoatIridescenceGpuCache.resize(
-                    newMaxEntries = budget.gpuOrmRepackCacheEntries,
-                    newMaxBytes = budget.gpuOrmRepackCacheBytes,
+                    newMaxEntries = budget.gpuClearcoatIridescenceCacheEntries,
+                    newMaxBytes = budget.gpuClearcoatIridescenceCacheBytes,
                 )
             }
             if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
                 diffuseTransmissionGpuCache.resize(
-                    newMaxEntries = budget.gpuSplitSpecularCacheEntries,
-                    newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+                    newMaxEntries = budget.gpuDiffuseTransmissionCacheEntries,
+                    newMaxBytes = budget.gpuDiffuseTransmissionCacheBytes,
                 )
             }
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)

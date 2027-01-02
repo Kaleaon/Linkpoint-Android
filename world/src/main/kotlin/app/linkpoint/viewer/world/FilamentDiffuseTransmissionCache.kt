@@ -114,8 +114,10 @@ internal class FilamentDiffuseTransmissionCache(
     destroyTextureFn = { tex, immediate -> destroyFilamentTexture(engine, textureDestroyer, tex, immediate) },
 ) {
     companion object {
-        const val DEFAULT_MAX_ENTRIES: Int = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES
-        const val DEFAULT_MAX_BYTES: Long = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES
+        const val DEFAULT_MAX_ENTRIES: Int =
+            RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_ENTRIES
+        const val DEFAULT_MAX_BYTES: Long =
+            RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_BYTES
 
         private fun uploadPackedDiffuseTransmission(
             engine: Engine,
