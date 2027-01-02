@@ -386,10 +386,10 @@
     <string name="settings_cache_confirm_clear_bucket_message">Удаляет все кэшированные файлы в %1$s. Ресурсы будут загружены снова при необходимости.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Очистить кэш %1$s?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="one">В хранилище ключей Android сохранён зашифрованный пароль: %1$d.</item>
-        <item quantity="few">В хранилище ключей Android сохранено зашифрованных пароля: %1$d.</item>
-        <item quantity="many">В хранилище ключей Android сохранено зашифрованных паролей: %1$d.</item>
-        <item quantity="other">В хранилище ключей Android сохранено зашифрованных паролей: %1$d.</item>
+        <item quantity="one">На этом устройстве сохранён %1$d зашифрованный пароль учётной записи.</item>
+        <item quantity="few">На этом устройстве сохранены %1$d зашифрованных пароля учётных записей.</item>
+        <item quantity="many">На этом устройстве сохранено %1$d зашифрованных паролей учётных записей.</item>
+        <item quantity="other">На этом устройстве сохранено %1$d зашифрованных паролей учётных записей.</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="one">Удалён %1$d старый файл кэша (%2$s).</item>

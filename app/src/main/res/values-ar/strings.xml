@@ -649,7 +649,7 @@
     <string name="offline_grid_asset_type_sound">صوت</string>
     <string name="offline_grid_asset_type_texture">نسيج</string>
     <string name="offline_grid_asset_upload_btn">رفع إلى SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">المنطقة الحالية لا توفر إمكانية رفع المخزون.</string>
+    <string name="offline_grid_asset_upload_cap_missing">الرفع غير مدعوم في هذه المنطقة. انتقل إلى منطقة أخرى وحاول مرة أخرى.</string>
     <string name="offline_grid_asset_upload_center_subtitle">جهّز الأصول المحلية وارفعها إلى جلسة Second Life نشطة</string>
     <string name="offline_grid_asset_upload_center_title">مركز الأصول المحلية والرفع إلى SL</string>
     <string name="offline_grid_asset_upload_failed">فشل رفع الأصل: %1$s</string>
@@ -1279,7 +1279,7 @@
     <string name="thumbnail_error_unknown">حدث خطأ غير متوقع. يُرجى المحاولة مرة أخرى.</string>
     <string name="thumbnail_status_cleared">تم مسح الصورة المصغّرة لـ %1$s.</string>
     <string name="thumbnail_status_update_failed">تعذّر تحديث الصورة المصغّرة لـ %1$s: %2$s</string>
-    <string name="thumbnail_status_upload_cap_unavailable">إمكانية رفع الخامات غير متوفرة في هذه المنطقة.</string>
+    <string name="thumbnail_status_upload_cap_unavailable">رفع الخامات غير مدعوم في هذه المنطقة. انتقل إلى منطقة أخرى وحاول مرة أخرى.</string>
     <string name="thumbnail_upload_confirm_balance">الرصيد: &#x2066;L$%1$d&#x2069; · المتبقي: &#x2066;L$%2$d&#x2069;</string>
     <string name="thumbnail_upload_confirm_btn_fee">رفع مقابل &#x2066;L$%1$d&#x2069;</string>
     <string name="thumbnail_upload_confirm_btn_free">رفع (مجاني)</string>

@@ -565,7 +565,7 @@
     <string name="offline_grid_asset_type_sound">Ton</string>
     <string name="offline_grid_asset_type_texture">Textur</string>
     <string name="offline_grid_asset_upload_btn">ZU SL HOCHLADEN</string>
-    <string name="offline_grid_asset_upload_cap_missing">Die aktuelle Region bietet die Inventar-Upload-Funktion nicht an.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Uploads werden in dieser Region nicht unterstützt. Wechsle in eine andere Region und versuche es erneut.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Lokale Assets vormerken und in eine aktive Second-Life-Sitzung hochladen</string>
     <string name="offline_grid_asset_upload_center_title">Lokale Assets &amp; SL-Upload-Center</string>
     <string name="offline_grid_asset_upload_failed">Asset-Upload fehlgeschlagen: %1$s</string>
@@ -1143,7 +1143,7 @@
     <string name="thumbnail_error_unknown">Etwas ist schiefgelaufen. Bitte versuche es erneut.</string>
     <string name="thumbnail_status_cleared">Vorschaubild für %1$s gelöscht.</string>
     <string name="thumbnail_status_update_failed">Vorschaubild für %1$s konnte nicht aktualisiert werden: %2$s</string>
-    <string name="thumbnail_status_upload_cap_unavailable">Die Textur-Upload-Funktion ist in dieser Region nicht verfügbar.</string>
+    <string name="thumbnail_status_upload_cap_unavailable">Textur-Uploads werden in dieser Region nicht unterstützt. Wechsle in eine andere Region und versuche es erneut.</string>
     <string name="thumbnail_upload_confirm_balance">Guthaben: L$%1$d · Verbleibend: L$%2$d</string>
     <string name="thumbnail_upload_confirm_btn_fee">Für L$%1$d hochladen</string>
     <string name="thumbnail_upload_confirm_btn_free">Hochladen (Kostenlos)</string>

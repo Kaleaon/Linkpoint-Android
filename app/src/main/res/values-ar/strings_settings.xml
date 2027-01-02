@@ -418,12 +418,12 @@
     <string name="settings_cache_confirm_clear_bucket_message">يحذف جميع الملفات المخزنة مؤقتاً في %1$s. سيتم إعادة تنزيل الأصول عند الحاجة.</string>
     <string name="settings_cache_confirm_clear_bucket_title">مسح ذاكرة التخزين المؤقت لـ %1$s؟</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="zero">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
-        <item quantity="one">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
-        <item quantity="two">تم حفظ كلمتي مرور مشفرتين (%1$d) في مخزن مفاتيح Android.</item>
-        <item quantity="few">تم حفظ %1$d كلمات مرور مشفرة في مخزن مفاتيح Android.</item>
-        <item quantity="many">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
-        <item quantity="other">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
+        <item quantity="zero">تم حفظ %1$d كلمة مرور مشفرة على هذا الجهاز.</item>
+        <item quantity="one">تم حفظ %1$d كلمة مرور مشفرة على هذا الجهاز.</item>
+        <item quantity="two">تم حفظ كلمتي مرور مشفرتين (%1$d) على هذا الجهاز.</item>
+        <item quantity="few">تم حفظ %1$d كلمات مرور مشفرة على هذا الجهاز.</item>
+        <item quantity="many">تم حفظ %1$d كلمة مرور مشفرة على هذا الجهاز.</item>
+        <item quantity="other">تم حفظ %1$d كلمة مرور مشفرة على هذا الجهاز.</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="zero">تم حذف %1$d من الملفات المخزنة مؤقتًا الأقدم (%2$s).</item>
