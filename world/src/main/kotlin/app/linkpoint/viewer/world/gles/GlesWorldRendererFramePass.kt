@@ -863,16 +863,10 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         hudMediaFrameCreatedThisFrame = false
         hudStreamPollAllowed = false
     }
-    runDeferredGlesShaderWarmupIfAllowed(
-        lib = lib,
-        effectiveBatterySaver = effectiveBatterySaver,
-    )
+    maybeWarmUpDeferredShaders(lib)
 }
 
-private fun GlesWorldRenderer.runDeferredGlesShaderWarmupIfAllowed(
-    lib: GlesShaderLibrary,
-    effectiveBatterySaver: Boolean,
-) {
+private fun GlesWorldRenderer.maybeWarmUpDeferredShaders(lib: GlesShaderLibrary) {
     if (shouldRunGlesShaderWarmup(
             allowShaderWarmup = softwareRendererCaps.allowShaderWarmup,
             pointerGestureActive = activeTouchController?.isPointerGestureActive == true,
@@ -1712,7 +1706,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
     }
 
     // 8. Sun & Moon crepuscular god rays (additive screen-space scattering)
-    renderWorldViewportGodRays(
+    renderGodRaysPass(
         vx = vx,
         vy = vy,
         vw = vw,
@@ -1726,15 +1720,13 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         allowScreenSpaceOverlays = allowScreenSpaceOverlays,
         offscreenPlan = offscreenPlan,
         es3Pipeline = es3Pipeline,
-        effectiveBatterySaver = effectiveBatterySaver,
-        isThermalThrottling = isThermalThrottling,
         waterDepthCapturedInPass = waterDepthCapturedInPass,
         shaderTimeSeconds = shaderTimeSeconds,
         linearSceneOutput = linearSceneOutput,
     )
 }
 
-private fun GlesWorldRenderer.renderWorldViewportGodRays(
+private fun GlesWorldRenderer.renderGodRaysPass(
     vx: Int,
     vy: Int,
     vw: Int,
@@ -1748,8 +1740,6 @@ private fun GlesWorldRenderer.renderWorldViewportGodRays(
     allowScreenSpaceOverlays: Boolean,
     offscreenPlan: OffscreenPassFramePlan,
     es3Pipeline: Boolean,
-    effectiveBatterySaver: Boolean,
-    isThermalThrottling: Boolean,
     waterDepthCapturedInPass: Boolean,
     shaderTimeSeconds: Float,
     linearSceneOutput: Boolean,
