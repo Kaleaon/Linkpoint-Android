@@ -7599,6 +7599,7 @@ fi
                     ),
                 )
 
+        warm_app_steps = jobs["warm-app-debug"].get("steps") or []
         warm_app_restore_step = next(
             s
             for s in warm_app_steps
