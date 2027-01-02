@@ -707,6 +707,7 @@ private fun PhototoolsQualityOverridesAccordion(
     onToggle: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
     val clampedDrawDistance = drawDistanceMeters.coerceIn(
         RenderSettingBounds.MIN_DRAW_DISTANCE_METERS,
         RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
@@ -850,11 +851,18 @@ private fun PhototoolsQualityOverridesAccordion(
                 modifier = Modifier.selectableGroup(),
                 horizontalSpacing = 6.dp,
             ) {
-                val effectiveAaMode = controlCap.effectiveAntiAliasingMode(antiAliasingMode)
+                val spatialUpscalingActive = controlCap.isFilamentSpatialUpscalingActive(dynamicResolution)
+                val effectiveAaMode = controlCap.effectiveAntiAliasingMode(
+                    rawMode = antiAliasingMode,
+                    spatialUpscalingActive = spatialUpscalingActive,
+                )
                 for (mode in AntiAliasingMode.entries) {
                     ThemedChip(
                         selected = effectiveAaMode == mode,
-                        enabled = controlCap.isAntiAliasingModeEnabled(mode),
+                        enabled = controlCap.isAntiAliasingModeEnabled(
+                            mode = mode,
+                            spatialUpscalingActive = spatialUpscalingActive,
+                        ),
                         onClick = { host.setAntiAliasingMode(mode) },
                         label = { Text(stringResource(mode.shortLabelRes)) },
                         modifier = Modifier.testTag("phototools_aa_${mode.key}"),
