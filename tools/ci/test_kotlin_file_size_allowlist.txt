@@ -16,7 +16,6 @@ app/src/test/kotlin/app/linkpoint/viewer/input/WorldInputTest.kt:4516
 app/src/test/kotlin/app/linkpoint/viewer/theme/CyberpunkChromeContrastGuardrailTest.kt:2528
 app/src/test/kotlin/app/linkpoint/viewer/theme/TonalBorderlessSurfaceContractTest.kt:3259
 app/src/test/kotlin/app/linkpoint/viewer/ui/AeroGlossContrastContractTest.kt:2936
-app/src/test/kotlin/app/linkpoint/viewer/ui/All21ShellsRailChromeBudgetContractTest.kt:2046
 app/src/test/kotlin/app/linkpoint/viewer/ui/AppearanceBottomSheetThemeStudioRobolectricTest.kt:2045
 app/src/test/kotlin/app/linkpoint/viewer/ui/BrutalistLayoutContractRobolectricTest.kt:3953
 app/src/test/kotlin/app/linkpoint/viewer/ui/CameraMicLocalTextureComposeRobolectricTest.kt:2041
@@ -113,7 +112,6 @@ core/src/test/kotlin/app/linkpoint/core/ShapeSaveAndBakeStatusTest.kt:5068
 core/src/test/kotlin/app/linkpoint/core/SoundSceneTest.kt:2470
 core/src/test/kotlin/app/linkpoint/core/TryOnAndOutfitStateHardeningTest.kt:3699
 core/src/test/kotlin/app/linkpoint/core/UdpAssetUploadAndWearableSaveTest.kt:2078
-core/src/test/kotlin/app/linkpoint/core/inventory/AisClientTest.kt:2117
 core/src/test/kotlin/app/linkpoint/core/inventory/InventoryBulkOperationsTest.kt:2698
 core/src/test/kotlin/app/linkpoint/core/inventory/InventoryLinkManagerTest.kt:2793
 core/src/test/kotlin/app/linkpoint/core/inventory/InventoryMutationsSessionTest.kt:9019
