@@ -10,7 +10,7 @@ import org.junit.Test
 
 class DesktopMenuNavigationReducerModifierChordTest {
 
-    @Test
+    @Test(timeout = 10_000L)
     fun onKeyDown_ignoresModifiedKeyChordsAndAllowsShiftTabDismissalInOpenDropdown() {
         val floaters = defaultDesktopFloaters()
         val openState = DesktopMenuNavigationReducer.openMenu(DesktopMenuId.FILE.ordinal, floaters)

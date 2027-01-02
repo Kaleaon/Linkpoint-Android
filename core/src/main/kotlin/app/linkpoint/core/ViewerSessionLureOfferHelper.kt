@@ -48,12 +48,6 @@ internal fun acceptAutoTeleportLureOffer(session: ViewerSession, offer: PendingO
     }
 }
 
-/**
- * Validate RLVa/seated guards, atomically claim [offer], and dispatch `TeleportLureRequest`.
- * Returns `true` if the lure was accepted and claimed, or `false` if aborted.
- */
-internal fun acceptPendingLureOffer(session: ViewerSession, offer: PendingOffer.Lure): Boolean = acceptPendingLureOfferResult(session, offer).isExecuted
-
 internal fun acceptPendingLureOfferResult(session: ViewerSession, offer: PendingOffer.Lure): SessionActionResult {
     with(session) {
         if (!checkManualTeleportAllowedWhileSeated()) {

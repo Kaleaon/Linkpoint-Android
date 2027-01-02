@@ -1,6 +1,5 @@
 package app.linkpoint.core.scene
 
-import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.PrimPreset
@@ -87,30 +86,6 @@ data class StudioPlan(
     val rootIndex: Int = 0,
     val localTextures: List<StudioPlanLocalTexture> = emptyList(),
 ) {
-    /** Distinct synthetic local texture UUIDs referenced across all prim faces and spotlights. */
-    fun referencedLocalTextureIds(): List<UUID> {
-        val seen = LinkedHashSet<UUID>()
-        for (prim in prims) {
-            prim.textures?.let { te ->
-                if (LocalTextureRegistry.isLocalTextureId(te.default.textureId)) {
-                    val _ = seen.add(te.default.textureId)
-                }
-                for (faceIdx in te.explicitFaces) {
-                    val faceTex = te.face(faceIdx).textureId
-                    if (LocalTextureRegistry.isLocalTextureId(faceTex)) {
-                        val _ = seen.add(faceTex)
-                    }
-                }
-            }
-            prim.lightImage?.texture?.let { spotlightTex ->
-                if (LocalTextureRegistry.isLocalTextureId(spotlightTex)) {
-                    val _ = seen.add(spotlightTex)
-                }
-            }
-        }
-        return seen.toList()
-    }
-
     /** Convert this legacy [StudioPlan] into the unified [PrimforgeProject] model. */
     fun toPrimforgeProject(): PrimforgeProject {
         val effectiveRoot = if (prims.isEmpty()) 0 else rootIndex.coerceIn(0, prims.lastIndex)
@@ -237,6 +212,7 @@ data class StudioBuildReconcileItem(
     val targetRotation: Quat = prim.rotation.normalized(),
     val projectPropertyHash: String,
     val livePropertyHash: String? = null,
+    val requiresReplacement: Boolean = false,
 )
 
 /** Persisted manifest prim that was removed from the `.pfs` project since the last sync. */
@@ -265,7 +241,8 @@ data class StudioBuildReconcilePlan(
     val liveRemovedCount: Int get() = removedItems.count { it.isLiveInScene }
     val hasConflicts: Boolean get() = conflictCount > 0
     val hasRemovals: Boolean get() = removedItems.isNotEmpty()
-    val primsToRezCount: Int get() = newCount
+    val primsToRezCount: Int
+        get() = items.count { it.kind == StudioBuildReconcileActionKind.REZ_NEW || it.requiresReplacement }
     val conflictedItems: List<StudioBuildReconcileItem>
         get() = items.filter { it.kind == StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT }
 }
