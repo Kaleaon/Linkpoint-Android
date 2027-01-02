@@ -1057,6 +1057,8 @@
     <string name="world_build_studio_swatch_tile_cd">%1$s（%2$s）</string>
     <string name="world_build_studio_swatch_tray_title">マテリアルスウォッチ</string>
     <string name="world_build_studio_swatch_unpin_cd">スウォッチのピン留めを解除</string>
+    <string name="world_build_studio_sync_materials">マテリアルを同期</string>
+    <string name="world_build_studio_sync_materials_summary">ディフューズ・法線・スペキュラのUVを連動</string>
     <string name="world_build_studio_sync_with_diffuse_uv">ディフューズ UV と同期</string>
     <string name="world_build_studio_tab_align">整列</string>
     <string name="world_build_studio_tab_array">配列</string>

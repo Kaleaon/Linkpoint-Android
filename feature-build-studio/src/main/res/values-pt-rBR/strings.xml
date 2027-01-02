@@ -1069,6 +1069,8 @@
     <string name="world_build_studio_swatch_tile_cd">%1$s (%2$s)</string>
     <string name="world_build_studio_swatch_tray_title">Amostras de material</string>
     <string name="world_build_studio_swatch_unpin_cd">Desafixar amostra</string>
+    <string name="world_build_studio_sync_materials">Sincronizar materiais</string>
+    <string name="world_build_studio_sync_materials_summary">Bloquear UV difuso, normal e especular</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Sincronizar com UV difuso</string>
     <string name="world_build_studio_tab_align">Alinhar</string>
     <string name="world_build_studio_tab_array">Matriz</string>

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.res.Resources
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +21,8 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalInsideModalWindow
@@ -29,6 +32,10 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -172,6 +179,37 @@ fun BuildStudioTextureTab(
                 selectedChannel = state.legacyChannel,
                 onSelectChannel = { state.legacyChannel = it },
             )
+            val syncMaterialsEnabled = state.canEditTexture && state.canEditLegacyMaterial
+            val syncCardLook = LocalLinkpointLook.current
+            val syncCardColors = MaterialTheme.colorScheme
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                containerColor = syncCardColors.surfaceContainer,
+                borderColor = if (state.isMaterialUvSyncActive) {
+                    syncCardColors.themedBorderTint(syncCardColors.primaryContainer, alpha = 0.4f)
+                } else {
+                    null
+                },
+                enabled = syncMaterialsEnabled,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                ThemedSwitchRow(
+                    title = stringResource(BuildStudioR.string.world_build_studio_sync_materials),
+                    summary = stringResource(BuildStudioR.string.world_build_studio_sync_materials_summary),
+                    checked = state.syncMaterials,
+                    enabled = syncMaterialsEnabled,
+                    onCheckedChange = state::setSyncMaterialsEnabled,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = syncCardLook,
+                                defaultHorizontal = syncCardLook.densityTokens.cardPadding,
+                            ),
+                        )
+                        .testTag("build_legacy_sync_materials"),
+                )
+            }
             if (state.showMissingRenderMaterialsBanner) {
                 BuildStudioLegacyMaterialCapabilityBanner()
             }
