@@ -96,6 +96,7 @@ fun OfflineBuildStudioInspectorPane(
     isExportingCollada: Boolean,
     activeTab: BuildStudioTab,
     onActiveTabChange: (BuildStudioTab) -> Unit,
+    sectionState: BuildStudioSectionState = rememberBuildStudioSectionState(),
     createPreset: OfflinePrimShapePreset,
     onCreatePresetChange: (OfflinePrimShapePreset) -> Unit,
     showWeightBreakdown: Boolean,
@@ -232,6 +233,7 @@ fun OfflineBuildStudioInspectorPane(
             isProjectBusy = isProjectBusy,
             activeTab = activeTab,
             onActiveTabChange = onActiveTabChange,
+            sectionState = sectionState,
             onStatusBannerChange = onStatusBannerChange,
             setStatus = setStatus,
             copiedFace = copiedFace,
@@ -500,6 +502,7 @@ internal fun OfflineBuildStudioShapeTabSection(
     setStatus: (String, Boolean) -> Unit,
     resolveSubObjectMeshForPrim: (SimObject) -> Pair<PrimMesh?, Boolean>,
     resources: Resources,
+    sectionState: BuildStudioSectionState,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val runGuardedAction = objectEditGuard.runGuardedAction
@@ -773,5 +776,6 @@ internal fun OfflineBuildStudioShapeTabSection(
         onStatus = setStatus,
         onBufferedEditsDirtyChange = objectEditGuard.onBufferedShapeDirtyChange,
         resetRevision = objectEditGuard.discardRevision,
+        sectionState = sectionState,
     )
 }
