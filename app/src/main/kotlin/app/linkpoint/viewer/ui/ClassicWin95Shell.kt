@@ -394,7 +394,7 @@ internal fun Win95ClassicShell(
                             ).coerceAtLeast(48.dp)
                         val showWin95ClockTray = shouldShowWin95ClassicTaskbarClockTray(
                             isWide = state.isWide,
-                            viewportWidthDp = state.viewportWidthDp,
+                            viewportWidthDp = LocalCompactNavBarAvailableWidth.current ?: state.viewportWidthDp,
                             fontScale = currentEffectiveFontScale(),
                         )
                         val trayUnreadCount = resolveWin95TrayUnreadCount(state)
