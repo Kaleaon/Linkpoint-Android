@@ -275,6 +275,7 @@ internal fun FloaterTitleBarCaptionActions(
                                 contentDescription = null,
                             )
                         },
+                        // ui-audio-quiet: floater menu action delegates audio to caller handler
                         playInteractionSound = false,
                         stateDescription = geometryStateDescription,
                         onClick = {

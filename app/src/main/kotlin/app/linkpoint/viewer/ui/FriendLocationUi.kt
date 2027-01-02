@@ -103,12 +103,12 @@ internal fun FriendOnlineLocationRow(
         modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .clip(look.chipShape)
+            .clip(look.tileShape)
             .semantics(mergeDescendants = true) {
                 contentDescription = "$actionLabel, ${location.formattedText}"
             }
-            .themedAudioClickable(shape = look.chipShape, drawBorder = false, role = Role.Button, onClick = onLocateOnMap)
-            .padding(vertical = look.densityTokens.listSpacing)
+            .themedAudioClickable(shape = look.tileShape, drawBorder = false, role = Role.Button, onClick = onLocateOnMap)
+            .padding(horizontal = look.densityTokens.compactSpacing, vertical = look.densityTokens.listSpacing)
             .testTag("friend_row_location_${friend.id}")
     } else {
         modifier
