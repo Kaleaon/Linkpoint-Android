@@ -381,6 +381,10 @@ internal suspend fun ViewerSession.executeBulkUpdateTaskInventoryPermissions(
             }
 
             expectedCircuit.send(packet)
+            // Circuit.send() only enqueues; flush so the packet is transmitted
+            // before it is counted/reported (a progress-triggered logout could
+            // otherwise close the circuit and discard the queued packet).
+            expectedCircuit.flushPendingSends()
             updatedItems++
             val _ = updatedPrimLocalIds.add(entry.prim.localId)
             emitMutationProgress(processedItems = index + 1)

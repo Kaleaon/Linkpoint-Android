@@ -273,7 +273,11 @@
     <string name="inventory_marketplace_check_invalid_stock_detail">Placez un seul dossier Stock directement dans le dossier de version sans sous-dossiers.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Emplacement du dossier Stock invalide</string>
     <string name="inventory_marketplace_check_loading">Vérification du dossier d\'annonce…</string>
-    <string name="inventory_marketplace_check_max_depth_detail">Analyse arrêtée après %1$d niveaux de dossiers ; aplatissez les sous-dossiers.</string>
+    <plurals name="inventory_marketplace_check_max_depth_detail">
+        <item quantity="one">Analyse arrêtée après %1$d niveau de dossiers ; aplatissez les sous-dossiers.</item>
+        <item quantity="many">Analyse arrêtée après %1$d niveaux de dossiers ; aplatissez les sous-dossiers.</item>
+        <item quantity="other">Analyse arrêtée après %1$d niveaux de dossiers ; aplatissez les sous-dossiers.</item>
+    </plurals>
     <string name="inventory_marketplace_check_max_depth_title">Limite de profondeur atteinte</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_detail">Objets non copiables hors du dossier Stock : %1$d (%2$s) ; placez-les dans le dossier Stock pour un stock limité.</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">Vérification stock non copiable</string>

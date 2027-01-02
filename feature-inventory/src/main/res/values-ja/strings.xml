@@ -259,7 +259,9 @@
     <string name="inventory_marketplace_check_invalid_stock_detail">サブフォルダーを含まない単一の Stock フォルダーをバージョンフォルダー直下に配置してください。</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Stock フォルダーの配置が無効です</string>
     <string name="inventory_marketplace_check_loading">出品フォルダーを確認中…</string>
-    <string name="inventory_marketplace_check_max_depth_detail">%1$d 階層でスキャンを停止しました。深い入れ子フォルダーを整理してください。</string>
+    <plurals name="inventory_marketplace_check_max_depth_detail">
+        <item quantity="other">%1$d 階層でスキャンを停止しました。深い入れ子フォルダーを整理してください。</item>
+    </plurals>
     <string name="inventory_marketplace_check_max_depth_title">フォルダー階層の制限に達しました</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_detail">Stockフォルダ外のコピー不可アイテム: %1$d (%2$s)。有限在庫としてStockフォルダに入れてください。</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">コピー不可在庫チェック</string>

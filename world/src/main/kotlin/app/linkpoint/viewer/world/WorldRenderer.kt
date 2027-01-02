@@ -1135,6 +1135,9 @@ class WorldRenderer(
     }
 
     init {
+        projectedLabels.renderMetadataStringsProvider = {
+            app.linkpoint.viewer.world.shared.RenderMetadataOverlayStrings.fromContext(context)
+        }
         initializeWorldRenderer()
     }
 

@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentShadowType
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SimObject
@@ -85,6 +86,7 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
     thermalThrottling: Boolean = false,
     dynamicResolutionActive: Boolean = false,
     fsrUpscalingActive: Boolean = false,
+    spatialUpscalingActive: Boolean = false,
     bloomEnabled: Boolean = false,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     gpuOverloaded: Boolean = false,
@@ -144,12 +146,13 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
 
     val requiresPost = wantTaa || effectiveSsr
 
+    val effectiveSpatialUpscalingActive = fsrUpscalingActive || spatialUpscalingActive
     val taaMotionVectorsEnabled = wantTaa && postProcessingActive && motionVectorsSupported && !stereoActive
     val taaPlan = FilamentRenderPolicy.resolveTaaQuality(
         taaRequested = wantTaa,
         postProcessingActive = postProcessingActive,
         dynamicResolutionActive = dynamicResolutionActive,
-        fsrUpscalingActive = fsrUpscalingActive,
+        fsrUpscalingActive = effectiveSpatialUpscalingActive,
         motionVectorsEnabled = taaMotionVectorsEnabled,
         batterySaver = batterySaverEnabled,
         gpuOverloaded = gpuOverloaded,
@@ -164,13 +167,19 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
     // enabled where Filament's FXAA program cannot compile: on software OpenGL ES
     // renderers (SwiftShader/emulator) compilation aborts the whole process
     // (Publish #645), so callers pass fxaaSupported = false there and the view
-    // falls back to AntiAliasing.NONE instead of crashing.
-    val fxaaEnabled = fxaaSupported && postProcessingSupported &&
+    // falls back to AntiAliasing.NONE instead of crashing. Filament Options.h also
+    // warns against pairing FXAA with SGSR/FSR1 spatial upscaling (edge ringing),
+    // so suppress FXAA whenever spatial upscaling is active and promote unthrottled
+    // FXAA presets to lightweight 2x MSAA for noise-free upscaler input.
+    val fxaaEnabled = fxaaSupported &&
+        postProcessingSupported &&
+        !effectiveSpatialUpscalingActive &&
         antiAliasingMode == AntiAliasingMode.FXAA
     val msaaSampleCount = when {
         throttled -> 1
         antiAliasingMode == AntiAliasingMode.MSAA_4X -> 4
         wantTaa && !postProcessingActive -> 4
+        effectiveSpatialUpscalingActive && antiAliasingMode == AntiAliasingMode.FXAA -> 2
         else -> 1
     }
 
@@ -315,8 +324,10 @@ internal fun WorldRenderOptimization.resolveViewDitheringImpl(
     colorGradingTemporalDitheringEnabled: Boolean,
     cubemapCaptureActive: Boolean = false,
     sharedViewDithering: FilamentDithering = FilamentDithering.TEMPORAL,
+    spatialUpscalingActive: Boolean = false,
 ): FilamentDithering = if (
     !cubemapCaptureActive &&
+    !spatialUpscalingActive &&
     sharedViewDithering == FilamentDithering.TEMPORAL &&
     viewQualityDithering == FilamentDithering.TEMPORAL &&
     colorGradingTemporalDitheringEnabled
@@ -594,6 +605,7 @@ internal fun WorldRenderOptimization.resolveAvatarSkinDistancesImpl(
     drawDistanceMeters: Float = DEFAULT_DRAW_DISTANCE_METERS,
     baseCpuDistanceMeters: Float = AVATAR_SKIN_BASE_CPU_DISTANCE_METERS,
     baseGpuDistanceMeters: Float = AVATAR_SKIN_BASE_GPU_DISTANCE_METERS,
+    degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
 ): AvatarSkinDistances {
     val safeBaseCpu = if (baseCpuDistanceMeters.isFinite()) {
         baseCpuDistanceMeters.coerceAtLeast(0f)
@@ -615,7 +627,13 @@ internal fun WorldRenderOptimization.resolveAvatarSkinDistancesImpl(
         scale *= AVATAR_SKIN_CONSTRAINED_SCALE
     }
     if (budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE) {
-        scale *= AVATAR_SKIN_CONSERVE_SCALE
+        scale *= when (degradationPriority) {
+            GovernorDegradationPriority.PROTECT_AVATARS -> AVATAR_SKIN_CONSERVE_PROTECT_AVATARS_SCALE
+
+            GovernorDegradationPriority.BALANCED,
+            GovernorDegradationPriority.PROTECT_WORLD,
+            -> AVATAR_SKIN_CONSERVE_SCALE
+        }
     }
     if (batterySaverEnabled) {
         scale *= AVATAR_SKIN_BATTERY_SAVER_SCALE
@@ -666,6 +684,7 @@ internal fun WorldRenderOptimization.resolveRenderResolutionProfileImpl(
     val tierConstrained = tierPolicy.forceDynamicResolution
     val clampedGovMax = governorMaxScale.coerceIn(0.50f, 1.0f)
     val baseMin = dynamicResolutionMinScale(drawDistanceMeters, maxDrawnObjects)
+    val isHighTierPreset = drawDistanceMeters >= 220f && maxDrawnObjects >= 1600
     val tierBaseMin = if (tierConstrained) minOf(baseMin, tierPolicy.dynamicResMinScale) else baseMin
     val effectiveBatteryEco = batterySaverEnabled || gameMode == AndroidGameMode.BATTERY
     return when {
@@ -675,6 +694,7 @@ internal fun WorldRenderOptimization.resolveRenderResolutionProfileImpl(
             maxScale = minOf(PIP_MAX_RES_SCALE, tierPolicy.dynamicResMaxScale),
             highQualityUpscaling = false,
             capOptionalPostFx = true,
+            upscalingQuality = FilamentQualityLevel.LOW,
         )
 
         effectiveBatteryEco || thermalTier == ThermalHeadroomTier.THROTTLED -> {
@@ -689,6 +709,7 @@ internal fun WorldRenderOptimization.resolveRenderResolutionProfileImpl(
                 maxScale = effectiveMax,
                 highQualityUpscaling = false,
                 capOptionalPostFx = true,
+                upscalingQuality = FilamentQualityLevel.LOW,
             )
         }
 
@@ -698,13 +719,19 @@ internal fun WorldRenderOptimization.resolveRenderResolutionProfileImpl(
                 tierBaseMin,
                 governorMinScale?.coerceIn(0.50f, effectiveMax) ?: tierBaseMin,
             ).coerceAtMost(effectiveMax)
+            val highQuality = tierPolicy.allowHighQualityUpscaling &&
+                effectiveMax > THERMAL_PROTECT_MAX_RES_SCALE
             RenderResolutionProfile(
                 enabled = true,
                 minScale = effectiveMin,
                 maxScale = effectiveMax,
-                highQualityUpscaling = tierPolicy.allowHighQualityUpscaling &&
-                    effectiveMax > THERMAL_PROTECT_MAX_RES_SCALE,
+                highQualityUpscaling = highQuality,
                 capOptionalPostFx = true,
+                upscalingQuality = RenderResolutionProfile.selectSpatialUpscalingQuality(
+                    highQualityUpscaling = highQuality,
+                    deviceTier = deviceTier,
+                    highTierPreset = isHighTierPreset,
+                ),
             )
         }
 
@@ -714,12 +741,18 @@ internal fun WorldRenderOptimization.resolveRenderResolutionProfileImpl(
                 tierBaseMin,
                 governorMinScale?.coerceIn(0.50f, effectiveMax) ?: tierBaseMin,
             ).coerceAtMost(effectiveMax)
+            val highQuality = tierPolicy.allowHighQualityUpscaling
             RenderResolutionProfile(
                 enabled = true,
                 minScale = effectiveMin,
                 maxScale = effectiveMax,
-                highQualityUpscaling = tierPolicy.allowHighQualityUpscaling,
+                highQualityUpscaling = highQuality,
                 capOptionalPostFx = tierPolicy.capOptionalPostFx,
+                upscalingQuality = RenderResolutionProfile.selectSpatialUpscalingQuality(
+                    highQualityUpscaling = highQuality,
+                    deviceTier = deviceTier,
+                    highTierPreset = isHighTierPreset,
+                ),
             )
         }
 
@@ -730,12 +763,18 @@ internal fun WorldRenderOptimization.resolveRenderResolutionProfileImpl(
             } else {
                 baseMin.coerceAtMost(clampedGovMax)
             }
+            val highQuality = clampedGovMax > THERMAL_PROTECT_MAX_RES_SCALE
             RenderResolutionProfile(
                 enabled = dynamicResolutionEnabled || governorScalingActive,
                 minScale = effectiveMin,
                 maxScale = clampedGovMax,
-                highQualityUpscaling = clampedGovMax > THERMAL_PROTECT_MAX_RES_SCALE,
+                highQualityUpscaling = highQuality,
                 capOptionalPostFx = governorScalingActive,
+                upscalingQuality = RenderResolutionProfile.selectSpatialUpscalingQuality(
+                    highQualityUpscaling = highQuality,
+                    deviceTier = deviceTier,
+                    highTierPreset = isHighTierPreset,
+                ),
             )
         }
     }

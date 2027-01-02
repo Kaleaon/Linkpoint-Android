@@ -57,7 +57,7 @@ fragment {
             c.a *= smoothstep(0.0, fadeDist, max(sceneViewZ - fragViewZ, 0.0));
         }
         // Screen particles suppress fog color addition and only attenuate by fog transmittance.
-        vec3 fragPos = getWorldPosition();
+        highp vec3 fragPos = getWorldPosition();
         if (fragPos.z > materialParams.uWaterHeight) {
 //!include pbr_aerial_fog.glsl
             c.rgb *= (1.0 - fogFactor);

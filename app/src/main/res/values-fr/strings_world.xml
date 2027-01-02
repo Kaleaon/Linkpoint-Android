@@ -546,7 +546,6 @@
     <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
     <string name="world_action_arc_triage_near_limit">Proche du seuil</string>
     <string name="world_action_arc_triage_over_limit">Au-dessus du seuil</string>
-    <string name="world_action_attach_blocked_rlva">Attachement bloqué par RLVa</string>
     <string name="world_action_attached_object">%1$s attaché</string>
     <string name="world_action_backup_object_chip">Exporter l\'objet</string>
     <string name="world_action_block_particle_owner">Bloquer le propriétaire des particules</string>
@@ -591,7 +590,6 @@
     <string name="world_action_stand_blocked_rlva">Se lever bloqué par RLVa</string>
     <string name="world_action_standing_up">En train de se lever</string>
     <string name="world_action_status_beacon_set">Balise 3D définie</string>
-    <string name="world_action_status_detach_blocked_rlva">Détachement bloqué par RLVa</string>
     <string name="world_action_status_friend_request_sent">Demande d\'ami envoyée</string>
     <string name="world_action_status_take_copy_sent">Demande de prise de copie envoyée</string>
     <string name="world_action_status_take_sent">Demande de prise envoyée</string>
@@ -2380,6 +2378,7 @@
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, et SSR sont interrompus pendant que le programme d\'économie de batterie est actif.</string>
     <string name="world_phototools_quality_es2_note">SSAO, SSR et FXAA nécessitent OpenGL ES 3.0+ ; 4x MSAA reste disponible sur OpenGL ES 2.0.</string>
     <string name="world_phototools_quality_gles_note">FXAA, 4x MSAA, SSAO et SSR sont actifs sur OpenGL ES 3.0 ; TAA nécessite Filament PBR.</string>
+    <string name="world_phototools_quality_governor_conserve_note">SSAO, TAA et SSR sont en pause lorsque le régulateur d\'images est en mode Économie.</string>
     <string name="world_phototools_quality_overrides">Snapshot Qualité Overrides</string>
     <string name="world_phototools_quality_ssao_label">Occlusion ambiante (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Améliore les réflexions pour les instantanés (exige Dynamic Sky IBL)</string>
@@ -2847,8 +2846,16 @@
     <string name="world_radial_pie_state_rlva_blocked">Bloqué par RLVa</string>
     <string name="world_radial_pie_state_unavailable">Indisponible</string>
     <string name="world_radial_resident_fallback_id">Résident #%1$d</string>
+    <string name="world_render_metadata_lod">Niveau de détail %1$s</string>
+    <string name="world_render_metadata_lod_high">3 (Élevé)</string>
+    <string name="world_render_metadata_lod_low">1 (Faible)</string>
+    <string name="world_render_metadata_lod_med">2 (Moyen)</string>
+    <string name="world_render_metadata_lod_min">0 (Minimum)</string>
     <string name="world_render_metadata_range_label">Portée des métadonnées</string>
     <string name="world_render_metadata_section_title">Métadonnées de rendu</string>
+    <string name="world_render_metadata_texture_density">%1$d pix/m</string>
+    <string name="world_render_metadata_tris">%1$d tri.</string>
+    <string name="world_render_metadata_tris_k">%1$s k tri.</string>
     <string name="world_rlva_inventory_locked_message">L’accès à l’inventaire est actuellement restreint par une session RLVa active.</string>
     <string name="world_rlva_location_locked_message">Les détails de localisation de la région sont actuellement masqués par une session RLVa active.</string>
     <string name="world_rlva_location_locked_title">Emplacement masqué</string>
