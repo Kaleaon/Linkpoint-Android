@@ -7435,4 +7435,70 @@ class OfflineBuildStudioRendererTest {
         assertEquals("packed-${packCallForOldGrid + 1}", uploaded[keyA])
         assertEquals(1, uploadNotifyCount)
     }
+
+    @Test
+    fun uploadStudioPrimFacesConsolidatesStaticPrimsAndKeepsPerFaceForFlexiPrims() {
+        val boxFaces = PrimVolume.build(PrimParams()).faces
+        assertTrue("Expected multi-face prim box", boxFaces.size >= 6)
+
+        var consolidatedCalls = 0
+        var perFaceCalls = 0
+        val staticUploaded = uploadStudioPrimFaces(
+            meshFaces = boxFaces,
+            isFlexible = false,
+            uploadConsolidated = { faces ->
+                consolidatedCalls++
+                val plan = Geometry.computeConsolidatedLayout(
+                    vertexCounts = IntArray(faces.size) { faces[it].vertexCount },
+                    indexCounts = IntArray(faces.size) { faces[it].indices.size },
+                )
+                List(faces.size) { idx ->
+                    faces[idx].faceIndex to plan.faceIndexOffsets[idx]
+                }
+            },
+            uploadPerFace = { face ->
+                perFaceCalls++
+                face.faceIndex to 0
+            },
+        )
+        assertEquals(1, consolidatedCalls)
+        assertEquals(0, perFaceCalls)
+        assertEquals(boxFaces.size, staticUploaded.size)
+        assertEquals(0, staticUploaded[0].second)
+        assertTrue("Subsequent consolidated faces must have non-zero index offsets", staticUploaded[1].second > 0)
+
+        var flexConsolidatedCalls = 0
+        var flexPerFaceCalls = 0
+        val flexUploaded = uploadStudioPrimFaces(
+            meshFaces = boxFaces,
+            isFlexible = true,
+            uploadConsolidated = { faces ->
+                flexConsolidatedCalls++
+                faces.map { it.faceIndex to 0 }
+            },
+            uploadPerFace = { face ->
+                flexPerFaceCalls++
+                face.faceIndex to 0
+            },
+        )
+        assertEquals(0, flexConsolidatedCalls)
+        assertEquals(boxFaces.size, flexPerFaceCalls)
+        assertEquals(boxFaces.size, flexUploaded.size)
+
+        // Consolidated multi-face buffers must refuse in-place offset-0 vertex mutation so sync falls back to rebuild.
+        assertFalse(canUpdateStudioFaceVerticesInPlace(hasSharedBuffer = true))
+        assertTrue(canUpdateStudioFaceVerticesInPlace(hasSharedBuffer = false))
+
+        // Ref-counted shared buffer handle destroys shared buffers exactly once when the last face retires.
+        var destroyCalls = 0
+        val handle = SharedGpuBufferHandle(initialRefCount = boxFaces.size) { destroyCalls++ }
+        repeat(boxFaces.size - 1) {
+            assertFalse(handle.release())
+            assertEquals(0, destroyCalls)
+        }
+        assertTrue(handle.release())
+        assertEquals(1, destroyCalls)
+        assertFalse(handle.release())
+        assertEquals(1, destroyCalls)
+    }
 }

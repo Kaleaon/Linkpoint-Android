@@ -20,6 +20,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -919,6 +922,7 @@ class BookPostureCompactNavClampingAllShellsRobolectricTest {
         val floatingDockChromes = listOf(
             NavChrome.BOTTOM_DOCK,
             NavChrome.ORBITAL_HUD,
+            NavChrome.FRUTIGER_AERO,
             NavChrome.MAC_AQUA,
             NavChrome.LIQUID_GLASS,
         )
@@ -970,12 +974,15 @@ class BookPostureCompactNavClampingAllShellsRobolectricTest {
                 hingeRightDp = 390f,
                 layoutDirection = LayoutDirection.Ltr,
             )
-            val overflowEndNodes = composeRule
-                .onAllNodesWithTag("adaptive_nav_overflow_end", useUnmergedTree = true)
+            val scrollableNodes = composeRule
+                .onAllNodes(
+                    hasScrollAction() and hasAnyAncestor(hasTestTag(containerTag)),
+                    useUnmergedTree = true,
+                )
                 .fetchSemanticsNodes()
             assertTrue(
                 "${chrome.name} on 760dp BOOK foldable with 20dp hinge must activate horizontal scrolling on $containerTag",
-                overflowEndNodes.isNotEmpty(),
+                scrollableNodes.isNotEmpty(),
             )
         }
     }

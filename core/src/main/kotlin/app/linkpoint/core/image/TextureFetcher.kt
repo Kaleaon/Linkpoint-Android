@@ -299,7 +299,7 @@ class TextureFetcher(
         highPriority: Boolean = false,
         distantOrPressured: Boolean = false,
     ): TexturePixelFormat = if (usage.isTangentNormalMap) {
-        if (hasAlpha && !usage.isLuminanceBump) TexturePixelFormat.RGBA8 else TexturePixelFormat.RG8
+        if (hasAlpha && !usage.isLuminanceBump) TexturePixelFormat.RGBA8 else profile.normalMapFormat
     } else {
         profile.formatFor(
             hasAlpha = hasAlpha,
@@ -637,7 +637,10 @@ class TextureFetcher(
             synchronized(decodedLock) { val _ = fullDecodedLru[key] }
             return value
         }
-        return bakedTextureResolver?.invoke(id)
+        if (bakedTextureResolver != null) {
+            return peekBakedTexture(id)
+        }
+        return null
     }
 
     /** Predictive low-resolution preview mipmap if decoded (and not yet released). */
@@ -841,6 +844,10 @@ class TextureFetcher(
         }
         if (LocalTextureRegistry.isLocalTextureId(id)) {
             return localTextureResolver?.invoke(id)
+        }
+        bakedTextureResolver?.invoke(id)?.let { baked ->
+            telemetry.recordRamHit()
+            return baked
         }
         if (compressionProfile.isEnabled && activeBlockCompressor != null) {
             val cacheKey = cacheKeyFor(id)

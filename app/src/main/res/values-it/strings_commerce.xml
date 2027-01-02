@@ -308,7 +308,6 @@
     <string name="transactions_buy_portal_launched">Apertura del portale valuta di %1$s.</string>
     <string name="transactions_category_events_tips">Eventi e mance</string>
     <string name="transactions_category_filter_active">Categoria: %1$s</string>
-    <string name="transactions_category_filter_clear">Cancella</string>
     <string name="transactions_category_gifts_transfers">Regali e trasferimenti</string>
     <string name="transactions_category_other">Altro</string>
     <string name="transactions_category_rent_land">Affitto e terreni</string>
@@ -482,7 +481,11 @@
         <item quantity="many">%1$d parti audio accodate per il preventivo dettagliato.</item>
         <item quantity="other">%1$d parti audio accodate per il preventivo dettagliato.</item>
     </plurals>
-    <string name="upload_sound_studio_lsl_banner_summary">%1$d di %2$d UUID delle parti collegati. Carica prima le parti o salva lo script con i nomi delle parti.</string>
+    <plurals name="upload_sound_studio_lsl_banner_summary">
+        <item quantity="one">%1$d di %2$d UUID della parte collegato. Carica prima le parti o salva lo script con i nomi delle parti.</item>
+        <item quantity="many">%1$d di %2$d UUID delle parti collegati. Carica prima le parti o salva lo script con i nomi delle parti.</item>
+        <item quantity="other">%1$d di %2$d UUID delle parti collegati. Carica prima le parti o salva lo script con i nomi delle parti.</item>
+    </plurals>
     <string name="upload_sound_studio_lsl_banner_title">Lettore LSL associato · %1$s</string>
     <string name="upload_sound_studio_lsl_copied_notice">Script LSL %1$s copiato negli appunti.</string>
     <string name="upload_sound_studio_lsl_save_failed">Impossibile salvare lo script LSL nell’inventario.</string>

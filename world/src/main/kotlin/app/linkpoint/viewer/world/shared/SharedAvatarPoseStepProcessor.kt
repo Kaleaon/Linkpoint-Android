@@ -15,6 +15,7 @@ internal fun SharedAvatarPoseCoordinator.processAnimesh(
     frustumCuller: FrustumCuller?,
     batterySaverEnabled: Boolean,
     governorTier: AdaptiveFrameGovernor.BudgetTier,
+    degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
     maxSkinDistanceMeters: Float = SharedAvatarPoseCoordinator.DEFAULT_MAX_SKIN_DISTANCE_METERS,
     crowdFrozen: Boolean = false,
     animeshCullRadiusLookup: ((Long) -> Float?)? = null,
@@ -164,6 +165,7 @@ internal fun SharedAvatarPoseCoordinator.processAnimesh(
             batterySaverEnabled = batterySaverEnabled,
             governorTier = governorTier,
             secondaryPassOnly = !inMainFrustum,
+            degradationPriority = if (isWorldAnimesh) GovernorDegradationPriority.BALANCED else degradationPriority,
         )
         val shouldRecompute = if (ownerJellyDolled) {
             reenteredFrustum || reenteredSkinRange || revealedFromVisibilityFilter || nowNanos - st.lastSkinNanos >= cadence
@@ -808,8 +810,8 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             batterySaverEnabled = batterySaverEnabled,
             governorTier = governorTier,
             secondaryPassOnly = secondaryPassOnly,
+            degradationPriority = degradationPriority,
         )
-
         val physicsVer = physicsSettingsCounter.get()
         val physicsSettingsDirty = physicsVer != existing.cachedPhysicsSettingsVersion
         val effectivePhysicsDetail = if (secondaryPassOnly) {

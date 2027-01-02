@@ -2438,10 +2438,12 @@
     <string name="settings_graphics_aa_summary_battery_saver">バッテリーセーバー有効時は TAA と MSAA を一時停止します</string>
     <string name="settings_graphics_aa_summary_constrained">制約端末では TAA と 4x MSAA は無効です。なし と FXAA は引き続き選択できます</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES は FXAA と 4x MSAA に対応しています（ES 2.0 は 4x MSAA のみ）。TAA には Filament PBR が必要です</string>
+    <string name="settings_graphics_aa_summary_governor_conserve">フレームガバナーが節約モードの間、TAA と MSAA は一時停止しています</string>
     <string name="settings_graphics_aa_summary_thermal">熱保護が有効な間、TAA と MSAA は一時停止します</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">バッテリーセーバー有効中は電池保護のため一時停止されます</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">制約のある端末では任意のポストエフェクトが制限されている間無効になります</string>
     <string name="settings_graphics_adaptive_exposure_summary_es2">OpenGL ES 3.0以降が必要です（OpenGL ES 2.0では利用不可）</string>
+    <string name="settings_graphics_adaptive_exposure_summary_governor_conserve">フレームペーシングを保護するため、フレームガバナーが節約モードの間は一時停止しています</string>
     <string name="settings_graphics_adaptive_exposure_summary_off">オフ — カメラの露出を現在の環境に固定します</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">明るい屋外と暗い屋内の間でカメラの露出を滑らかに調整します</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">熱保護有効中はGPUの発熱を抑えるため一時停止されます</string>
@@ -2455,6 +2457,7 @@
     <string name="settings_graphics_avatar_lod_tick_range">0.5倍–4.0倍</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">ワールドのプリムや地形とは独立してアバター装着品の glTF 2.0 PBR マテリアルを制御します。ベースカラーでは法線・ORM・発光マップを省略します。</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">現在、デバイス性能帯、温度保護、またはバッテリーセーバーによってアバターの補助 PBR マップが無効になっています。</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_constrained">低スペック端末では無効化されています — アバターのアタッチメントには従来の Blinn-Phong マテリアルが使用されます。</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">動的解像度スケーリングには OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">動的スカイ画像ベースライティング（IBL）には OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
     <string name="settings_graphics_backend_gpu_skinning_active_filament">リグ付きアバターとAnimeshをFilamentの基本マテリアルでGPUスキニング処理</string>
@@ -2488,14 +2491,27 @@
     <string name="settings_graphics_dynamic_res_summary_off">オフ — 常にネイティブ解像度で描画します</string>
     <string name="settings_graphics_dynamic_res_summary_on">負荷の高いシーンで GPU 描画スケールを自動調整し滑らかな FPS を維持します</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">熱保護により管理中 — 端末温度を安全に保つため 3D 描画スケールを縮小しています</string>
-    <string name="settings_graphics_effects_budget_summary_battery_saver">バッテリーセーバー有効時は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</string>
-    <string name="settings_graphics_effects_budget_summary_constrained">制約デバイスでは %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</string>
-    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES では %1$s エフェクトのローカルライトが %2$d 個に制限されます。保存済みの設定は保持されます。</string>
-    <string name="settings_graphics_effects_budget_summary_governor_balanced">フレームガバナーがバランスモードの間は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</string>
-    <string name="settings_graphics_effects_budget_summary_governor_conserve">フレームガバナーが節約モードの間は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</string>
-    <string name="settings_graphics_effects_budget_summary_thermal">発熱保護有効時は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</string>
+    <plurals name="settings_graphics_effects_budget_summary_battery_saver">
+        <item quantity="other">バッテリーセーバー有効時は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_constrained">
+        <item quantity="other">制約デバイスでは %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_gles">
+        <item quantity="other">OpenGL ES では %1$s エフェクトのローカルライトが %2$d 個に制限されます。保存済みの設定は保持されます。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_balanced">
+        <item quantity="other">フレームガバナーがバランスモードの間は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_conserve">
+        <item quantity="other">フレームガバナーが節約モードの間は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_thermal">
+        <item quantity="other">発熱保護有効時は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</item>
+    </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">バッテリー保護のためバッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_glow_summary_constrained">GPU フィルレートを予算内に収めるため制約端末では無効です</string>
+    <string name="settings_graphics_glow_summary_governor_conserve">フレームペーシングを保護するため、フレームガバナーが節約モードの間は一時停止しています</string>
     <string name="settings_graphics_glow_summary_off">オフ — ブルームのポストプロセスを無効にします</string>
     <string name="settings_graphics_glow_summary_on">発光面がブルーム表現され、明るい発光がシーンになじみます</string>
     <string name="settings_graphics_glow_summary_thermal">GPU の発熱を抑えるため熱保護が有効な間は一時停止しています</string>
@@ -2526,6 +2542,7 @@
     <string name="settings_graphics_max_texture_res_summary">ワールドとアバターのデコード後テクスチャサイズを制限し（GPU上限にクランプ）、鮮明さとメモリ使用量のバランスを調整します</string>
     <string name="settings_graphics_max_texture_res_summary_constrained">制約デバイスではテクスチャメモリ保護のため %1$dpx に制限されます。保存済みの設定は保持されます。</string>
     <string name="settings_graphics_max_texture_res_summary_hardware">GPU ハードウェア制限により %1$dpx に制限されます。保存済みの設定は保持されます。</string>
+    <string name="settings_graphics_pbr_materials_summary_constrained">低スペック端末では無効 — 標準の非PBRマテリアルと地形を使用中</string>
     <string name="settings_graphics_pbr_materials_summary_off">オフ — 標準の従来ディフューズマテリアルと地形を使用します</string>
     <string name="settings_graphics_pbr_materials_summary_on">有効 — glTF 2.0 PBRマテリアルとPBR地形レイヤーを描画します</string>
     <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">%1$s で自動無効化（Vulkan 1.2以降が必要）— 標準の非PBRマテリアルと地形を使用中</string>
@@ -2541,6 +2558,7 @@
     <string name="settings_graphics_ssao_summary_battery_saver">フレームペーシングを保護するため、バッテリーセーバー有効時は一時停止します</string>
     <string name="settings_graphics_ssao_summary_constrained">GPU フレーム時間を予算内に収めるため制約端末では無効です</string>
     <string name="settings_graphics_ssao_summary_gles">スクリーンスペースアンビエントオクルージョンには OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
+    <string name="settings_graphics_ssao_summary_governor_conserve">フレームペーシングを保護するため、フレームガバナーが節約モードの間は一時停止しています</string>
     <string name="settings_graphics_ssao_summary_thermal">端末温度を安全に保つため熱保護が有効な間は一時停止しています</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">大気/動的空照明を有効にしてSSRをアクティブに</string>
     <string name="settings_graphics_ssr_summary_off">オフ — 空の IBL 反射のみを使用する (モバイル GPU の高速化)</string>

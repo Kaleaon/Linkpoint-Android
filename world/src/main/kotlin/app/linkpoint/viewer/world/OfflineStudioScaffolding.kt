@@ -7,10 +7,12 @@ import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import com.google.android.filament.Camera
+import com.google.android.filament.ColorGrading
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
+import com.google.android.filament.ToneMapper
 import com.google.android.filament.View
 
 /**
@@ -212,11 +214,17 @@ internal fun resolveStudioBaseRenderProfile(
         conserveMode = false,
         hasRefractiveMaterials = true,
     )
+    val spatialUpscalingActive = resolutionProfile.spatialUpscalingActive
     val bufferAndDithering = FilamentRenderPolicy.resolveViewBufferAndDithering(
         deviceTier = deviceTier,
         postProcessingSupported = postProcessingSupported,
         reducedQuality = reducedQuality,
     )
+    val effectiveDithering = if (spatialUpscalingActive) {
+        FilamentDithering.NONE
+    } else {
+        bufferAndDithering.dithering
+    }
     return StudioBaseRenderProfile(
         reducedQuality = reducedQuality,
         anisotropyLevel = anisotropyLevel,
@@ -227,9 +235,32 @@ internal fun resolveStudioBaseRenderProfile(
         ssaoQuality = ssaoQuality,
         screenSpaceRefractionEnabled = screenSpaceRefractionEnabled,
         capTo30Fps = reducedQuality,
-        antiAliasingEnabled = postProcessingSupported && !reducedQuality,
+        antiAliasingEnabled = postProcessingSupported && !reducedQuality && !spatialUpscalingActive,
         resolutionProfile = resolutionProfile,
         hdrColorBufferQuality = bufferAndDithering.hdrColorBufferQuality,
-        dithering = bufferAndDithering.dithering,
+        dithering = effectiveDithering,
     )
+}
+
+/** Pure-Kotlin descriptor for standalone studio [ColorGrading] configuration. */
+internal data class StudioColorGradingSpec(
+    val gamutMapping: Boolean = true,
+)
+
+/** Resolve the shared ACES color-grading specification used by all standalone studio renderers. */
+internal fun resolveStudioColorGradingSpec(): StudioColorGradingSpec = StudioColorGradingSpec(
+    gamutMapping = true,
+)
+
+/**
+ * Build the shared ACES [ColorGrading] pipeline with gamut mapping enabled for standalone studio
+ * renderers ([OfflineBuildStudioRenderer], [OfflineDressingRoomRenderer], and
+ * [ArSpatialInspectorRenderer]) to match the main world renderer's ACES output.
+ */
+internal fun buildStudioColorGrading(engine: Engine): ColorGrading {
+    val spec = resolveStudioColorGradingSpec()
+    return ColorGrading.Builder()
+        .toneMapper(ToneMapper.ACES())
+        .gamutMapping(spec.gamutMapping)
+        .build(engine)
 }

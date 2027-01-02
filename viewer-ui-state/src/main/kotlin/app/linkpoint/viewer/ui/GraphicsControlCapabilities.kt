@@ -8,8 +8,10 @@ import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.blurHappySize
+import app.linkpoint.core.scene.quantizeSunShadowMapSize
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -62,8 +64,16 @@ enum class BatterySaverSummaryKey {
 
 enum class PbrMaterialsSummaryKey {
     VULKAN_BELOW_1_2,
+    CONSTRAINED_TIER,
     ENABLED,
     DISABLED,
+}
+
+enum class AvatarPbrSummaryKey {
+    VULKAN_BELOW_1_2,
+    CONSTRAINED_TIER,
+    SAFETY_CEILING,
+    AVAILABLE,
 }
 
 enum class DynamicResolutionSummaryKey {
@@ -79,6 +89,7 @@ enum class GlowBloomSummaryKey {
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
+    GOVERNOR_CONSERVE,
     ENABLED,
     DISABLED,
 }
@@ -88,6 +99,7 @@ enum class AdaptiveExposureSummaryKey {
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
+    GOVERNOR_CONSERVE,
     ENABLED,
     DISABLED,
 }
@@ -96,6 +108,7 @@ enum class BloomStrengthSummaryKey {
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
+    GOVERNOR_CONSERVE,
     NEEDS_GLOW,
     ENABLED,
 }
@@ -105,6 +118,7 @@ enum class AntiAliasingSummaryKey {
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
+    GOVERNOR_CONSERVE,
     AVAILABLE,
 }
 
@@ -113,6 +127,7 @@ enum class SsaoSummaryKey {
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
+    GOVERNOR_CONSERVE,
     AVAILABLE,
 }
 
@@ -121,6 +136,7 @@ enum class SsrSummaryKey {
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
+    GOVERNOR_CONSERVE,
     NEEDS_IBL,
     ENABLED,
     DISABLED,
@@ -130,6 +146,7 @@ enum class OptionalPostFxSummaryKey {
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
+    GOVERNOR_CONSERVE,
     AVAILABLE,
 }
 
@@ -139,6 +156,7 @@ enum class AuroraWeatherSummaryKey {
     GAME_MODE_BATTERY,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
+    GOVERNOR_CONSERVE,
     AVAILABLE,
 }
 
@@ -146,6 +164,7 @@ enum class PredictivePreloadSummaryKey {
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
+    GOVERNOR_CONSERVE,
     ENABLED,
     DISABLED,
 }
@@ -163,6 +182,7 @@ enum class SunMoonShadowSummaryKey {
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
+    GOVERNOR_CONSERVE,
     AVAILABLE,
 }
 
@@ -171,6 +191,7 @@ enum class ProjectorsShadowSummaryKey {
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
+    GOVERNOR_CONSERVE,
     AVAILABLE,
 }
 
@@ -178,6 +199,7 @@ enum class PhototoolsPostFxNoticeKey {
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
+    GOVERNOR_CONSERVE,
 }
 
 enum class PhototoolsQualityNoteKey {
@@ -186,6 +208,7 @@ enum class PhototoolsQualityNoteKey {
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
+    GOVERNOR_CONSERVE,
 }
 
 enum class ShadowResolutionCapReason {
@@ -230,6 +253,16 @@ data class EffectsBudgetControlState(
     val badgeKey: GraphicsCapabilityBadgeKey?,
     val summaryKey: EffectsBudgetSummaryKey,
 )
+
+data class AvatarPbrControlState(
+    val requestedMode: AvatarPbrMaterialsMode,
+    val pbrControlEnabled: Boolean,
+    val isSecondaryMapsClamped: Boolean,
+    val badgeKey: GraphicsCapabilityBadgeKey?,
+    val summaryKey: AvatarPbrSummaryKey,
+) {
+    fun isModeEnabled(mode: AvatarPbrMaterialsMode): Boolean = pbrControlEnabled || mode == AvatarPbrMaterialsMode.OFF
+}
 
 /**
  * Pure-Kotlin policy-driven capability model unifying backend, [RenderTierPolicy],
@@ -284,11 +317,11 @@ data class GraphicsControlCapabilities(
     val phototoolsPostFxNoticeKey: PhototoolsPostFxNoticeKey?,
     val phototoolsQualityNoteKey: PhototoolsQualityNoteKey?,
     val pbrAutoDisabledForVulkan: Boolean = false,
-    val pbrMaterialsControlEnabled: Boolean = !pbrAutoDisabledForVulkan,
-    val pbrMaterialsBadgeKey: GraphicsCapabilityBadgeKey? = if (pbrAutoDisabledForVulkan) {
-        GraphicsCapabilityBadgeKey.VULKAN_BELOW_1_2
-    } else {
-        null
+    val pbrMaterialsControlEnabled: Boolean = !pbrAutoDisabledForVulkan && tierPolicy.tier != DeviceTier.CONSTRAINED,
+    val pbrMaterialsBadgeKey: GraphicsCapabilityBadgeKey? = when {
+        pbrAutoDisabledForVulkan -> GraphicsCapabilityBadgeKey.VULKAN_BELOW_1_2
+        tierPolicy.tier == DeviceTier.CONSTRAINED -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        else -> null
     },
     val stereoPreviewEnabled: Boolean = true,
     val stereoPreviewBadgeKey: GraphicsCapabilityBadgeKey? = null,
@@ -616,8 +649,51 @@ data class GraphicsControlCapabilities(
 
     fun pbrMaterialsSummaryKey(rawEnabled: Boolean): PbrMaterialsSummaryKey = when {
         pbrAutoDisabledForVulkan -> PbrMaterialsSummaryKey.VULKAN_BELOW_1_2
+        tierPolicy.tier == DeviceTier.CONSTRAINED -> PbrMaterialsSummaryKey.CONSTRAINED_TIER
         rawEnabled -> PbrMaterialsSummaryKey.ENABLED
         else -> PbrMaterialsSummaryKey.DISABLED
+    }
+
+    /**
+     * Resolves avatar PBR chip enablement, badge key, summary key, and secondary-map safety clamp
+     * state without mutating stored user preferences. [AvatarPbrControlState.isSecondaryMapsClamped]
+     * is always `false` when PBR is disabled by Vulkan < 1.2 or [DeviceTier.CONSTRAINED].
+     */
+    fun resolveAvatarPbrControlState(
+        requestedMode: AvatarPbrMaterialsMode,
+        secondaryMapsClampedBySafetyCeiling: Boolean = false,
+        safetyCeilingActive: Boolean = false,
+    ): AvatarPbrControlState {
+        val pbrEnabled = pbrMaterialsControlEnabled
+        val isSecondaryMapsClamped = pbrEnabled && secondaryMapsClampedBySafetyCeiling
+        val badgeKey = when {
+            !pbrEnabled -> pbrMaterialsBadgeKey
+            isSecondaryMapsClamped -> sliderGovernorBadgeKey(true)
+            else -> null
+        }
+        val summaryKey = when {
+            pbrAutoDisabledForVulkan -> AvatarPbrSummaryKey.VULKAN_BELOW_1_2
+
+            tierPolicy.tier == DeviceTier.CONSTRAINED -> AvatarPbrSummaryKey.CONSTRAINED_TIER
+
+            isSecondaryMapsClamped ||
+                (
+                    safetyCeilingActive &&
+                        (
+                            requestedMode == AvatarPbrMaterialsMode.MATCH_WORLD ||
+                                requestedMode == AvatarPbrMaterialsMode.FULL
+                            )
+                    ) -> AvatarPbrSummaryKey.SAFETY_CEILING
+
+            else -> AvatarPbrSummaryKey.AVAILABLE
+        }
+        return AvatarPbrControlState(
+            requestedMode = requestedMode,
+            pbrControlEnabled = pbrEnabled,
+            isSecondaryMapsClamped = isSecondaryMapsClamped,
+            badgeKey = badgeKey,
+            summaryKey = summaryKey,
+        )
     }
     fun effectiveDynamicResolutionChecked(rawEnabled: Boolean): Boolean = when {
         !backend.dynamicResolutionEnabled -> false
@@ -640,6 +716,7 @@ data class GraphicsControlCapabilities(
         batterySaverEnabled -> PredictivePreloadSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> PredictivePreloadSummaryKey.THERMAL_THROTTLING
         tierPolicy.tier == DeviceTier.CONSTRAINED -> PredictivePreloadSummaryKey.CONSTRAINED_TIER
+        governorBudgetTier == BudgetTier.CONSERVE -> PredictivePreloadSummaryKey.GOVERNOR_CONSERVE
         rawEnabled -> PredictivePreloadSummaryKey.ENABLED
         else -> PredictivePreloadSummaryKey.DISABLED
     }
@@ -712,7 +789,7 @@ data class GraphicsControlCapabilities(
             scaled to scaled.coerceIn(256, maxShadowMapSize)
         } else {
             val scaled = blurHappySize(longestEdge, safeScale)
-            scaled to scaled.coerceIn(minOf(512, maxShadowMapSize), maxShadowMapSize)
+            scaled to quantizeSunShadowMapSize(scaled, maxShadowMapSize)
         }
         return ShadowResolutionState(
             requestedScale = safeScale,
@@ -729,6 +806,7 @@ data class GraphicsControlCapabilities(
         batterySaverEnabled -> GlowBloomSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> GlowBloomSummaryKey.THERMAL_THROTTLING
         tierPolicy.capOptionalPostFx -> GlowBloomSummaryKey.CONSTRAINED_TIER
+        governorBudgetTier == BudgetTier.CONSERVE -> GlowBloomSummaryKey.GOVERNOR_CONSERVE
         rawGlowOn -> GlowBloomSummaryKey.ENABLED
         else -> GlowBloomSummaryKey.DISABLED
     }
@@ -740,6 +818,7 @@ data class GraphicsControlCapabilities(
         batterySaverEnabled -> AdaptiveExposureSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> AdaptiveExposureSummaryKey.THERMAL_THROTTLING
         tierPolicy.capOptionalPostFx -> AdaptiveExposureSummaryKey.CONSTRAINED_TIER
+        governorBudgetTier == BudgetTier.CONSERVE -> AdaptiveExposureSummaryKey.GOVERNOR_CONSERVE
         rawEnabled -> AdaptiveExposureSummaryKey.ENABLED
         else -> AdaptiveExposureSummaryKey.DISABLED
     }
@@ -754,6 +833,7 @@ data class GraphicsControlCapabilities(
         batterySaverEnabled -> BloomStrengthSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> BloomStrengthSummaryKey.THERMAL_THROTTLING
         tierPolicy.capOptionalPostFx -> BloomStrengthSummaryKey.CONSTRAINED_TIER
+        governorBudgetTier == BudgetTier.CONSERVE -> BloomStrengthSummaryKey.GOVERNOR_CONSERVE
         rawGlowOn -> BloomStrengthSummaryKey.ENABLED
         else -> BloomStrengthSummaryKey.NEEDS_GLOW
     }
@@ -779,7 +859,8 @@ data class GraphicsControlCapabilities(
             AntiAliasingMode.MSAA_4X ->
                 !batterySaverEnabled &&
                     !thermalProtectionActive &&
-                    tierPolicy.tier != DeviceTier.CONSTRAINED
+                    tierPolicy.tier != DeviceTier.CONSTRAINED &&
+                    governorBudgetTier != BudgetTier.CONSERVE
 
             AntiAliasingMode.FXAA,
             AntiAliasingMode.TAA,
@@ -830,6 +911,7 @@ data class GraphicsControlCapabilities(
         batterySaverEnabled -> SsrSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> SsrSummaryKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> SsrSummaryKey.CONSTRAINED_TIER
+        governorBudgetTier == BudgetTier.CONSERVE -> SsrSummaryKey.GOVERNOR_CONSERVE
         !dynamicSkyIbl -> SsrSummaryKey.NEEDS_IBL
         rawSsrEnabled -> SsrSummaryKey.ENABLED
         else -> SsrSummaryKey.DISABLED
@@ -883,6 +965,11 @@ fun resolveGraphicsControlCapabilities(
     val tierPolicy = RenderTierPolicy.forTier(deviceTier)
     val isConstrainedTier = tierPolicy.tier == DeviceTier.CONSTRAINED
     val effectiveBatterySaver = batterySaverEnabled || osPowerSaveMode || gameModeBattery
+    val effectiveGovernorTier = when {
+        effectiveBatterySaver || thermalProtectionActive -> BudgetTier.CONSERVE
+        else -> governorBudgetTier
+    }
+    val governorConserveActive = effectiveGovernorTier == BudgetTier.CONSERVE
     val resolvedMaxTextureDim = maxAllowedTextureDimension.coerceIn(
         TextureFetcher.MIN_PRELOAD_MIP_DIM,
         TextureFetcher.MAX_SUPPORTED_DIMENSION,
@@ -937,11 +1024,15 @@ fun resolveGraphicsControlCapabilities(
         else -> null
     }
 
-    val predictivePreloadEnabled = !effectiveBatterySaver && !thermalProtectionActive && !isConstrainedTier
+    val predictivePreloadEnabled = !effectiveBatterySaver &&
+        !thermalProtectionActive &&
+        !isConstrainedTier &&
+        !governorConserveActive
     val predictivePreloadBadgeKey = when {
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        governorConserveActive -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
         else -> null
     }
 
@@ -953,13 +1044,16 @@ fun resolveGraphicsControlCapabilities(
         else -> null
     }
 
-    val sunMoonDisabledByPolicy = effectiveBatterySaver || thermalProtectionActive
+    val sunMoonDisabledByPolicy = effectiveBatterySaver ||
+        thermalProtectionActive ||
+        governorConserveActive
     val sunMoonShadowEnabled = backend.sunMoonEnabled && !sunMoonDisabledByPolicy
     val sunMoonShadowBadgeKey = when {
         !backend.sunMoonEnabled -> GraphicsCapabilityBadgeKey.ES_3_0_PLUS
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        governorConserveActive -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
         else -> null
     }
     val sunMoonShadowSummaryKey = when {
@@ -967,18 +1061,21 @@ fun resolveGraphicsControlCapabilities(
         effectiveBatterySaver -> SunMoonShadowSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> SunMoonShadowSummaryKey.THERMAL_THROTTLING
         isConstrainedTier -> SunMoonShadowSummaryKey.CONSTRAINED_TIER
+        governorConserveActive -> SunMoonShadowSummaryKey.GOVERNOR_CONSERVE
         else -> SunMoonShadowSummaryKey.AVAILABLE
     }
 
     val projectorsShadowEnabled = backend.projectorsEnabled &&
         !effectiveBatterySaver &&
         !thermalProtectionActive &&
-        !isConstrainedTier
+        !isConstrainedTier &&
+        !governorConserveActive
     val projectorsShadowBadgeKey = when {
         !backend.projectorsEnabled -> GraphicsCapabilityBadgeKey.ES_3_0_PLUS
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        governorConserveActive -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
         else -> null
     }
     val projectorsShadowSummaryKey = when {
@@ -986,36 +1083,44 @@ fun resolveGraphicsControlCapabilities(
         effectiveBatterySaver -> ProjectorsShadowSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> ProjectorsShadowSummaryKey.THERMAL_THROTTLING
         isConstrainedTier -> ProjectorsShadowSummaryKey.CONSTRAINED_TIER
+        governorConserveActive -> ProjectorsShadowSummaryKey.GOVERNOR_CONSERVE
         else -> ProjectorsShadowSummaryKey.AVAILABLE
     }
 
-    val optionalPostFxEnabled = !effectiveBatterySaver && !thermalProtectionActive && !tierPolicy.capOptionalPostFx
+    val optionalPostFxEnabled = !effectiveBatterySaver &&
+        !thermalProtectionActive &&
+        !tierPolicy.capOptionalPostFx &&
+        !governorConserveActive
     val optionalPostFxBadgeKey = when {
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         tierPolicy.capOptionalPostFx -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        governorConserveActive -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
         else -> null
     }
     val optionalPostFxSummaryKey = when {
         effectiveBatterySaver -> OptionalPostFxSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> OptionalPostFxSummaryKey.THERMAL_THROTTLING
         tierPolicy.capOptionalPostFx -> OptionalPostFxSummaryKey.CONSTRAINED_TIER
+        governorConserveActive -> OptionalPostFxSummaryKey.GOVERNOR_CONSERVE
         else -> OptionalPostFxSummaryKey.AVAILABLE
     }
     val phototoolsPostFxNoticeKey = when {
         effectiveBatterySaver -> PhototoolsPostFxNoticeKey.BATTERY_SAVER
         thermalProtectionActive -> PhototoolsPostFxNoticeKey.THERMAL_THROTTLING
         tierPolicy.capOptionalPostFx -> PhototoolsPostFxNoticeKey.CONSTRAINED_TIER
+        governorConserveActive -> PhototoolsPostFxNoticeKey.GOVERNOR_CONSERVE
         else -> null
     }
 
-    val auroraWeatherEnabled = !effectiveBatterySaver && !thermalProtectionActive
+    val auroraWeatherEnabled = !effectiveBatterySaver && !thermalProtectionActive && !governorConserveActive
     val auroraWeatherBadgeKey = when {
         osPowerSaveMode -> GraphicsCapabilityBadgeKey.OS_POWER_SAVER
         gameModeBattery -> GraphicsCapabilityBadgeKey.GAME_MODE_BATTERY
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        governorConserveActive -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
         else -> null
     }
     val auroraWeatherSummaryKey = when {
@@ -1024,6 +1129,7 @@ fun resolveGraphicsControlCapabilities(
         effectiveBatterySaver -> AuroraWeatherSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> AuroraWeatherSummaryKey.THERMAL_THROTTLING
         isConstrainedTier -> AuroraWeatherSummaryKey.CONSTRAINED_TIER
+        governorConserveActive -> AuroraWeatherSummaryKey.GOVERNOR_CONSERVE
         else -> AuroraWeatherSummaryKey.AVAILABLE
     }
     val auroraWeatherMaxDrops = DeviceTierDefaults.forTier(deviceTier).maxWeatherDrops
@@ -1035,16 +1141,19 @@ fun resolveGraphicsControlCapabilities(
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         tierPolicy.capOptionalPostFx -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        governorConserveActive -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
         else -> null
     }
     val heavyPostAndAaEnabled = postProcessingQualityEnabled &&
         !effectiveBatterySaver &&
         !thermalProtectionActive &&
-        tierPolicy.allowHeavyPostAndAa
+        tierPolicy.allowHeavyPostAndAa &&
+        !governorConserveActive
     val antiAliasingBadgeKey = when {
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        governorConserveActive -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
         else -> null
     }
     val heavyPostBadgeKey = when {
@@ -1052,12 +1161,14 @@ fun resolveGraphicsControlCapabilities(
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        governorConserveActive -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
         else -> null
     }
     val antiAliasingSummaryKey = when {
         effectiveBatterySaver -> AntiAliasingSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> AntiAliasingSummaryKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> AntiAliasingSummaryKey.CONSTRAINED_TIER
+        governorConserveActive -> AntiAliasingSummaryKey.GOVERNOR_CONSERVE
         !filamentQualityEnabled -> AntiAliasingSummaryKey.GLES
         else -> AntiAliasingSummaryKey.AVAILABLE
     }
@@ -1066,6 +1177,7 @@ fun resolveGraphicsControlCapabilities(
         effectiveBatterySaver -> SsaoSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> SsaoSummaryKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> SsaoSummaryKey.CONSTRAINED_TIER
+        governorConserveActive -> SsaoSummaryKey.GOVERNOR_CONSERVE
         else -> SsaoSummaryKey.AVAILABLE
     }
     val phototoolsQualityNoteKey = when {
@@ -1073,38 +1185,47 @@ fun resolveGraphicsControlCapabilities(
         effectiveBatterySaver -> PhototoolsQualityNoteKey.BATTERY_SAVER
         thermalProtectionActive -> PhototoolsQualityNoteKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> PhototoolsQualityNoteKey.CONSTRAINED_TIER
+        governorConserveActive -> PhototoolsQualityNoteKey.GOVERNOR_CONSERVE
         !filamentQualityEnabled -> PhototoolsQualityNoteKey.GLES
         else -> null
     }
 
-    val anisotropyEnabled = !effectiveBatterySaver && !thermalProtectionActive && !isConstrainedTier
+    val anisotropyEnabled = !effectiveBatterySaver &&
+        !thermalProtectionActive &&
+        !isConstrainedTier &&
+        !governorConserveActive
     val anisotropyBadgeKey = when {
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        governorConserveActive -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
         else -> null
     }
     val terrainTriplanarEnabled = backend.sunMoonEnabled &&
         !effectiveBatterySaver &&
         !thermalProtectionActive &&
-        !isConstrainedTier
+        !isConstrainedTier &&
+        !governorConserveActive
     val terrainTriplanarBadgeKey = when {
         !backend.sunMoonEnabled -> GraphicsCapabilityBadgeKey.ES_3_0_PLUS
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        governorConserveActive -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
         else -> null
     }
     val filamentHeavyFeatureEnabled = filamentQualityEnabled &&
         !effectiveBatterySaver &&
         !thermalProtectionActive &&
-        tierPolicy.allowHeavyPostAndAa
+        tierPolicy.allowHeavyPostAndAa &&
+        !governorConserveActive
     val volumetricCloudsEnabled = filamentHeavyFeatureEnabled
     val volumetricCloudsBadgeKey = when {
         !filamentQualityEnabled -> GraphicsCapabilityBadgeKey.FILAMENT_ONLY
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        governorConserveActive -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
         else -> null
     }
     val softShadowPcssEnabled = filamentHeavyFeatureEnabled &&
@@ -1121,11 +1242,9 @@ fun resolveGraphicsControlCapabilities(
         tierPolicy.maxShadowType != app.linkpoint.core.scene.FilamentShadowType.PCSS ->
             GraphicsCapabilityBadgeKey.HIGH_END_TIER
 
+        governorConserveActive -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
+
         else -> null
-    }
-    val effectiveGovernorTier = when {
-        effectiveBatterySaver || thermalProtectionActive -> BudgetTier.CONSERVE
-        else -> governorBudgetTier
     }
     val effectsBudgetBadgeKey = when {
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
@@ -1142,7 +1261,7 @@ fun resolveGraphicsControlCapabilities(
         batterySaverEnabled = effectiveBatterySaver,
         thermalThrottling = thermalProtectionActive,
         capOptionalPostFx = tierPolicy.capOptionalPostFx,
-        allowOptionalPostFx = true,
+        allowOptionalPostFx = !governorConserveActive,
     )
     val adaptiveExposureBadgeKey = if (backend.isGles2Only) {
         GraphicsCapabilityBadgeKey.ES_3_0_PLUS
@@ -1155,6 +1274,13 @@ fun resolveGraphicsControlCapabilities(
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         effectiveGovernorTier == BudgetTier.CONSERVE -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
         effectiveGovernorTier == BudgetTier.BALANCED -> GraphicsCapabilityBadgeKey.GOVERNOR_BALANCED
+        else -> null
+    }
+
+    val pbrMaterialsControlEnabled = !status.pbrAutoDisabledForVulkan && !isConstrainedTier
+    val pbrMaterialsBadgeKey = when {
+        status.pbrAutoDisabledForVulkan -> GraphicsCapabilityBadgeKey.VULKAN_BELOW_1_2
+        isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         else -> null
     }
 
@@ -1204,6 +1330,8 @@ fun resolveGraphicsControlCapabilities(
         phototoolsPostFxNoticeKey = phototoolsPostFxNoticeKey,
         phototoolsQualityNoteKey = phototoolsQualityNoteKey,
         pbrAutoDisabledForVulkan = status.pbrAutoDisabledForVulkan,
+        pbrMaterialsControlEnabled = pbrMaterialsControlEnabled,
+        pbrMaterialsBadgeKey = pbrMaterialsBadgeKey,
         stereoPreviewEnabled = stereoPreviewEnabled,
         stereoPreviewBadgeKey = stereoPreviewBadgeKey,
         anisotropyEnabled = anisotropyEnabled,

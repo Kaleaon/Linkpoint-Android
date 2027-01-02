@@ -100,7 +100,7 @@ class GlesDrawShadowStateTest {
                 "uMirrorViewProj",
                 "uBlendAlpha",
             )
-        val attribNames = listOf("aPosition", "aNormal", "aUv", "aJoints", "aWeights")
+        val attribNames = listOf("aPosition", "aNormal", "aUv", "aJoints", "aWeights", "aTangent")
 
         val uniformMap = uniformNames.withIndex().associate { (i, name) -> name to (i + 1) }
         val attribMap = attribNames.withIndex().associate { (i, name) -> name to (100 + i) }
@@ -206,6 +206,7 @@ class GlesDrawShadowStateTest {
         assertEquals(102, prog.aUvLoc)
         assertEquals(103, prog.aJointsLoc)
         assertEquals(104, prog.aWeightsLoc)
+        assertEquals(105, prog.aTangentLoc)
 
         // destroy() with handle == 0 resets all cached locations without touching GLES20.
         prog.destroy()
@@ -240,6 +241,7 @@ class GlesDrawShadowStateTest {
         assertEquals(-1, prog.uBlendAlphaLoc)
         assertEquals(-1, prog.aPositionLoc)
         assertEquals(-1, prog.aWeightsLoc)
+        assertEquals(-1, prog.aTangentLoc)
     }
 
     @Test

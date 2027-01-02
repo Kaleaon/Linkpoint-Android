@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.world
 
-import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AvatarAppearanceResolver
@@ -193,7 +192,7 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
             if (fallbackLuminanceBumpTex != null && LegacySurfaceMaterial.isLuminanceBump(legacyBumpiness)) {
                 FilamentLegacyBumpCache.Entry(
                     texture = fallbackLuminanceBumpTex.texture,
-                    isRg8 = fallbackLuminanceBumpTex.pixelFormat == TexturePixelFormat.RG8,
+                    isRg8 = fallbackLuminanceBumpTex.pixelFormat.isTwoChannel,
                 )
             } else {
                 val resolvedDiffuseId = effectiveResolvedBase.textureId
@@ -252,7 +251,7 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
             specularChannelMask != null -> specularChannelMask
             else -> resolved?.specularChannelMode?.shaderMask ?: SpecularChannelMode.MASK_RGBA
         }
-        val normalMapIsRg8 = (normalTex?.pixelFormat == TexturePixelFormat.RG8) ||
+        val normalMapIsRg8 = (normalTex?.pixelFormat?.isTwoChannel == true) ||
             (normalTex == null && fallbackLegacyBump?.isRg8 == true)
         val baseTextureRequiresShaderSrgbDecode = tex?.requiresShaderSrgbDecode == true
         val emissiveTextureRequiresShaderSrgbDecode = emissiveTex?.requiresShaderSrgbDecode == true
@@ -266,7 +265,7 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
         val extClearcoatMask = extPbr?.clearcoatChannelMask ?: 0f
         val extClearcoatNormalTex = extPbr?.clearcoatNormalTex?.texture
         val extClearcoatNormalKhr = extPbr?.clearcoatNormalKhr
-        val extClearcoatNormalIsRg8 = extPbr?.clearcoatNormalTex?.pixelFormat == TexturePixelFormat.RG8
+        val extClearcoatNormalIsRg8 = extPbr?.clearcoatNormalTex?.pixelFormat?.isTwoChannel == true
         val extSheenTex = extPbr?.sheenTextureOverride ?: extPbr?.sheenTex?.texture
         val extSheenKhr = extPbr?.sheenKhr
         val extSheenMask = extPbr?.sheenChannelMask ?: 0f

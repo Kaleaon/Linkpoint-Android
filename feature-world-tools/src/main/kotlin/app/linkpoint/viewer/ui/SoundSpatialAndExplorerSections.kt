@@ -110,7 +110,9 @@ fun LiveSpatialMixerSection(
     val unmuteSessionLabel = stringResource(ViewerResourceBridge.stringResByName("world_sound_live_mixer_unmute_session", "Unmute Session"))
     val mutedBadgeLabel = stringResource(ViewerResourceBridge.stringResByName("world_sound_live_mixer_muted_badge", "Session muted"))
 
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable {
+        mutableStateOf(isSoundControlsSectionDefaultExpanded(SoundControlsSectionIds.LOCAL_3D_LIVE_MIXER))
+    }
     ThemedAccordionSection(
         title = stringResource(FeatureWorldToolsR.string.world_sound_live_mixer_title),
         expanded = expanded,
@@ -310,14 +312,17 @@ fun SoundExplorerSection(
     }
 
     val density = LocalLinkpointLook.current.densityTokens
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable {
+        mutableStateOf(isSoundControlsSectionDefaultExpanded(SoundControlsSectionIds.LOCAL_3D_SOUND_EXPLORER))
+    }
 
     ThemedAccordionSection(
         title = stringResource(FeatureWorldToolsR.string.world_sound_explorer_title),
         expanded = expanded,
         onToggle = { expanded = !expanded },
         count = entries.size,
-        hasActiveOverride = logPaused,
+        hasActiveOverride = logPaused || sourceFilter != SoundExplorerFilter.ALL || deduplicateRepeated,
+        activeBadgeTestTag = "sound_explorer_accordion_override_badge",
         modifier = Modifier.testTag("sound_explorer_accordion"),
         containerModifier = Modifier.testTag("sound_explorer_section"),
     ) {
