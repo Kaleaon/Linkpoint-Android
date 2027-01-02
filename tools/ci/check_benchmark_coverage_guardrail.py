@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Static CI guardrail enforcing benchmark coverage for native texcomp formats and perf(gles)/perf(world) changes.
+"""Static CI guardrail enforcing benchmark coverage for native texcomp formats, perf commits, and hot-path files.
 
 Enforces two checks:
 1. Native texture compression format coverage:
    Every compressed ``linkpoint::texcomp::Format`` enumerator declared in
    ``app/src/main/cpp/linkpoint_texcomp.h`` (excluding uncompressed pack formats
-   ``kRgba8`` / ``kRg8`` and explicitly allowlisted legacy formats) must be
+   ``kRgba8`` / ``kRg8`` and any explicitly allowlisted legacy formats) must be
    referenced in ``app/src/test/cpp/linkpoint_texcomp_benchmark.cpp`` AND emit
    at least one ``summarize_nanos(...)`` metric matching the format name.
 
-2. ``perf(gles)`` and ``perf(world)`` change coverage:
+2. Conventional ``perf`` commit and hot-path file coverage:
    When commit metadata (or PR title/body) in the inspected diff range contains
-   ``perf(gles)`` or ``perf(world)``, the change must either touch a benchmark
-   file (``*/src/benchmarkTest/*``, ``app/src/test/cpp/*_benchmark.cpp``,
+   any Conventional Commits ``perf`` prefix (``perf:``, ``perf!:``, or
+   ``perf(<scope>):``) OR the diff modifies a tracked hot-path cache/rendering
+   file, the change must either touch a benchmark file
+   (``*/src/benchmarkTest/*``, ``app/src/test/cpp/*_benchmark.cpp``,
    ``macrobenchmark/*``, or ``tools/ci/benchmark_baseline.json``) or include an
    explicit documented exemption token ``BENCHMARK_EXEMPT: <reason>``.
 """
@@ -39,10 +41,19 @@ UNCOMPRESSED_TEXCOMP_FORMATS: frozenset[str] = frozenset(
 )
 
 # Pre-existing compressed formats without dedicated native texcomp benchmarks.
-# Do NOT add new formats here; benchmark new codecs in linkpoint_texcomp_benchmark.cpp.
-LEGACY_ALLOWLISTED_TEXCOMP_FORMATS: frozenset[str] = frozenset(
+# Must remain empty: every compressed codec in linkpoint_texcomp.h must be benchmarked
+# in app/src/test/cpp/linkpoint_texcomp_benchmark.cpp.
+LEGACY_ALLOWLISTED_TEXCOMP_FORMATS: frozenset[str] = frozenset()
+
+# Hot-path memory budget, UI blur cache, and texture eviction files whose changes
+# require benchmark coverage or an explicit BENCHMARK_EXEMPT reason even without a perf tag.
+HOT_PATH_BENCHMARK_FILES: frozenset[str] = frozenset(
     {
-        "kEtc2Rgb8",
+        "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/MemoryBudgetProfile.kt",
+        "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaderSources.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedTextureCacheEviction.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedTextureCacheCoordinator.kt",
+        "core/src/main/kotlin/app/linkpoint/core/image/TextureEviction.kt",
     }
 )
 
@@ -57,7 +68,10 @@ _SUMMARIZE_NANOS_METRIC_RE = re.compile(
     re.MULTILINE,
 )
 
-PERF_SCOPE_RE = re.compile(r"\bperf\s*\(\s*(gles|world)\s*\)", re.IGNORECASE)
+PERF_SCOPE_RE = re.compile(
+    r"^\s*(?:[-*]\s+)?perf(?:\s*\([^)\r\n]+\))?\s*!?\s*:",
+    re.IGNORECASE | re.MULTILINE,
+)
 EXEMPTION_TOKEN_RE = re.compile(r"\bBENCHMARK_EXEMPT\s*:\s*([^\r\n]+)", re.IGNORECASE)
 
 
@@ -146,9 +160,13 @@ def check_native_texcomp_format_coverage(
     return errors
 
 
+def _normalize_repo_path(rel_path: str) -> str:
+    return rel_path.replace("\\", "/").lstrip("./")
+
+
 def is_benchmark_coverage_path(rel_path: str) -> bool:
     """Return True if ``rel_path`` represents benchmark source or baseline coverage."""
-    normalized = rel_path.replace("\\", "/").lstrip("./")
+    normalized = _normalize_repo_path(rel_path)
     if "/src/benchmarkTest/" in f"/{normalized}":
         return True
     if normalized.startswith("app/src/test/cpp/") and normalized.endswith("_benchmark.cpp"):
@@ -158,6 +176,15 @@ def is_benchmark_coverage_path(rel_path: str) -> bool:
     if normalized == "tools/ci/benchmark_baseline.json":
         return True
     return False
+
+
+def is_hot_path_benchmark_file(
+    rel_path: str,
+    *,
+    hot_path_files: frozenset[str] = HOT_PATH_BENCHMARK_FILES,
+) -> bool:
+    """Return True if ``rel_path`` is a tracked hot-path file requiring benchmark coverage."""
+    return _normalize_repo_path(rel_path) in hot_path_files
 
 
 def has_valid_benchmark_exemption(messages: Sequence[str]) -> bool:
@@ -174,14 +201,18 @@ def check_perf_commit_benchmark_coverage(
     commit_messages: Sequence[str],
     changed_files: Sequence[str],
 ) -> list[str]:
-    """Require benchmark coverage or explicit exemption for ``perf(gles)`` and ``perf(world)`` changes."""
+    """Require benchmark coverage or explicit exemption for ``perf`` commits and hot-path file edits."""
     matching_subjects: list[str] = []
     for msg in commit_messages:
         if PERF_SCOPE_RE.search(msg):
             first_line = msg.strip().splitlines()[0] if msg.strip() else "<empty>"
             matching_subjects.append(first_line)
 
-    if not matching_subjects:
+    matching_hot_paths: list[str] = sorted(
+        {_normalize_repo_path(path) for path in changed_files if is_hot_path_benchmark_file(path)}
+    )
+
+    if not matching_subjects and not matching_hot_paths:
         return []
 
     if any(is_benchmark_coverage_path(path) for path in changed_files):
@@ -190,9 +221,14 @@ def check_perf_commit_benchmark_coverage(
     if has_valid_benchmark_exemption(commit_messages):
         return []
 
-    joined = "; ".join(matching_subjects[:3])
+    trigger_parts: list[str] = []
+    if matching_subjects:
+        trigger_parts.append(f"perf commit ({'; '.join(matching_subjects[:3])})")
+    if matching_hot_paths:
+        trigger_parts.append(f"hot-path file change ({', '.join(matching_hot_paths[:5])})")
+
     return [
-        f"Detected perf(gles)/perf(world) change ({joined}) without matching benchmark coverage. "
+        f"Detected {' and '.join(trigger_parts)} without matching benchmark coverage. "
         f"Add or update a benchmark under */src/benchmarkTest/, app/src/test/cpp/*_benchmark.cpp, "
         f"macrobenchmark/, or tools/ci/benchmark_baseline.json, or document an explicit exemption "
         f"with 'BENCHMARK_EXEMPT: <reason>' in the commit message or PR description."
@@ -276,16 +312,17 @@ def collect_git_diff_metadata(
     if diff_res.returncode == 0 and diff_res.stdout:
         changed_files = [line.strip() for line in diff_res.stdout.splitlines() if line.strip()]
 
-    # Include staged/unstaged local benchmark edits when running locally before commit.
-    wt_res = _run_git(resolved_root, ["status", "--porcelain"])
-    if wt_res.returncode == 0 and wt_res.stdout:
-        for line in wt_res.stdout.splitlines():
-            if len(line) >= 4:
-                path_part = line[3:].strip()
-                if " -> " in path_part:
-                    path_part = path_part.split(" -> ", 1)[1].strip()
-                if path_part:
-                    changed_files.append(path_part)
+    # Include staged/unstaged local edits when inspecting HEAD locally before commit.
+    if head_ref == "HEAD":
+        wt_res = _run_git(resolved_root, ["status", "--porcelain"])
+        if wt_res.returncode == 0 and wt_res.stdout:
+            for line in wt_res.stdout.splitlines():
+                if len(line) >= 4:
+                    path_part = line[3:].strip()
+                    if " -> " in path_part:
+                        path_part = path_part.split(" -> ", 1)[1].strip()
+                    if path_part:
+                        changed_files.append(path_part)
 
     return messages, changed_files
 
@@ -298,7 +335,7 @@ def check_benchmark_coverage_guardrail(
     commit_messages: Sequence[str] | None = None,
     changed_files: Sequence[str] | None = None,
 ) -> list[str]:
-    """Run both native texcomp format and perf(gles)/perf(world) benchmark coverage checks."""
+    """Run both native texcomp format and perf/hot-path benchmark coverage checks."""
     errors = check_native_texcomp_format_coverage(repo_root)
     if commit_messages is not None or changed_files is not None:
         msgs = list(commit_messages or [])
@@ -317,7 +354,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Verify native texcomp Format benchmark coverage and require benchmark "
-            "coverage or explicit exemption for perf(gles)/perf(world) changes."
+            "coverage or explicit exemption for perf commits and hot-path file changes."
         )
     )
     parser.add_argument(
@@ -329,12 +366,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--base-ref",
         default=None,
-        help="Optional git base ref for perf(gles)/perf(world) commit range inspection.",
+        help="Optional git base ref for perf/hot-path commit range inspection.",
     )
     parser.add_argument(
         "--head-ref",
         default="HEAD",
-        help="Git head ref for perf(gles)/perf(world) commit range inspection (default: HEAD).",
+        help="Git head ref for perf/hot-path commit range inspection (default: HEAD).",
     )
     parser.add_argument(
         "--commit-message",
@@ -363,8 +400,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
 
     print(
-        "[check_benchmark_coverage_guardrail] OK: all compressed native texcomp formats "
-        "and perf(gles)/perf(world) changes satisfy benchmark coverage requirements."
+        "[check_benchmark_coverage_guardrail] OK: all compressed native texcomp formats, "
+        "perf commits, and hot-path file changes satisfy benchmark coverage requirements."
     )
     return 0
 

@@ -263,34 +263,12 @@ data class SavedAccountProfile(
 
 /** Dependency-free wire codec for persisting [SavedAccountProfile] lists in SharedPreferences. */
 object SavedAccountCodec {
-    private fun esc(s: String): String = s.replace("\\", "\\\\").replace("|", "\\p").replace("\r", "").replace("\n", "")
-
-    private fun unesc(s: String): String {
-        val sb = StringBuilder(s.length)
-        var i = 0
-        while (i < s.length) {
-            val ch = s[i]
-            if (ch == '\\' && i + 1 < s.length) {
-                when (s[i + 1]) {
-                    '\\' -> sb.append('\\')
-                    'p' -> sb.append('|')
-                    else -> sb.append(s[i + 1])
-                }
-                i += 2
-            } else {
-                sb.append(ch)
-                i++
-            }
-        }
-        return sb.toString()
-    }
-
     fun encode(profiles: List<SavedAccountProfile>): String = profiles.joinToString("\n") { p ->
         val accentKey = AccountAccentColor.fromKey(p.accentColorKey)?.key.orEmpty()
         val badge = SavedAccountProfile.normalizeRoleBadge(p.roleBadge).orEmpty()
         val tone = Prefs.normalizeNotificationToneUri(p.notificationToneUri).orEmpty()
         val distinctGroup = if (p.useDistinctNotificationGroup) "1" else "0"
-        "${esc(p.gridKey)}|${esc(p.gridLabel)}|${esc(p.residentName)}|${esc(p.startLocation)}|${p.lastLoginMs}|${esc(accentKey)}|${esc(badge)}|${esc(tone)}|$distinctGroup"
+        "${DelimitedTextCodec.escapePipeSingleLine(p.gridKey)}|${DelimitedTextCodec.escapePipeSingleLine(p.gridLabel)}|${DelimitedTextCodec.escapePipeSingleLine(p.residentName)}|${DelimitedTextCodec.escapePipeSingleLine(p.startLocation)}|${p.lastLoginMs}|${DelimitedTextCodec.escapePipeSingleLine(accentKey)}|${DelimitedTextCodec.escapePipeSingleLine(badge)}|${DelimitedTextCodec.escapePipeSingleLine(tone)}|$distinctGroup"
     }
 
     fun decode(raw: String?): List<SavedAccountProfile> {
@@ -301,25 +279,25 @@ object SavedAccountCodec {
             if (line.isBlank()) continue
             val parts = line.split('|')
             if (parts.size < 5) continue
-            val gridKey = unesc(parts[0]).trim()
-            val gridLabel = unesc(parts[1]).trim()
-            val name = unesc(parts[2]).trim()
-            val start = unesc(parts[3]).trim().ifBlank { "last" }
+            val gridKey = DelimitedTextCodec.unescapePipeSingleLine(parts[0]).trim()
+            val gridLabel = DelimitedTextCodec.unescapePipeSingleLine(parts[1]).trim()
+            val name = DelimitedTextCodec.unescapePipeSingleLine(parts[2]).trim()
+            val start = DelimitedTextCodec.unescapePipeSingleLine(parts[3]).trim().ifBlank { "last" }
             val lastMs = parts[4].toLongOrNull() ?: 0L
             if (gridKey.isBlank() || name.isBlank()) continue
             val isLegacyFiveField = parts.size == 5
             val accentColorKey = if (isLegacyFiveField) {
                 AccountAccentColor.defaultForIdentity(gridKey, name).key
             } else {
-                AccountAccentColor.fromKey(unesc(parts[5]))?.key
+                AccountAccentColor.fromKey(DelimitedTextCodec.unescapePipeSingleLine(parts[5]))?.key
             }
             val roleBadge = if (parts.size >= 7) {
-                SavedAccountProfile.normalizeRoleBadge(unesc(parts[6]))
+                SavedAccountProfile.normalizeRoleBadge(DelimitedTextCodec.unescapePipeSingleLine(parts[6]))
             } else {
                 null
             }
             val notificationToneUri = if (parts.size >= 8) {
-                Prefs.normalizeNotificationToneUri(unesc(parts[7]))
+                Prefs.normalizeNotificationToneUri(DelimitedTextCodec.unescapePipeSingleLine(parts[7]))
             } else {
                 null
             }
@@ -349,31 +327,9 @@ object SavedAccountCodec {
 
 /** Dependency-free wire codec for persisting recent [TeleportHistoryEntry] items per grid. */
 object RecentTeleportCodec {
-    private fun esc(s: String): String = s.replace("\\", "\\\\").replace("|", "\\p").replace("\n", "")
-
-    private fun unesc(s: String): String {
-        val sb = StringBuilder(s.length)
-        var i = 0
-        while (i < s.length) {
-            val ch = s[i]
-            if (ch == '\\' && i + 1 < s.length) {
-                when (s[i + 1]) {
-                    '\\' -> sb.append('\\')
-                    'p' -> sb.append('|')
-                    else -> sb.append(s[i + 1])
-                }
-                i += 2
-            } else {
-                sb.append(ch)
-                i++
-            }
-        }
-        return sb.toString()
-    }
-
     fun encode(entries: List<app.linkpoint.core.model.TeleportHistoryEntry>): String = entries.take(app.linkpoint.core.model.TeleportHistoryFilter.DEFAULT_MAX_RECENT)
         .joinToString("\n") { e ->
-            "${esc(e.regionName)}|${e.regionHandle}|${e.x}|${e.y}|${e.z}|${e.timestampMs}"
+            "${DelimitedTextCodec.escapePipeSingleLine(e.regionName, stripCr = false)}|${e.regionHandle}|${e.x}|${e.y}|${e.z}|${e.timestampMs}"
         }
 
     fun decode(raw: String?): List<app.linkpoint.core.model.TeleportHistoryEntry> {
@@ -383,7 +339,7 @@ object RecentTeleportCodec {
             if (line.isBlank()) continue
             val parts = line.split('|')
             if (parts.size < 6) continue
-            val region = unesc(parts[0]).trim()
+            val region = DelimitedTextCodec.unescapePipeSingleLine(parts[0]).trim()
             val handle = parts[1].toLongOrNull() ?: continue
             val x = parts[2].toFloatOrNull() ?: continue
             val y = parts[3].toFloatOrNull() ?: continue
@@ -423,35 +379,13 @@ data class CachedFavoriteLandmark(
 object CachedFavoriteLandmarkCodec {
     const val MAX_CACHED_FAVORITES = 64
 
-    private fun esc(s: String): String = s.replace("\\", "\\\\").replace("|", "\\p").replace("\r", "").replace("\n", "")
-
-    private fun unesc(s: String): String {
-        val sb = StringBuilder(s.length)
-        var i = 0
-        while (i < s.length) {
-            val ch = s[i]
-            if (ch == '\\' && i + 1 < s.length) {
-                when (s[i + 1]) {
-                    '\\' -> sb.append('\\')
-                    'p' -> sb.append('|')
-                    else -> sb.append(s[i + 1])
-                }
-                i += 2
-            } else {
-                sb.append(ch)
-                i++
-            }
-        }
-        return sb.toString()
-    }
-
     fun encode(landmarks: List<CachedFavoriteLandmark>): String = landmarks
         .asSequence()
         .mapNotNull(::sanitize)
         .distinctBy { dedupKey(it) }
         .take(MAX_CACHED_FAVORITES)
         .joinToString("\n") { lm ->
-            "${esc(lm.name)}|${esc(lm.regionName)}|${lm.x}|${lm.y}|${lm.z}"
+            "${DelimitedTextCodec.escapePipeSingleLine(lm.name)}|${DelimitedTextCodec.escapePipeSingleLine(lm.regionName)}|${lm.x}|${lm.y}|${lm.z}"
         }
 
     fun decode(raw: String?): List<CachedFavoriteLandmark> {
@@ -462,8 +396,8 @@ object CachedFavoriteLandmarkCodec {
             if (line.isBlank()) continue
             val parts = line.split('|')
             if (parts.size < 5) continue
-            val name = unesc(parts[0]).trim()
-            val region = unesc(parts[1]).trim()
+            val name = DelimitedTextCodec.unescapePipeSingleLine(parts[0]).trim()
+            val region = DelimitedTextCodec.unescapePipeSingleLine(parts[1]).trim()
             val x = parts[2].toIntOrNull() ?: continue
             val y = parts[3].toIntOrNull() ?: continue
             val z = parts[4].toIntOrNull() ?: continue

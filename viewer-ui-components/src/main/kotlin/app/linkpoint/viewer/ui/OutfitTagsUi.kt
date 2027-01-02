@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -180,7 +181,7 @@ fun OutfitTagBadgesRow(
                 Text(
                     text = "$facetLabel: ${tag.value}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSecondaryContainer,
+                    color = LocalContentColor.current,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = density.microSpacing, vertical = 2.dp),

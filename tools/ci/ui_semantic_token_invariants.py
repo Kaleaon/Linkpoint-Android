@@ -399,6 +399,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                     "CameraTextureCaptureDialog.kt",
                     "EepCameraLightingCaptureDialog.kt",
                     "LocalTextureSketchpadDialog.kt",
+                    "RoutineStudioDryRunAndRecipeUi.kt",
                     "SharedFeaturePrimitives.kt",
                     "components/AccessibleControlDefaults.kt",
                     "qr/QrPairingSheet.kt",
