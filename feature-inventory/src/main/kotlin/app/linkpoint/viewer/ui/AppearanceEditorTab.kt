@@ -65,7 +65,6 @@ import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -75,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.poseStandControlItem
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CoroutineScope
@@ -1044,7 +1044,6 @@ private fun AppearanceSlotChipsRow(
     enabled: Boolean,
     onSelectSlot: (WearableType) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         contentPadding = PaddingValues(horizontal = 2.dp),
@@ -1057,29 +1056,15 @@ private fun AppearanceSlotChipsRow(
             val slotTitle = stringResource(slot.labelRes()).let { lbl ->
                 if (slot.allowsMultipleLayers && layerCount > 1) "$lbl ($layerCount)" else lbl
             }
-            ThemedClickableSurface(
+            ThemedChip(
+                label = if (chipHasDirty) "$slotTitle •" else slotTitle,
                 onClick = { onSelectSlot(slot) },
+                selected = isSelected,
                 enabled = enabled,
-                shape = LocalLinkpointLook.current.chipShape,
-                color = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
-                contentColor = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                borderColor = null,
-                modifier =
-                Modifier
+                modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("appearance_slot_${slot.name.lowercase()}"),
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                ) {
-                    Text(
-                        text = if (chipHasDirty) "$slotTitle •" else slotTitle,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    )
-                }
-            }
+            )
         }
     }
 }
@@ -1212,7 +1197,13 @@ private fun AppearanceActionCard(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.screenPadding),
+            modifier = Modifier.padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = LocalLinkpointLook.current.densityTokens.screenPadding,
+                ),
+                vertical = LocalLinkpointLook.current.densityTokens.screenPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(

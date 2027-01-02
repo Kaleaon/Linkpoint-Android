@@ -116,6 +116,7 @@ internal fun ViewerSession.clearFriendLocations() {
 /** Set the resident's Home location to the current region & position (`SetStartLocationRequest`, Low 324). */
 internal fun ViewerSession.setHomeHereImpl(): Boolean {
     requireConnected()
+    if (!RlvaLocationGate.checkShowLocationOrNotice(this)) return false
     val cur = _region.value ?: return false
     val simName = cur.name?.takeIf { it.isNotBlank() } ?: return false
     val pos = _agentPosition.value
@@ -152,6 +153,7 @@ internal fun ViewerSession.createLandmarkHereImpl(
     targetFolderId: UUID? = null,
 ): UUID? {
     requireConnected()
+    if (!RlvaLocationGate.checkShowLocationOrNotice(this)) return null
     val cur = _region.value ?: return null
     val simName = cur.name?.takeIf { it.isNotBlank() } ?: "Region"
     val pos = _agentPosition.value

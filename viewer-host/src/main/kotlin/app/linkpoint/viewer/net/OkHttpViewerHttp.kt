@@ -313,14 +313,21 @@ class OkHttpViewerHttp @JvmOverloads constructor(
         return wrapped
     }
 
-    private fun clientFor(isHttps: Boolean, timeoutMs: Int, connectWriteTimeoutMs: Int): OkHttpClient {
-        val pinnedFingerprint = if (isHttps && !endpointPolicy.allowInsecureTls) {
+    internal fun clientFor(
+        isHttps: Boolean,
+        host: String?,
+        timeoutMs: Int,
+        connectWriteTimeoutMs: Int,
+    ): OkHttpClient {
+        val isTrustedHost = EndpointPolicy.isTrustedGridHost(host)
+        val allowInsecureTls = !isTrustedHost && endpointPolicy.allowInsecureTls
+        val pinnedFingerprint = if (isHttps && !isTrustedHost && !allowInsecureTls) {
             endpointPolicy.tlsFingerprintSha256
         } else {
             null
         }
         val rawBase = when {
-            isHttps && endpointPolicy.allowInsecureTls -> insecureTlsPolicyClient
+            isHttps && allowInsecureTls -> insecureTlsPolicyClient
             pinnedFingerprint != null -> pinnedTlsPolicyClientFor(pinnedFingerprint) ?: httpsPolicyClient
             isHttps -> httpsPolicyClient
             else -> policyClient
@@ -465,6 +472,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
                 endpointPolicy.validateHostLiteral(currentUri.host)
                 val client = clientFor(
                     isHttps = currentUri.scheme.equals("https", ignoreCase = true),
+                    host = currentUri.host,
                     timeoutMs = timeoutMs,
                     connectWriteTimeoutMs = connectWriteTimeoutMs,
                 )

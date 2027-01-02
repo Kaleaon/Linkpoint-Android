@@ -480,4 +480,103 @@ class OkHttpViewerHttpCapTest {
             targetServer.stop(0)
         }
     }
+
+    @Test
+    fun clientForAlwaysUsesStrictHttpsClientForLindenLabHostsWhilePreservingOpenSimAndViewerAssetCdn() {
+        val insecurePolicy = app.linkpoint.core.net.EndpointPolicy.forGrid(
+            allowsLocal = true,
+            allowCleartextCaps = true,
+            allowInsecureTls = true,
+        )
+        val insecureHttp = OkHttpViewerHttp(endpointPolicy = insecurePolicy)
+        val defaultTimeout = 10_000
+        val defaultConnect = 10_000
+
+        // Linden Lab HTTPS hosts must ALWAYS use strict httpsPolicyClient, never insecureTlsPolicyClient.
+        for (lindenHost in listOf(
+            "login.agni.lindenlab.com",
+            "login.aditi.lindenlab.com",
+            "simhost-1234.agni.secondlife.io",
+            "secondlife.com",
+            "status.secondlifegrid.net",
+        )) {
+            val selected = insecureHttp.clientFor(
+                isHttps = true,
+                host = lindenHost,
+                timeoutMs = defaultTimeout,
+                connectWriteTimeoutMs = defaultConnect,
+            )
+            assertEquals(
+                "Expected strict httpsPolicyClient SSLSocketFactory for Linden Lab host $lindenHost",
+                insecureHttp.httpsPolicyClient.sslSocketFactory,
+                selected.sslSocketFactory,
+            )
+            assertEquals(
+                "Expected strict httpsPolicyClient HostnameVerifier for Linden Lab host $lindenHost",
+                insecureHttp.httpsPolicyClient.hostnameVerifier,
+                selected.hostnameVerifier,
+            )
+        }
+
+        // OpenSim and suffix-spoofed hosts still respect allowInsecureTls opt-in.
+        for (openSimHost in listOf(
+            "grid.opensim.example",
+            "evilsecondlife.io",
+            "simhost.agni.secondlife.io.evil.example",
+        )) {
+            val selected = insecureHttp.clientFor(
+                isHttps = true,
+                host = openSimHost,
+                timeoutMs = defaultTimeout,
+                connectWriteTimeoutMs = defaultConnect,
+            )
+            assertEquals(
+                "Expected insecureTlsPolicyClient SSLSocketFactory for OpenSim host $openSimHost",
+                insecureHttp.insecureTlsPolicyClient.sslSocketFactory,
+                selected.sslSocketFactory,
+            )
+        }
+
+        // Official ViewerAsset CDN plain HTTP path continues to use cleartext-capable policyClient.
+        val cdnClient = insecureHttp.clientFor(
+            isHttps = false,
+            host = "asset-cdn.glb.agni.lindenlab.com",
+            timeoutMs = defaultTimeout,
+            connectWriteTimeoutMs = defaultConnect,
+        )
+        assertTrue(
+            "Expected ViewerAsset CDN HTTP client to allow cleartext",
+            cdnClient.connectionSpecs.contains(okhttp3.ConnectionSpec.CLEARTEXT),
+        )
+
+        // Pinned TLS fingerprint must also never override verified CA validation for Linden Lab HTTPS hosts.
+        val sampleFingerprint = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"
+        val pinnedPolicy = app.linkpoint.core.net.EndpointPolicy.forGrid(
+            allowsLocal = true,
+            allowCleartextCaps = false,
+            allowInsecureTls = false,
+            tlsFingerprintSha256 = sampleFingerprint,
+        )
+        val pinnedHttp = OkHttpViewerHttp(endpointPolicy = pinnedPolicy)
+        val pinnedLindenClient = pinnedHttp.clientFor(
+            isHttps = true,
+            host = "login.agni.lindenlab.com",
+            timeoutMs = defaultTimeout,
+            connectWriteTimeoutMs = defaultConnect,
+        )
+        assertEquals(
+            pinnedHttp.httpsPolicyClient.sslSocketFactory,
+            pinnedLindenClient.sslSocketFactory,
+        )
+        val pinnedLocalClient = pinnedHttp.clientFor(
+            isHttps = true,
+            host = "127.0.0.1",
+            timeoutMs = defaultTimeout,
+            connectWriteTimeoutMs = defaultConnect,
+        )
+        assertTrue(
+            "Expected pinned client SSLSocketFactory for local pinned host",
+            pinnedLocalClient.sslSocketFactory !== pinnedHttp.httpsPolicyClient.sslSocketFactory,
+        )
+    }
 }

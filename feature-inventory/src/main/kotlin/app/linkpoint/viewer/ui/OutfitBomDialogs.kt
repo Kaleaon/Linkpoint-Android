@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -65,6 +66,7 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -77,6 +79,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -764,6 +767,7 @@ fun BomWearablesStatusCard(
     onRebake: () -> Unit,
     modifier: Modifier = Modifier,
     showSyncBanner: Boolean = true,
+    embeddedInAccordion: Boolean = false,
 ) {
     LocalOutfitsRecompositionObserver.current?.onBomWearablesStatusCardComposed()
     val cs = MaterialTheme.colorScheme
@@ -811,14 +815,10 @@ fun BomWearablesStatusCard(
     }
     val bomCount = remember(wearableEntries) { wearableEntries.count { it.slot?.isBomLayer == true } }
 
-    ThemedSurface(
-        shape = LocalLinkpointLook.current.tileShape,
-        containerColor = cs.surfaceContainerLow,
-        modifier = modifier.fillMaxWidth(),
-    ) {
+    val cardBody: @Composable (PaddingValues) -> Unit = { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
+            modifier = Modifier.fillMaxWidth().padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -881,6 +881,32 @@ fun BomWearablesStatusCard(
                     onRebake = onRebake,
                 )
             }
+        }
+    }
+    if (embeddedInAccordion) {
+        ThemedAccordionBodyContainer(
+            shape = LocalLinkpointLook.current.tileShape,
+            containerColor = cs.surfaceContainerLow,
+            modifier = modifier.fillMaxWidth(),
+        ) { bodyPadding ->
+            cardBody(bodyPadding)
+        }
+    } else {
+        ThemedSurface(
+            shape = LocalLinkpointLook.current.tileShape,
+            containerColor = cs.surfaceContainerLow,
+            modifier = modifier.fillMaxWidth(),
+        ) {
+            val density = LocalLinkpointDensity.current
+            cardBody(
+                PaddingValues(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.cardPadding,
+                    ),
+                    vertical = density.cardPadding,
+                ),
+            )
         }
     }
 }

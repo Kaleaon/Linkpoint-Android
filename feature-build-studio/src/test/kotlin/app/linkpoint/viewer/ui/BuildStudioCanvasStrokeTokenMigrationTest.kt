@@ -6,6 +6,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.scene.BuildGridSettings
+import app.linkpoint.core.scene.FloorplanDocument
+import app.linkpoint.core.scene.FloorplanEditorTool
+import app.linkpoint.core.scene.FloorplanPoint
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LookResolver
@@ -37,6 +41,8 @@ class BuildStudioCanvasStrokeTokenMigrationTest {
         assertEquals(1.dp, resolveThemedCanvasStrokeWidth(termStdLook, 1.dp))
         assertEquals(1.dp, resolveThemedCanvasStrokeWidth(termStdLook, 1.25.dp))
         assertEquals(1.dp, resolveThemedCanvasStrokeWidth(termStdLook, 1.5.dp))
+        assertEquals(1.dp, resolveThemedCanvasStrokeWidth(termStdLook, 2.5.dp))
+        assertEquals(termStdCs.primary, termStdLook.wireframeInactiveBorderColor(termStdCs))
 
         val termHcCs = buildLinkpointColorScheme(ink, LayoutPacks.TERMINAL, highContrast = true)
         val termHcExtra = buildLinkpointExtraColors(ink, LayoutPacks.TERMINAL, highContrast = true)
@@ -44,6 +50,8 @@ class BuildStudioCanvasStrokeTokenMigrationTest {
         assertTrue(resolveThemedCanvasStrokeWidth(termHcLook, 1.dp) >= 2.dp)
         assertTrue(resolveThemedCanvasStrokeWidth(termHcLook, 1.25.dp) >= 2.dp)
         assertTrue(resolveThemedCanvasStrokeWidth(termHcLook, 1.5.dp) >= 2.dp)
+        assertTrue(resolveThemedCanvasStrokeWidth(termHcLook, 2.5.dp) >= 2.dp)
+        assertEquals(termHcCs.primary, termHcLook.wireframeInactiveBorderColor(termHcCs))
     }
 
     @Test
@@ -68,5 +76,26 @@ class BuildStudioCanvasStrokeTokenMigrationTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("viewport_loupe_canvas").assertIsDisplayed()
         bitmap.recycle()
+    }
+
+    @Test
+    fun floorplanCanvasComposesInTerminalHighContrastMode() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.TERMINAL,
+                highContrastOverride = true,
+            ) {
+                FloorplanCanvas(
+                    document = FloorplanDocument(),
+                    activeTool = FloorplanEditorTool.DRAW_WALL,
+                    gridSettings = BuildGridSettings(),
+                    chainAnchor = FloorplanPoint(0f, 0f),
+                    onCanvasTapMeters = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floorplan_canvas").assertIsDisplayed()
     }
 }

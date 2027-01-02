@@ -150,7 +150,7 @@ private class Tar {
     }
 }
 
-private class Prim(
+internal class Prim(
     val name: String,
     val x: Float,
     val y: Float,
@@ -174,6 +174,12 @@ private class Prim(
     val materialIds: List<UUID> = emptyList(),
     /** When true, emits ExtraParams PARAMS_EXTENDED_MESH (0x70) with FLAG_ANIMESH. */
     val isAnimesh: Boolean = false,
+    /** Deterministic linear velocity emitted in SceneObjectPart Velocity XML. */
+    val velocity: Triple<Float, Float, Float> = Triple(0f, 0f, 0f),
+    /** Deterministic angular velocity emitted in SceneObjectPart AngularVelocity XML. */
+    val angularVelocity: Triple<Float, Float, Float> = Triple(0f, 0f, 0f),
+    /** Optional deterministic LSL script asset UUID attached in SceneObjectPart TaskInventory. */
+    val motionScriptAssetId: UUID? = null,
 ) {
     fun withParticles(
         particles: ByteArray?,
@@ -199,6 +205,38 @@ private class Prim(
         sound = sound,
         materialIds = materialIds,
         isAnimesh = isAnimesh,
+        velocity = velocity,
+        angularVelocity = angularVelocity,
+        motionScriptAssetId = motionScriptAssetId,
+    )
+
+    fun withDeterministicMotion(
+        angularVelocity: Triple<Float, Float, Float>,
+        motionScriptAssetId: UUID,
+    ): Prim = Prim(
+        name = name,
+        x = x,
+        y = y,
+        z = z,
+        sx = sx,
+        sy = sy,
+        sz = sz,
+        profileCurve = profileCurve,
+        pathCurve = pathCurve,
+        hollow = hollow,
+        twist = twist,
+        taper = taper,
+        faces = faces,
+        sculpt = sculpt,
+        text = text,
+        particles = particles,
+        children = children,
+        sound = sound,
+        materialIds = materialIds,
+        isAnimesh = isAnimesh,
+        velocity = velocity,
+        angularVelocity = angularVelocity,
+        motionScriptAssetId = motionScriptAssetId,
     )
 }
 
@@ -311,9 +349,25 @@ private fun part(
         append(
             "<SceneObjectPart xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\">",
         )
+        val scriptAssetId = p.motionScriptAssetId
+        val inventorySerial = if (scriptAssetId != null) 1 else 0
         append(
-            "<AllowedDrop>false</AllowedDrop><CreatorID>${guid(OWNER)}</CreatorID><FolderID>${guid(uuid)}</FolderID><InventorySerial>0</InventorySerial><TaskInventory />",
+            "<AllowedDrop>false</AllowedDrop><CreatorID>${guid(OWNER)}</CreatorID><FolderID>${guid(uuid)}</FolderID><InventorySerial>$inventorySerial</InventorySerial>",
         )
+        if (scriptAssetId != null) {
+            val scriptItemId = deterministicUuid("$uuidNamespace-prim-${p.name}-motion-script-item")
+            append(
+                buildTaskInventoryScriptXml(
+                    primUuid = uuid,
+                    scriptAssetId = scriptAssetId,
+                    scriptItemId = scriptItemId,
+                    ownerId = OWNER,
+                    creationDateSeconds = DETERMINISTIC_MTIME_SECONDS,
+                ),
+            )
+        } else {
+            append("<TaskInventory />")
+        }
         append(
             "<UUID>${guid(uuid)}</UUID><LocalId>0</LocalId><Name>${xmlEscape(p.name)}</Name><Material>3</Material><PassTouches>false</PassTouches><RegionHandle>0</RegionHandle>",
         )
@@ -321,8 +375,8 @@ private fun part(
         append(vec("GroupPosition", rootPos.first, rootPos.second, rootPos.third))
         append(pos)
         append("<RotationOffset><X>0</X><Y>0</Y><Z>0</Z><W>1</W></RotationOffset>")
-        append(vec("Velocity", 0f, 0f, 0f))
-        append(vec("AngularVelocity", 0f, 0f, 0f))
+        append(vec("Velocity", p.velocity.first, p.velocity.second, p.velocity.third))
+        append(vec("AngularVelocity", p.angularVelocity.first, p.angularVelocity.second, p.angularVelocity.third))
         append(vec("Acceleration", 0f, 0f, 0f))
         append(
             "<Description /><Color><R>0</R><G>0</G><B>0</B><A>0</A></Color><Text>${xmlEscape(p.text)}</Text><SitName /><TouchName />",
@@ -579,7 +633,7 @@ private fun encodeGltfMaterialAsset(material: GltfMaterial): ByteArray = LlsdBin
     ),
 )
 
-private data class WorkloadSpec(
+internal data class WorkloadSpec(
     val prims: List<Prim>,
     val assets: Map<String, ByteArray>,
     val parcelId: UUID,
@@ -1848,7 +1902,7 @@ fun main(args: Array<String>) {
 internal fun buildTestOar(out: File): Int = buildWorkloadOar(OarBuildConfig(out = out, profile = OarWorkloadProfile.DEFAULT)).rootObjectCount
 
 internal fun buildWorkloadOar(config: OarBuildConfig): OarBuildResult {
-    val spec =
+    val rawSpec =
         when (config.profile) {
             OarWorkloadProfile.DEFAULT -> buildDefaultWorkloadSpec()
             OarWorkloadProfile.SPARSE_BASELINE -> buildSparseBaselineSpec(config.seed, config.regionIndex)
@@ -1857,6 +1911,13 @@ internal fun buildWorkloadOar(config: OarBuildConfig): OarBuildResult {
             OarWorkloadProfile.TELEPORT_CHURN -> buildTeleportChurnSpec(config.seed, config.regionIndex)
             OarWorkloadProfile.HEAVY_COMBINED -> buildHeavyCombinedSpec(config.seed, config.regionIndex)
             OarWorkloadProfile.REGION_CROSSING -> buildRegionCrossingSpec(config.seed, config.regionIndex)
+        }
+    val spec =
+        if (config.profile != OarWorkloadProfile.DEFAULT) {
+            val tier = CanonicalWorkloads.tierById(config.profile.cliName)
+            applyCanonicalTerseMotion(rawSpec, tier.terseUpdateIntervalMs)
+        } else {
+            rawSpec
         }
     val archiveId = deterministicUuid("archive-${config.profile.cliName}-${config.seed}-${config.regionIndex}")
     val tar = Tar()
