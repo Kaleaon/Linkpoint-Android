@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.gles
 import java.nio.ByteBuffer
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -22,14 +23,18 @@ internal class PreparedStaticIblAssets(
 /**
  * Process-wide asynchronous cache for static GLES 3.0 IBL assets.
  *
- * Runs [prepareAssets] at most once on a background worker thread and publishes the packed buffers
- * via a lock-free [AtomicReference] so [GlesSkyIblManager.initGlResources] never blocks the UI/GL
- * thread on BRDF LUT integration or neutral cubemap synthesis.
+ * Runs [prepareAssets] at most once per generation on a background worker thread and publishes the
+ * packed buffers via a lock-free [AtomicReference] so [GlesSkyIblManager.initGlResources] never
+ * blocks the UI/GL thread on BRDF LUT integration or neutral cubemap synthesis. [clear] advances
+ * the monotonic generation counter so any in-flight worker task cannot repopulate [ready] after
+ * eviction.
  */
 internal class GlesStaticIblCache(
     private val executor: Executor = defaultStaticIblExecutor,
     private val prepareAssets: () -> PreparedStaticIblAssets = GlesSkyIblManager::prepareDefaultStaticIblAssets,
 ) {
+    private val stateLock = Any()
+    private val generation = AtomicLong(0L)
     private val started = AtomicBoolean(false)
     private val ready = AtomicReference<PreparedStaticIblAssets?>(null)
 
@@ -44,22 +49,51 @@ internal class GlesStaticIblCache(
      */
     fun ensureStarted(): Boolean {
         if (ready.get() != null) return false
-        if (!started.compareAndSet(false, true)) return false
+        val gen: Long
+        synchronized(stateLock) {
+            if (ready.get() != null || !started.compareAndSet(false, true)) return false
+            gen = generation.get()
+        }
         try {
             executor.execute {
                 try {
+                    if (generation.get() != gen) return@execute
                     val prepared = prepareAssets()
-                    ready.set(prepared)
+                    synchronized(stateLock) {
+                        if (generation.get() == gen) {
+                            ready.set(prepared)
+                        }
+                    }
                 } catch (t: Throwable) {
-                    started.set(false)
+                    synchronized(stateLock) {
+                        if (generation.get() == gen) {
+                            started.set(false)
+                        }
+                    }
                     if (t is Error) throw t
                 }
             }
             return true
         } catch (t: Throwable) {
-            started.set(false)
+            synchronized(stateLock) {
+                if (generation.get() == gen) {
+                    started.set(false)
+                }
+            }
             if (t is Error) throw t
             return false
+        }
+    }
+
+    /**
+     * Evicts cached static IBL assets and advances the generation counter so an in-flight
+     * background task cannot repopulate [ready] after eviction.
+     */
+    fun clear() {
+        synchronized(stateLock) {
+            val _ = generation.incrementAndGet()
+            ready.set(null)
+            started.set(false)
         }
     }
 
