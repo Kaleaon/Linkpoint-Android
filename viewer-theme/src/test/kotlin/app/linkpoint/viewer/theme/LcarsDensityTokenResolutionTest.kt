@@ -14,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.lang.reflect.Modifier
 
 /**
  * JVM unit tests verifying density-scaled [LcarsChromeTokens] resolution and threading across
@@ -153,6 +154,73 @@ class LcarsDensityTokenResolutionTest {
         assertEquals(16.dp * 1.15f, comfortable.worldTopBarVerticalPadding)
         assertTrue(compact.worldTopBarVerticalPadding < standard.worldTopBarVerticalPadding)
         assertTrue(standard.worldTopBarVerticalPadding < comfortable.worldTopBarVerticalPadding)
+    }
+
+    @Test
+    fun allLcarsChromeTokenDpFieldsScaleMonotonicallyAcrossDensityProfiles() {
+        val compact = LookResolver.lcarsTokensFor(lcarsWith(DensityProfile.COMPACT))
+        val standard = LookResolver.lcarsTokensFor(lcarsWith(DensityProfile.STANDARD))
+        val comfortable = LookResolver.lcarsTokensFor(lcarsWith(DensityProfile.COMFORTABLE))
+
+        // Derive the Kotlin inline-value-class mangled suffix for Dp getters dynamically so
+        // only Dp properties are inspected (excluding non-Dp Float fields like hudChipInactiveAlpha).
+        val methods = LcarsChromeTokens::class.java.declaredMethods
+        val dpGetterSuffix = methods
+            .first { it.name.startsWith("getElbowOuterRadius-") && it.parameterCount == 0 }
+            .name
+            .removePrefix("getElbowOuterRadius")
+        val methodsByName = methods
+            .filter {
+                !Modifier.isStatic(it.modifiers) &&
+                    it.parameterCount == 0 &&
+                    it.returnType == Float::class.javaPrimitiveType &&
+                    it.name.endsWith(dpGetterSuffix)
+            }
+            .associateBy { it.name }
+
+        val dpGetters = LcarsChromeTokens::class.java.declaredFields
+            .filter { !Modifier.isStatic(it.modifiers) }
+            .mapNotNull { field ->
+                val getterName = "get${field.name.replaceFirstChar { it.uppercaseChar() }}$dpGetterSuffix"
+                methodsByName[getterName]?.let { method -> field.name to method }
+            }
+
+        assertTrue(
+            "Expected at least 94 Dp properties on LcarsChromeTokens, found ${dpGetters.size}",
+            dpGetters.size >= 94,
+        )
+
+        for ((name, getter) in dpGetters) {
+            val compactVal = getter.invoke(compact) as Float
+            val standardVal = getter.invoke(standard) as Float
+            val comfortableVal = getter.invoke(comfortable) as Float
+            assertTrue(
+                "$name must satisfy compact ($compactVal) <= standard ($standardVal)",
+                compactVal <= standardVal,
+            )
+            assertTrue(
+                "$name must satisfy standard ($standardVal) <= comfortable ($comfortableVal)",
+                standardVal <= comfortableVal,
+            )
+            assertTrue(
+                "$name must scale strictly between compact ($compactVal) and comfortable ($comfortableVal)",
+                compactVal < comfortableVal,
+            )
+        }
+
+        // Exact assertions for progressCircularStrokeWidth, progressCircularMinStrokeWidth, and activeTabIndicatorHeight.
+        assertEquals(4.dp * 0.90f, compact.progressCircularStrokeWidth)
+        assertEquals(4.dp, standard.progressCircularStrokeWidth)
+        assertEquals(4.dp * 1.15f, comfortable.progressCircularStrokeWidth)
+
+        assertEquals((2.dp * 0.90f).coerceAtLeast(1.dp), compact.progressCircularMinStrokeWidth)
+        assertEquals(2.dp, standard.progressCircularMinStrokeWidth)
+        assertEquals((2.dp * 1.15f).coerceAtLeast(1.dp), comfortable.progressCircularMinStrokeWidth)
+        assertTrue(compact.progressCircularMinStrokeWidth >= 1.dp)
+
+        assertEquals(3.dp * 0.90f, compact.activeTabIndicatorHeight)
+        assertEquals(3.dp, standard.activeTabIndicatorHeight)
+        assertEquals(3.dp * 1.15f, comfortable.activeTabIndicatorHeight)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +48,7 @@ import app.linkpoint.core.TryOnAttachmentDiffKind
 import app.linkpoint.core.TryOnComplexitySummary
 import app.linkpoint.core.TryOnWearableDiffEntry
 import app.linkpoint.core.TryOnWearableDiffKind
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.viewer.TryOnPostSessionHandoff
 import app.linkpoint.viewer.TryOnSessionState
@@ -73,7 +76,9 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberBevelRaised
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -120,6 +125,12 @@ fun TryOnSandboxBannerHost(
         val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
         val selfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
         val maxComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+        val connState by host.session.state.collectAsStateWithLifecycle()
+        val isConnected = connState == ConnectionState.CONNECTED
+        val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
+        val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
+        val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
+        val diffMutationsEnabled = isConnected && !isOutfitMutationBusy && !session.isReverting
 
         LaunchedEffect(wornWearables, wornAttachmentIds, selfAttachmentRevision, selfComplexity) {
             recompositionObserver?.onTryOnDiffRefreshed()
@@ -153,6 +164,7 @@ fun TryOnSandboxBannerHost(
             TryOnDiffBottomSheet(
                 state = session,
                 maxAvatarComplexity = maxComplexity,
+                mutationsEnabled = diffMutationsEnabled,
                 onDismiss = { diffSheetExpanded = false },
                 onRevert = {
                     performHaptic(HapticEffect.CHIP_TAP)
@@ -322,6 +334,10 @@ fun TryOnSandboxBannerHost(
         }
 
         is TryOnPostSessionHandoff.ActionCompleted -> {
+            val context = LocalContext.current
+            val undoTargetMissingMsg = stringResource(
+                ViewerResourceBridge.stringResByName("inventory_undo_target_missing", "Cannot undo: item or folder no longer exists."),
+            )
             TryOnHandoffPromptBar(
                 title = handoff.demoName,
                 subtitle = handoff.summary.asString(),
@@ -336,15 +352,49 @@ fun TryOnSandboxBannerHost(
                 dismissTestTag = "try_on_handoff_dismiss",
                 onPrimaryAction = {
                     if (handoffBusy) return@TryOnHandoffPromptBar
+                    val expected = handoff.undoCommand ?: return@TryOnHandoffPromptBar
                     performHaptic(HapticEffect.CHIP_TAP)
                     scope.launch {
                         handoffBusy = true
+                        val startScopeGeneration = host.inventoryUndoCoordinator.state.value.scopeGeneration
                         try {
-                            val expected = handoff.undoCommand ?: return@launch
-                            val _ = host.inventoryUndoCoordinator.undo(activeUndoExecutor, expected)
+                            val outcome = host.inventoryUndoCoordinator.undo(activeUndoExecutor, expected)
+                            if (host.inventoryUndoCoordinator.state.value.scopeGeneration != startScopeGeneration) {
+                                return@launch
+                            }
+                            when (outcome) {
+                                is InventoryUndoOutcome.Applied -> {
+                                    if (outcome.failedCount == 0 && outcome.skippedMissingCount == 0) {
+                                        host.dismissTryOnHandoff()
+                                    } else {
+                                        val actionLabel = describeTryOnUndoAction(context, outcome.command)
+                                        val message = formatUndoAppliedMessage(context, outcome, actionLabel)
+                                        host.reportTryOnHandoffError(UiText.DynamicString(message))
+                                    }
+                                }
+
+                                is InventoryUndoOutcome.StaleTarget -> {
+                                    host.reportTryOnHandoffError(UiText.DynamicString(undoTargetMissingMsg))
+                                }
+
+                                is InventoryUndoOutcome.Failed -> {
+                                    val feedback = resolveUndoFailureFeedback(context, outcome)
+                                    host.reportTryOnHandoffError(UiText.DynamicString(feedback.message))
+                                }
+
+                                InventoryUndoOutcome.NothingToApply -> {
+                                    host.dismissTryOnHandoff()
+                                }
+                            }
+                        } catch (err: CancellationException) {
+                            throw err
+                        } catch (err: Exception) {
+                            if (host.inventoryUndoCoordinator.state.value.scopeGeneration != startScopeGeneration) {
+                                return@launch
+                            }
+                            host.reportTryOnHandoffError(err.toHandoffErrorUiText(context))
                         } finally {
                             handoffBusy = false
-                            host.dismissTryOnHandoff()
                         }
                     }
                 },
@@ -387,11 +437,17 @@ fun TryOnFloatingBar(
     val arcDeltaLabel = formatArcDeltaLabel(state.diff.complexity.deltaArc, numberFormat)
     val subtitleText = stringResource(ViewerResourceBridge.stringResByName("try_on_bar_subtitle", "%1\$s · %2\$s"), slotsLabel, arcDeltaLabel)
     val expandCd = stringResource(FeatureInventoryR.string.try_on_bar_expand_cd, state.activeDemoName)
+    val barInteractionSource = remember { MutableInteractionSource() }
+    val barBevelRaised = rememberBevelRaised(
+        look = look,
+        interactionSource = barInteractionSource,
+    )
 
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
+        bevelRaised = barBevelRaised,
         modifier = modifier
             .widthIn(max = maxWidth)
             .fillMaxWidth()
@@ -402,7 +458,12 @@ fun TryOnFloatingBar(
             AdaptiveContentActionRow(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 56.dp)
-                    .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onExpandDiff)
+                    .themedAudioClickable(
+                        drawBorder = false,
+                        role = Role.Button,
+                        interactionSource = barInteractionSource,
+                        onClick = onExpandDiff,
+                    )
                     .semantics { contentDescription = expandCd },
                 contentPadding = PaddingValues(
                     horizontal = LocalLinkpointDensity.current.screenPadding,
@@ -521,7 +582,13 @@ fun TryOnFloatingBar(
                             horizontal = LocalLinkpointDensity.current.screenPadding,
                             vertical = LocalLinkpointDensity.current.compactSpacing,
                         )
-                        .linkpointAssertiveAlert()
+                        .then(
+                            if (state.lastNoticeIsError) {
+                                Modifier.linkpointAssertiveAlert()
+                            } else {
+                                Modifier.linkpointPoliteStatus()
+                            },
+                        )
                         .testTag("try_on_bar_notice"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -562,11 +629,13 @@ fun TryOnDiffBottomSheet(
     onToggleAttachment: (TryOnAttachmentDiffEntry) -> Unit,
     onToggleWearable: (TryOnWearableDiffEntry) -> Unit,
     onDismissNotice: () -> Unit = {},
+    mutationsEnabled: Boolean = true,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
     val numberFormat = remember(activeLocale) { NumberFormat.getIntegerInstance(activeLocale) }
     val noticeText = state.lastNotice?.asString()
+    val rowTogglesEnabled = mutationsEnabled && !state.isReverting
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -597,7 +666,7 @@ fun TryOnDiffBottomSheet(
                 if (!noticeText.isNullOrBlank()) {
                     ThemedInlineStatusBanner(
                         message = noticeText,
-                        tone = StatusBadgeTone.ERROR,
+                        tone = if (state.lastNoticeIsError) StatusBadgeTone.ERROR else StatusBadgeTone.NEUTRAL,
                         icon = LinkpointIcons.Status.BadgeAlert,
                         modifier = Modifier.testTag("try_on_diff_notice_banner"),
                         trailingAction = {
@@ -635,6 +704,7 @@ fun TryOnDiffBottomSheet(
                                     TryOnAttachmentDiffRow(
                                         entry = entry,
                                         numberFormat = numberFormat,
+                                        enabled = rowTogglesEnabled,
                                         onToggle = { onToggleAttachment(entry) },
                                     )
                                 }
@@ -662,6 +732,7 @@ fun TryOnDiffBottomSheet(
                                     }
                                     TryOnWearableDiffRow(
                                         entry = entry,
+                                        enabled = rowTogglesEnabled,
                                         onToggle = { onToggleWearable(entry) },
                                     )
                                 }
@@ -738,6 +809,7 @@ fun TryOnDiffBottomSheet(
 private fun TryOnAttachmentDiffRow(
     entry: TryOnAttachmentDiffEntry,
     numberFormat: NumberFormat,
+    enabled: Boolean = true,
     onToggle: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -810,6 +882,7 @@ private fun TryOnAttachmentDiffRow(
         )
         ThemedIconButton(
             onClick = onToggle,
+            enabled = enabled,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("try_on_diff_attachment_toggle_${entry.pointId}"),
@@ -817,7 +890,7 @@ private fun TryOnAttachmentDiffRow(
             Icon(
                 imageVector = if (isRemoveAction) LinkpointIcons.Action.Decrease else LinkpointIcons.Action.ResetUndo,
                 contentDescription = toggleCd,
-                tint = cs.primary,
+                tint = if (enabled) cs.primary else LocalContentColor.current,
             )
         }
     }
@@ -826,6 +899,7 @@ private fun TryOnAttachmentDiffRow(
 @Composable
 private fun TryOnWearableDiffRow(
     entry: TryOnWearableDiffEntry,
+    enabled: Boolean = true,
     onToggle: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -907,6 +981,7 @@ private fun TryOnWearableDiffRow(
         )
         ThemedIconButton(
             onClick = onToggle,
+            enabled = enabled,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("try_on_diff_wearable_toggle_${entry.slot.code}"),
@@ -914,7 +989,7 @@ private fun TryOnWearableDiffRow(
             Icon(
                 imageVector = if (isRemoveAction) LinkpointIcons.Action.Decrease else LinkpointIcons.Action.ResetUndo,
                 contentDescription = toggleCd,
-                tint = cs.primary,
+                tint = if (enabled) cs.primary else LocalContentColor.current,
             )
         }
     }
@@ -1032,7 +1107,10 @@ private fun TryOnHandoffPromptBar(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 56.dp)
                     .padding(
-                        horizontal = LocalLinkpointDensity.current.screenPadding,
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                        ),
                         vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1098,7 +1176,10 @@ private fun TryOnHandoffPromptBar(
                         .fillMaxWidth()
                         .background(errorColors.container)
                         .padding(
-                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                            ),
                             vertical = LocalLinkpointDensity.current.compactSpacing,
                         )
                         .linkpointAssertiveAlert()
@@ -1132,6 +1213,27 @@ private fun TriageBatchExecutionResult.toHandoffErrorUiText(): UiText? {
         failedCount > 0 -> UiText.StringResource(ViewerResourceBridge.stringResByName("world_action_error_request_failed", "Request failed"))
         else -> null
     }
+}
+
+private fun describeTryOnUndoAction(
+    context: android.content.Context,
+    command: InventoryUndoCommand,
+): String = when (command) {
+    is InventoryUndoCommand.Rename -> context.getString(
+        ViewerResourceBridge.stringResByName("inventory_undo_action_rename", "rename"),
+    )
+
+    is InventoryUndoCommand.Move -> context.getString(
+        ViewerResourceBridge.stringResByName("inventory_undo_action_move", "move"),
+    )
+
+    is InventoryUndoCommand.Trash -> context.getString(
+        ViewerResourceBridge.stringResByName("inventory_undo_action_trash", "move to Trash"),
+    )
+
+    is InventoryUndoCommand.Batch -> context.getString(
+        ViewerResourceBridge.stringResByName("inventory_undo_action_triage", "triage"),
+    )
 }
 
 private fun Exception.toHandoffErrorUiText(context: android.content.Context): UiText = UiText.DynamicString(

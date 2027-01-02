@@ -31,6 +31,7 @@ import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
@@ -457,6 +458,7 @@ internal class ViewerHostNotificationsDomainImpl(
         onPlayAlertSound = { record -> with(host) { foregroundAlertRouter.onNotificationPresented(record) } },
         onMarkNotificationRead = { with(host) { session.markNotificationRead(it) } },
         isPrivacyShieldActive = { with(host) { privacyShieldState.value.isActive } },
+        notificationPrivacyPolicy = { currentNotificationPrivacyPolicy() },
         redactToast = { record ->
             with(host) {
                 val localized = LocalizedContextProvider.wrap(app)
@@ -464,6 +466,24 @@ internal class ViewerHostNotificationsDomainImpl(
                     record = record,
                     redactedTitle = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_NOTIFICATION_TITLE)),
                     redactedBody = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_NOTIFICATION_BODY)),
+                )
+            }
+        },
+        redactToastForPolicy = { record, policy ->
+            with(host) {
+                val localized = LocalizedContextProvider.wrap(app)
+                PrivacyShieldPolicy.redactNotificationToastForPolicy(
+                    record = record,
+                    policy = policy,
+                    anonymousResidentLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT)),
+                    conferenceFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE)),
+                    lureFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_OFFER_LURE_FALLBACK)),
+                    teleportRequestFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_OFFER_TELEPORT_REQUEST_FALLBACK)),
+                    hiddenLocationLabel = ViewerResourceBridge.getStringByName(
+                        localized,
+                        "shell_root_location_hidden",
+                        PrivacyShieldPolicy.DEFAULT_HIDDEN_LOCATION,
+                    ),
                 )
             }
         },
@@ -580,6 +600,8 @@ internal class ViewerHostNotificationsDomainImpl(
     override val incidentEvidenceLockerStore = IncidentEvidenceLockerStore(
         rootDir = java.io.File(app.filesDir, IncidentEvidenceLockerStore.DIR_NAME),
         ioDispatcher = runtime.persistenceIoDispatcher,
+        maxDossiersPerAccount = prefs.deviceTierDefaults.incidentEvidenceLockerMaxDossiersPerAccount,
+        maxTotalBytes = prefs.deviceTierDefaults.incidentEvidenceLockerMaxBytes,
     ).also { runtime.incidentEvidenceLockerStoreRef = it }
 
     private val _evidenceLockerOpen = MutableStateFlow(false)

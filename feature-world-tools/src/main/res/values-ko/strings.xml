@@ -433,6 +433,13 @@
     <string name="experiences_unsupported_title">이 그리드에서는 익스피리언스를 지원하지 않습니다</string>
     <string name="experiences_view_allowed">허용됨 표시</string>
     <string name="experiences_view_blocked">차단됨 표시</string>
+    <string name="grid_search_web_category_all">전체</string>
+    <string name="grid_search_web_category_land">토지</string>
+    <string name="grid_search_web_empty_body">%1$s은(는) 웹 검색 URL을 제공하지 않습니다. 장소 탭으로 전환하여 그리드 디렉터리를 검색하세요.</string>
+    <string name="grid_search_web_empty_title">웹 검색 없음</string>
+    <string name="grid_search_web_input_placeholder">%1$s 검색…</string>
+    <string name="grid_search_web_reload_cd">웹 검색 새로고침</string>
+    <string name="grid_search_web_webview_cd">%1$s 웹 검색</string>
     <string name="hop_itinerary_cross_grid_body">%1$s은(는) 현재 그리드(%3$s)와 다른 %2$s 대상입니다. 계속 텔레포트할까요?</string>
     <string name="hop_itinerary_cross_grid_confirm">계속 텔레포트</string>
     <string name="hop_itinerary_cross_grid_title">다른 그리드 경유지 경고</string>
@@ -833,6 +840,7 @@
     <string name="phototools_scene_preset_skip_battery">배터리 절약 모드</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">카메라 사용 불가</string>
     <string name="phototools_scene_preset_skip_gles2">GLES 2 제한</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">절약 모드</string>
     <string name="phototools_scene_preset_skip_inventory">EEP 에셋 사용 불가</string>
     <string name="phototools_scene_preset_skip_not_saved">저장되지 않음</string>
     <string name="phototools_scene_preset_skip_rlva">RLVa로 잠김</string>

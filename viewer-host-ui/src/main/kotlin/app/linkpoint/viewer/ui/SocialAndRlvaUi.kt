@@ -50,6 +50,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -168,8 +169,8 @@ fun rlvaRestrictionDescriptionRes(behaviour: String): Int = when (
     "showhovertexthud" -> UiComponentsR.string.social_rlva_desc_showhovertexthud
     "camunlock" -> UiComponentsR.string.social_rlva_desc_camunlock
     "camdistmin", "camdistmax", "camzoommin", "camzoommax" -> UiComponentsR.string.social_rlva_desc_camdist
-    "camavdist" -> UiComponentsR.string.social_rlva_desc_camavdist
-    "camtextures" -> UiComponentsR.string.social_rlva_desc_camtextures
+    "camavdist", "setcam_avdist" -> UiComponentsR.string.social_rlva_desc_camavdist
+    "camtextures", "setcam_textures" -> UiComponentsR.string.social_rlva_desc_camtextures
     "setcam" -> UiComponentsR.string.social_rlva_desc_setcam
     "setcam_distmin", "setcam_distmax" -> UiComponentsR.string.social_rlva_desc_setcam_dist
     "setcam_fovmin", "setcam_fovmax" -> UiComponentsR.string.social_rlva_desc_setcam_fov
@@ -223,6 +224,7 @@ fun RlvaAuditSheet(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
+    var showClearLogConfirm by rememberSaveable { mutableStateOf(false) }
 
     val activePresetLabel = rlvaPresetDisplayName(trustPolicy.preset)
     val activeCountSubtitle = pluralStringResource(
@@ -375,10 +377,25 @@ fun RlvaAuditSheet(
                     auditLog = auditLog,
                     trustedOwners = trustedOwners,
                     onTrustOwner = { ownerId -> val _ = host.trustRlvaOwnerFromLog(ownerId) },
-                    onClearLog = host::clearRlvaAuditLog,
+                    onClearLog = { showClearLogConfirm = true },
                 )
             }
         }
+    }
+
+    if (showClearLogConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(UiComponentsR.string.social_rlva_log_clear_confirm_title),
+            message = stringResource(UiComponentsR.string.social_rlva_log_clear_confirm_message),
+            confirmLabel = stringResource(UiComponentsR.string.social_rlva_log_clear),
+            onConfirm = {
+                showClearLogConfirm = false
+                host.clearRlvaAuditLog()
+            },
+            onDismiss = { showClearLogConfirm = false },
+            confirmTestTag = "rlva_clear_log_confirm",
+            dismissTestTag = "rlva_clear_log_dismiss",
+        )
     }
 }
 

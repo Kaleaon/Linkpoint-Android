@@ -50,6 +50,7 @@ import java.io.FileOutputStream
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThemedSegmentedSelectorCyberpunkComposeRobolectricTest {
 
     @get:Rule
@@ -144,7 +145,6 @@ class ThemedSegmentedSelectorCyberpunkComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun cyberpunkSegmentedSelectorRendersTacticalCornerTicksAndPreservesTouchTargets() {
         var palette by mutableStateOf(cyberpunkPalettes.first())
         var layout by mutableStateOf(LayoutPacks.CYBERPUNK)

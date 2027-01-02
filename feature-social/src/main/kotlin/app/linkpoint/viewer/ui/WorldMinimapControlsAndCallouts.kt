@@ -1,7 +1,15 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,7 +33,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -40,9 +57,11 @@ import app.linkpoint.core.scene.MiniMapAvatarPip
 import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapRelationshipKind
+import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -52,6 +71,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -62,6 +82,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import java.util.UUID
@@ -444,18 +465,22 @@ fun MinimapBottomControls(
     onRecenter: () -> Unit,
     onCycleZoom: () -> Unit,
     onToggleRotate: () -> Unit,
+    minimapScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     LocalMinimapPerfProbe.current?.let { it.bottomChipsCompositions++ }
     val cs = MaterialTheme.colorScheme
     val spacing = LocalLinkpointLook.current.densityTokens.compactSpacing
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(minimapScale)
+    val chipMinSize = computeScaledTouchTargetDp(scale = clampedScale)
     if (state.isPanned) {
         ThemedHudChip(
             label = stringResource(FeatureSocialR.string.world_minimap_recenter),
             icon = LinkpointIcons.World.TargetCrosshair,
             active = true,
             accent = cs.primary,
+            scale = clampedScale,
             onClick = onRecenter,
-            modifier = Modifier.fillMaxWidth().defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("minimap_recenter_button"),
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize).testTag("minimap_recenter_button"),
         )
     }
     val zoomChip: @Composable (Modifier) -> Unit = { chipModifier ->
@@ -463,7 +488,8 @@ fun MinimapBottomControls(
             label = state.spanLabel,
             onClick = onCycleZoom,
             accent = cs.primary,
-            modifier = chipModifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("minimap_zoom_button"),
+            scale = clampedScale,
+            modifier = chipModifier.defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize).testTag("minimap_zoom_button"),
         )
     }
     val rotateChip: @Composable (Modifier) -> Unit = { chipModifier ->
@@ -473,8 +499,9 @@ fun MinimapBottomControls(
             checked = !state.rotateWithCamera,
             stateDescription = stringResource(if (state.rotateWithCamera) FeatureSocialR.string.world_minimap_rotate_with_camera else FeatureSocialR.string.world_minimap_north_up),
             accent = cs.primary,
+            scale = clampedScale,
             onClick = onToggleRotate,
-            modifier = chipModifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("minimap_rotate_button"),
+            modifier = chipModifier.defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize).testTag("minimap_rotate_button"),
         )
     }
     if (stackBottomControls) {
@@ -488,6 +515,108 @@ fun MinimapBottomControls(
             rotateChip(Modifier.weight(1f))
         }
     }
+}
+
+@Composable
+internal fun BoxScope.WorldMinimapSelectedPipOverlay(
+    selectedPipId: UUID,
+    pipsState: State<List<MiniMapAvatarPip>>,
+    selfPosState: State<Vec3>,
+    trackedAvatarId: UUID?,
+    rlvaCanShowNames: Boolean,
+    rlvaCanShowLocation: Boolean,
+    onTapWalk: (Float, Float) -> Unit,
+    onLongPressTeleport: (Float, Float) -> Unit,
+    onTeleportToAvatar: ((MiniMapAvatarPip) -> Unit)?,
+    onFocusAvatar: (MiniMapAvatarPip) -> Unit,
+    onOpenProfile: (MiniMapAvatarPip) -> Unit,
+    onStartIm: (MiniMapAvatarPip) -> Unit,
+    onStartTracking: (MiniMapAvatarPip) -> Unit,
+    onStopTracking: () -> Unit,
+    avatarMarkColors: Map<UUID, MiniMapMarkColor>,
+    onSetAvatarMarkColor: (UUID, MiniMapMarkColor) -> Unit,
+    onClearAvatarMarkColor: (UUID) -> Unit,
+    minimapScale: Float,
+    onDismiss: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .matchParentSize()
+            .padding(LocalLinkpointDensity.current.compactSpacing),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        MinimapSelectedPipCallout(
+            selectedPipId = selectedPipId,
+            pipsState = pipsState,
+            selfPosState = selfPosState,
+            trackedAvatarId = trackedAvatarId,
+            rlvaCanShowNames = rlvaCanShowNames,
+            rlvaCanShowLocation = rlvaCanShowLocation,
+            onTapWalk = onTapWalk,
+            onLongPressTeleport = onLongPressTeleport,
+            onTeleportToAvatar = onTeleportToAvatar,
+            onFocusAvatar = onFocusAvatar,
+            onOpenProfile = onOpenProfile,
+            onStartIm = onStartIm,
+            onStartTracking = onStartTracking,
+            onStopTracking = onStopTracking,
+            avatarMarkColors = avatarMarkColors,
+            onSetAvatarMarkColor = onSetAvatarMarkColor,
+            onClearAvatarMarkColor = onClearAvatarMarkColor,
+            onDismiss = onDismiss,
+            minimapScale = minimapScale,
+        )
+    }
+}
+
+@Composable
+internal fun WorldMinimapParcelInspectionSlot(
+    coords: Pair<Float, Float>,
+    inspectedParcel: ParcelInfo?,
+    inspectedParcelLoading: Boolean,
+    inspectedParcelOwnerName: String?,
+    rlvaCanShowLocation: Boolean,
+    rlvaCanShowNames: Boolean,
+    onOpenAboutLand: () -> Unit,
+    onOpenAboutLandForInspectedParcel: ((ParcelInfo?) -> Unit)?,
+    onLongPressTeleport: (Float, Float) -> Unit,
+    onLongPressDropPin: ((Float, Float) -> Unit)?,
+    minimapScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    initialFocusRequester: FocusRequester? = null,
+    onDismiss: () -> Unit,
+) {
+    val (lpx, lpy) = coords
+    MinimapParcelInspectionCallout(
+        coords = coords,
+        inspectedParcel = inspectedParcel,
+        inspectedParcelLoading = inspectedParcelLoading,
+        inspectedParcelOwnerName = inspectedParcelOwnerName,
+        rlvaCanShowLocation = rlvaCanShowLocation,
+        rlvaCanShowNames = rlvaCanShowNames,
+        onOpenAboutLand = {
+            val resolved = if (inspectedParcelLoading) null else inspectedParcel
+            onDismiss()
+            val parcelHandler = onOpenAboutLandForInspectedParcel
+            if (parcelHandler != null) {
+                parcelHandler(resolved)
+            } else {
+                onOpenAboutLand()
+            }
+        },
+        onTeleportHere = {
+            onDismiss()
+            onLongPressTeleport(lpx, lpy)
+        },
+        onDropPinHere = onLongPressDropPin?.let { handler ->
+            {
+                onDismiss()
+                handler(lpx, lpy)
+            }
+        },
+        onDismiss = onDismiss,
+        minimapScale = minimapScale,
+        initialFocusRequester = initialFocusRequester,
+    )
 }
 
 @Composable
@@ -510,6 +639,7 @@ fun MinimapSelectedPipCallout(
     onSetAvatarMarkColor: (UUID, MiniMapMarkColor) -> Unit,
     onClearAvatarMarkColor: (UUID) -> Unit,
     onDismiss: () -> Unit,
+    minimapScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val selectedPip by remember(selectedPipId, pipsState) {
         derivedStateOf { pipsState.value.firstOrNull { it.id == selectedPipId } }
@@ -568,6 +698,7 @@ fun MinimapSelectedPipCallout(
         onSetMarkColor = { color -> onSetAvatarMarkColor(pip.id, color) },
         onClearMarkColor = { onClearAvatarMarkColor(pip.id) },
         onDismiss = onDismiss,
+        minimapScale = minimapScale,
     )
 }
 
@@ -589,9 +720,12 @@ fun MinimapResidentCalloutPill(
     onSetMarkColor: (MiniMapMarkColor) -> Unit,
     onClearMarkColor: () -> Unit,
     onDismiss: () -> Unit,
+    minimapScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(minimapScale)
+    val chipMinSize = computeScaledTouchTargetDp(scale = clampedScale)
     var markPickerExpanded by remember(pip.id) { mutableStateOf(false) }
     val displayName = MinimapAccessibility.displayNameForPip(
         pip,
@@ -690,13 +824,14 @@ fun MinimapResidentCalloutPill(
                     label = walkLabel,
                     onClick = onWalk,
                     accent = cs.secondary,
+                    scale = clampedScale,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         walkLabel,
                         displayName,
                         "resident",
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                         .testTag("minimap_callout_walk_button"),
                 )
                 ThemedHudChip(
@@ -704,13 +839,14 @@ fun MinimapResidentCalloutPill(
                     onClick = onTeleport,
                     accent = cs.primary,
                     active = true,
+                    scale = clampedScale,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         tpLabel,
                         displayName,
                         "resident",
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                         .testTag("minimap_callout_tp_button"),
                 )
             }
@@ -723,13 +859,14 @@ fun MinimapResidentCalloutPill(
                     icon = LinkpointIcons.World.FocusCamera,
                     onClick = onFocusAvatar,
                     accent = cs.primary,
+                    scale = clampedScale,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         lookAtLabel,
                         displayName,
                         "resident",
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                         .testTag("minimap_callout_cam_button"),
                 )
                 ThemedHudChip(
@@ -737,13 +874,14 @@ fun MinimapResidentCalloutPill(
                     icon = LinkpointIcons.Status.Info,
                     onClick = onOpenProfile,
                     accent = cs.primary,
+                    scale = clampedScale,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         profileLabel,
                         displayName,
                         "resident",
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                         .testTag("minimap_callout_profile_button"),
                 )
                 ThemedHudChip(
@@ -751,13 +889,14 @@ fun MinimapResidentCalloutPill(
                     icon = LinkpointIcons.Comms.ChatThread,
                     onClick = onStartIm,
                     accent = cs.primary,
+                    scale = clampedScale,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         imLabel,
                         displayName,
                         "resident",
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                         .testTag("minimap_callout_im_button"),
                 )
                 ThemedHudChip(
@@ -767,13 +906,14 @@ fun MinimapResidentCalloutPill(
                     checked = isTracked,
                     onClick = onToggleTracking,
                     accent = if (isTracked) lp.warn else cs.primary,
+                    scale = clampedScale,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         trackLabel,
                         displayName,
                         "resident",
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                         .testTag("minimap_callout_track_button"),
                 )
                 ThemedHudChip(
@@ -783,13 +923,14 @@ fun MinimapResidentCalloutPill(
                     checked = markPickerExpanded,
                     onClick = { markPickerExpanded = !markPickerExpanded },
                     accent = cs.primary,
+                    scale = clampedScale,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         markLabel,
                         displayName,
                         "resident",
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                         .testTag("minimap_callout_mark_button"),
                 )
             }
@@ -818,9 +959,26 @@ fun MinimapParcelInspectionCallout(
     onDropPinHere: (() -> Unit)?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    minimapScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    initialFocusRequester: FocusRequester? = null,
 ) {
+    var calloutHasFocus by remember { mutableStateOf(false) }
+    if (initialFocusRequester != null) {
+        NonModalPanelFocusEffect(
+            panelFocusRequester = initialFocusRequester,
+            focusKey = coords,
+            panelHasFocus = { calloutHasFocus },
+        )
+    }
+    BackHandlerWithSoftKey(
+        enabled = true,
+        priority = SoftKeyPriority.MODAL,
+        onBack = onDismiss,
+    )
     val cs = MaterialTheme.colorScheme
     val compactSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(minimapScale)
+    val chipMinSize = computeScaledTouchTargetDp(scale = clampedScale)
     val coordsLabel = if (rlvaCanShowLocation) {
         "${coords.first.roundToInt()}, ${coords.second.roundToInt()}"
     } else {
@@ -868,6 +1026,15 @@ fun MinimapParcelInspectionCallout(
     ThemedHudSurface(
         modifier = modifier
             .fillMaxWidth()
+            .onFocusChanged { calloutHasFocus = it.hasFocus }
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && (event.key == Key.Back || event.key == Key.Escape)) {
+                    onDismiss()
+                    true
+                } else {
+                    false
+                }
+            }
             .testTag("minimap_long_press_callout"),
     ) {
         Column(
@@ -937,18 +1104,21 @@ fun MinimapParcelInspectionCallout(
                     icon = LinkpointIcons.Nav.WorldMap,
                     accent = cs.primary,
                     active = true,
+                    scale = clampedScale,
                     onClick = onOpenAboutLand,
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .then(if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester) else Modifier)
+                        .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                         .testTag("minimap_about_land_action"),
                 )
                 ThemedHudChip(
                     label = stringResource(FeatureSocialR.string.spatial_pin_minimap_teleport_here),
                     icon = LinkpointIcons.World.Navigation,
                     accent = cs.secondary,
+                    scale = clampedScale,
                     onClick = onTeleportHere,
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                         .testTag("minimap_teleport_here_action"),
                 )
                 if (onDropPinHere != null) {
@@ -956,9 +1126,10 @@ fun MinimapParcelInspectionCallout(
                         label = stringResource(FeatureSocialR.string.spatial_pin_minimap_drop_here),
                         icon = LinkpointIcons.World.LandmarkPin,
                         accent = cs.primary,
+                        scale = clampedScale,
                         onClick = onDropPinHere,
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                             .testTag("minimap_drop_pin_action"),
                     )
                 }
@@ -1058,3 +1229,230 @@ fun WaypointAutopilotStrip(
         }
     }
 }
+
+internal fun Modifier.worldMinimapPointerGestures(
+    getSelfPos: () -> Vec3,
+    getCameraYawRad: () -> Float,
+    getSpanMeters: () -> Float,
+    getPanOffsets: () -> Pair<Float, Float>,
+    getRotateWithCamera: () -> Boolean,
+    getRegionPins: () -> List<MiniMapSpatialPin>,
+    getPips: () -> List<MiniMapAvatarPip>,
+    getHitRadiusPx: () -> Float,
+    hasLongPressCoords: () -> Boolean,
+    onClearLongPressCoords: () -> Unit,
+    onSetLongPressCoords: (Pair<Float, Float>) -> Unit,
+    onSetSelectedPipId: (UUID?) -> Unit,
+    onPinchZoomActiveChanged: (Boolean) -> Unit,
+    onPinchZoom: (Float, Float, Float) -> Unit,
+    onCommitZoomSpan: (Float) -> Unit,
+    onPan: (Float, Float) -> Unit,
+    getOnSelectPin: () -> ((MiniMapSpatialPin) -> Unit)?,
+    onTapWalk: (Float, Float) -> Unit,
+    getOnLongPressInspectParcel: () -> ((Float, Float) -> Unit)?,
+    getOnLongPressDropPin: () -> ((Float, Float) -> Unit)?,
+    onLongPressTeleport: (Float, Float) -> Unit,
+    performUiAudio: (UiInteractionSound) -> Unit,
+): Modifier = this
+    .pointerInput(Unit) {
+        val touchSlop = viewConfiguration.touchSlop
+        awaitEachGesture {
+            var activeSpan = getSpanMeters()
+            var (activePanX, activePanY) = getPanOffsets()
+            var accumulatedZoom = 1f
+            var accumulatedPan = Offset.Zero
+            var pastTouchSlop = false
+            var didPinch = false
+            val _ = awaitFirstDown(requireUnconsumed = false)
+            try {
+                do {
+                    val event = awaitPointerEvent()
+                    val canceled = event.changes.any { it.isConsumed }
+                    if (!canceled) {
+                        val zoomChange = event.calculateZoom()
+                        val panChange = event.calculatePan()
+                        val pressedCount = event.changes.count { it.pressed }
+                        if (!pastTouchSlop) {
+                            accumulatedZoom *= zoomChange
+                            accumulatedPan += panChange
+                            val centroidSize = event.calculateCentroidSize(useCurrent = false)
+                            val zoomMotion = abs(1f - accumulatedZoom) * centroidSize
+                            val panMotion = accumulatedPan.getDistance()
+                            if (zoomMotion > touchSlop || panMotion > touchSlop) {
+                                pastTouchSlop = true
+                            }
+                        }
+                        if (pastTouchSlop) {
+                            val isPinchingStep = pressedCount >= 2 && zoomChange != 1f
+                            if (isPinchingStep) {
+                                if (!didPinch) {
+                                    didPinch = true
+                                    onPinchZoomActiveChanged(true)
+                                }
+                                val centroid = event.calculateCentroid(useCurrent = true)
+                                val result = MiniMapNavigation.applyPinchZoom(
+                                    selfPos = getSelfPos(),
+                                    currentSpanMeters = activeSpan,
+                                    currentPanOffsetX = activePanX,
+                                    currentPanOffsetY = activePanY,
+                                    zoomChange = zoomChange,
+                                    centroidPxX = centroid.x,
+                                    centroidPxY = centroid.y,
+                                    canvasWidthPx = size.width.toFloat(),
+                                    canvasHeightPx = size.height.toFloat(),
+                                    rotateWithCamera = getRotateWithCamera(),
+                                    cameraYawRad = getCameraYawRad(),
+                                    panDeltaPxX = panChange.x,
+                                    panDeltaPxY = panChange.y,
+                                )
+                                activeSpan = result.spanMeters
+                                activePanX = result.panOffsetX
+                                activePanY = result.panOffsetY
+                                onPinchZoom(
+                                    result.spanMeters,
+                                    result.panOffsetX,
+                                    result.panOffsetY,
+                                )
+                                event.changes.forEach { change ->
+                                    if (change.positionChanged()) {
+                                        change.consume()
+                                    }
+                                }
+                            } else if (panChange != Offset.Zero) {
+                                val (nextX, nextY) = MiniMapNavigation.applyDragPan(
+                                    selfPos = getSelfPos(),
+                                    currentPanOffsetX = activePanX,
+                                    currentPanOffsetY = activePanY,
+                                    dragDeltaPxX = panChange.x,
+                                    dragDeltaPxY = panChange.y,
+                                    canvasWidthPx = size.width.toFloat(),
+                                    canvasHeightPx = size.height.toFloat(),
+                                    spanMeters = activeSpan,
+                                    rotateWithCamera = getRotateWithCamera(),
+                                    cameraYawRad = getCameraYawRad(),
+                                )
+                                activePanX = nextX
+                                activePanY = nextY
+                                onPan(nextX, nextY)
+                                event.changes.forEach { change ->
+                                    if (change.positionChanged()) {
+                                        change.consume()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } while (!canceled && event.changes.any { it.pressed })
+            } finally {
+                if (didPinch) {
+                    onPinchZoomActiveChanged(false)
+                    onCommitZoomSpan(activeSpan)
+                }
+            }
+        }
+    }
+    .pointerInput(Unit) {
+        detectTapGestures(
+            onTap = { offset ->
+                val liveSelfPos = getSelfPos()
+                val liveCameraYawRad = getCameraYawRad()
+                val (panX, panY) = getPanOffsets()
+                val (cx, cy) = MiniMapNavigation.viewportCenter(
+                    selfPos = liveSelfPos,
+                    panOffsetX = panX,
+                    panOffsetY = panY,
+                )
+                if (hasLongPressCoords()) {
+                    onClearLongPressCoords()
+                }
+                val pinHandler = getOnSelectPin()
+                val regionPins = getRegionPins()
+                val hitPin = if (pinHandler != null && regionPins.isNotEmpty()) {
+                    MiniMapNavigation.hitTestPin(
+                        pins = regionPins,
+                        tapX = offset.x,
+                        tapY = offset.y,
+                        canvasWidth = size.width.toFloat(),
+                        canvasHeight = size.height.toFloat(),
+                        centerX = cx,
+                        centerY = cy,
+                        spanMeters = getSpanMeters(),
+                        rotateWithCamera = getRotateWithCamera(),
+                        cameraYawRad = liveCameraYawRad,
+                        hitRadiusPx = getHitRadiusPx(),
+                    )
+                } else {
+                    null
+                }
+                if (hitPin != null && pinHandler != null) {
+                    performUiAudio(UiInteractionSound.BUTTON_TAP)
+                    onSetSelectedPipId(null)
+                    pinHandler(hitPin)
+                    return@detectTapGestures
+                }
+                val hit = MiniMapNavigation.hitTestPip(
+                    pips = getPips(),
+                    tapX = offset.x,
+                    tapY = offset.y,
+                    canvasWidth = size.width.toFloat(),
+                    canvasHeight = size.height.toFloat(),
+                    centerX = cx,
+                    centerY = cy,
+                    spanMeters = getSpanMeters(),
+                    rotateWithCamera = getRotateWithCamera(),
+                    cameraYawRad = liveCameraYawRad,
+                    hitRadiusPx = getHitRadiusPx(),
+                )
+                if (hit != null) {
+                    performUiAudio(UiInteractionSound.BUTTON_TAP)
+                    onSetSelectedPipId(hit.id)
+                } else {
+                    performUiAudio(UiInteractionSound.BUTTON_TAP)
+                    onSetSelectedPipId(null)
+                    val u = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                    val v = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
+                    val (rx, ry) = MiniMapNavigation.normalizedTapToRegionCoord(
+                        u = u,
+                        v = v,
+                        centerX = cx,
+                        centerY = cy,
+                        spanMeters = getSpanMeters(),
+                        rotateWithCamera = getRotateWithCamera(),
+                        cameraYawRad = liveCameraYawRad,
+                    )
+                    onTapWalk(rx, ry)
+                }
+            },
+            onLongPress = { offset ->
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                onSetSelectedPipId(null)
+                val liveSelfPos = getSelfPos()
+                val liveCameraYawRad = getCameraYawRad()
+                val (panX, panY) = getPanOffsets()
+                val (cx, cy) = MiniMapNavigation.viewportCenter(
+                    selfPos = liveSelfPos,
+                    panOffsetX = panX,
+                    panOffsetY = panY,
+                )
+                val u = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                val v = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
+                val (rx, ry) = MiniMapNavigation.normalizedTapToRegionCoord(
+                    u = u,
+                    v = v,
+                    centerX = cx,
+                    centerY = cy,
+                    spanMeters = getSpanMeters(),
+                    rotateWithCamera = getRotateWithCamera(),
+                    cameraYawRad = liveCameraYawRad,
+                )
+                val inspectHandler = getOnLongPressInspectParcel()
+                val dropPinHandler = getOnLongPressDropPin()
+                if (inspectHandler != null || dropPinHandler != null) {
+                    onSetLongPressCoords(rx to ry)
+                    inspectHandler?.invoke(rx, ry)
+                } else {
+                    onLongPressTeleport(rx, ry)
+                }
+            },
+        )
+    }

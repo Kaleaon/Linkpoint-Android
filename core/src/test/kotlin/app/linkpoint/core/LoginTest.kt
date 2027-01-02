@@ -9,6 +9,7 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridInfoClient
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
+import app.linkpoint.core.login.LoginFailureReason
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.XmlRpc
 import app.linkpoint.core.net.EndpointPolicy
@@ -1055,6 +1056,101 @@ class LoginTest {
         assertEquals("redirect_blocked", foreignErr.code)
     }
 
+    @Test fun loginBlocksHttpsDowngradeOnCleartextCapsGridsBeforeSecondPostAndLeaksNoSecrets() = runBlocking {
+        val customHttpsCleartextGrid =
+            Grid(
+                key = "custom-https-opensim",
+                label = "Custom HTTPS OpenSim",
+                loginUrl = "https://grid.example.org/login",
+                allowCleartextCaps = true,
+            )
+        val cases = listOf(
+            Grid.OSGRID to "http://login.osgrid.org/",
+            Grid.KITELY to "http://login.kitely.com/",
+            customHttpsCleartextGrid to "http://grid.example.org/login-step2",
+        )
+        val secretPassword = "super-secret-password"
+        val secretToken = "998877"
+        val secretMfaHash = "secret-mfa-hash-value"
+
+        for ((grid, downgradedNextUrl) in cases) {
+            val http =
+                FakeHttp { _, _ ->
+                    ok(
+                        """<?xml version="1.0"?><methodResponse><params><param><value><struct>
+                        <member><name>login</name><value><string>indeterminate</string></value></member>
+                        <member><name>next_url</name><value><string>$downgradedNextUrl</string></value></member>
+                    </struct></value></param></params></methodResponse>""",
+                    )
+                }
+            val err =
+                assertThrows("Expected redirect_blocked for ${grid.key} -> $downgradedNextUrl", LoginFailure::class.java) {
+                    runBlocking {
+                        LoginClient.login(
+                            http,
+                            LoginRequest(
+                                grid = grid,
+                                username = "Test Resident",
+                                password = secretPassword,
+                                mfaToken = secretToken,
+                                mfaHash = secretMfaHash,
+                                deviceId = "dev-1",
+                            ),
+                        )
+                    }
+                }
+            assertEquals("redirect_blocked", err.code)
+            assertEquals(LoginFailureReason.RedirectHttpsDowngrade, err.typedReason)
+            assertEquals("Must not issue a second POST on HTTPS downgrade for ${grid.key}", 1, http.requests.size)
+            assertFalse(err.message.contains(secretPassword))
+            assertFalse(err.message.contains(LoginClient.hashPassword(secretPassword)))
+            assertFalse(err.message.contains(secretToken))
+            assertFalse(err.message.contains(secretMfaHash))
+        }
+    }
+
+    @Test fun resolveCustomGridWithProbeBlocksHttpsDowngradeEvenWhenAllowCleartextCapsEnabled() = runBlocking {
+        val downgradeXml =
+            """
+                <gridinfo>
+                    <gridnick>opensim-https</gridnick>
+                    <gridname>OpenSim HTTPS Grid</gridname>
+                    <login>http://grid.example.org/login</login>
+                </gridinfo>
+            """.trimIndent()
+        val downgradeHttp = FakeHttp { _, _ -> ok(downgradeXml) }
+        val downgradeErr =
+            assertThrows(LoginFailure::class.java) {
+                runBlocking {
+                    LoginClient.resolveCustomGridWithProbe(
+                        downgradeHttp,
+                        "https://grid.example.org",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+        assertEquals("redirect_blocked", downgradeErr.code)
+        assertEquals(LoginFailureReason.RedirectHttpsDowngrade, downgradeErr.typedReason)
+
+        // An HTTP custom grid with allowCleartextCaps = true still permits an http:// <login> override
+        val httpOverrideXml =
+            """
+                <gridinfo>
+                    <gridnick>opensim-http</gridnick>
+                    <gridname>OpenSim HTTP Grid</gridname>
+                    <login>http://login.grid.example.org:8002/</login>
+                </gridinfo>
+            """.trimIndent()
+        val httpOverrideClient = FakeHttp { _, _ -> ok(httpOverrideXml) }
+        val resolved =
+            LoginClient.resolveCustomGridWithProbe(
+                httpOverrideClient,
+                "http://grid.example.org:8002/",
+                allowCleartextCaps = true,
+            )
+        assertEquals("http://login.grid.example.org:8002/", resolved.grid.loginUrl)
+    }
+
     @Test fun loginRejectsNonLoopbackCleartextHttpBeforeOpeningSocket() {
         val http = FakeHttp { _, _ -> error("HTTP must not be called for cleartext remote login URL") }
         val cleartextGrid =
@@ -1711,5 +1807,193 @@ class LoginTest {
         assertEquals("https://www.kitely.example/market", probed.economyUrl)
         assertEquals("https://www.kitely.example/market", resolved.grid.helperUri)
         assertEquals("Kitely", resolved.grid.label)
+    }
+
+    @Test
+    fun decodeCustomListStripsInsecureFlagsAndDropsCleartextLoginsForLindenLabHosts() {
+        val sampleFingerprint = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"
+        val rawJson = """
+            [
+              {
+                "key": "custom-sl-https",
+                "label": "Custom Agni",
+                "loginUrl": "https://login.agni.lindenlab.com/cgi-bin/login.cgi",
+                "helperUri": "http://helper.example.org/economy",
+                "registerUrl": "http://register.example.org/",
+                "allowCleartextCaps": true,
+                "allowInsecureTls": true,
+                "tlsFingerprintSha256": "$sampleFingerprint"
+              },
+              {
+                "key": "custom-sl-http",
+                "label": "Cleartext Agni",
+                "loginUrl": "http://login.aditi.lindenlab.com/cgi-bin/login.cgi",
+                "allowCleartextCaps": true,
+                "allowInsecureTls": true
+              },
+              {
+                "key": "custom-opensim",
+                "label": "OpenSim Custom",
+                "loginUrl": "http://grid.opensim.example:8002/",
+                "helperUri": "http://grid.opensim.example:8002/economy",
+                "allowCleartextCaps": true,
+                "allowInsecureTls": true,
+                "tlsFingerprintSha256": "$sampleFingerprint"
+              }
+            ]
+        """.trimIndent()
+
+        val decoded = Grid.decodeCustomList(rawJson)
+        assertEquals(2, decoded.size)
+
+        val slGrid = decoded.first { it.key == "custom-sl-https" }
+        assertFalse(slGrid.allowCleartextCaps)
+        assertFalse(slGrid.allowInsecureTls)
+        assertEquals(null, slGrid.tlsFingerprintSha256)
+        assertEquals("", slGrid.helperUri)
+        assertEquals("", slGrid.registerUrl)
+
+        assertFalse("Cleartext http:// Linden Lab login entry must be dropped", decoded.any { it.key == "custom-sl-http" })
+
+        val openSimGrid = decoded.first { it.key == "custom-opensim" }
+        assertTrue(openSimGrid.allowCleartextCaps)
+        assertTrue(openSimGrid.allowInsecureTls)
+        assertEquals(sampleFingerprint, openSimGrid.tlsFingerprintSha256)
+        assertEquals("http://grid.opensim.example:8002/economy", openSimGrid.helperUri)
+    }
+
+    @Test
+    fun resolveCustomGridWithProbeEnforcesStrictTlsAndHttpsOnLindenLabHosts() = runBlocking {
+        val sampleFingerprint = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"
+        val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+
+        val resolvedSl = LoginClient.resolveCustomGridWithProbe(
+            http = http,
+            rawUri = "https://login.agni.lindenlab.com/cgi-bin/login.cgi",
+            customLabel = "Custom SL",
+            allowCleartextCaps = true,
+            allowInsecureTls = true,
+            tlsFingerprintSha256 = sampleFingerprint,
+        )
+        assertFalse(resolvedSl.grid.allowCleartextCaps)
+        assertFalse(resolvedSl.grid.allowInsecureTls)
+        assertEquals(null, resolvedSl.grid.tlsFingerprintSha256)
+
+        val cleartextSlBlocked = runCatching {
+            LoginClient.resolveCustomGridWithProbe(
+                http = http,
+                rawUri = "http://login.agni.lindenlab.com/cgi-bin/login.cgi",
+                allowCleartextCaps = true,
+                allowInsecureTls = true,
+            )
+        }.exceptionOrNull()
+        assertTrue(
+            "Expected cleartext http:// Linden Lab login URI to be blocked, got $cleartextSlBlocked",
+            cleartextSlBlocked is IllegalArgumentException,
+        )
+
+        val resolvedOpenSim = LoginClient.resolveCustomGridWithProbe(
+            http = http,
+            rawUri = "http://grid.opensim.example:8002/",
+            customLabel = "OpenSim",
+            allowCleartextCaps = true,
+            allowInsecureTls = true,
+            tlsFingerprintSha256 = sampleFingerprint,
+        )
+        assertTrue(resolvedOpenSim.grid.allowCleartextCaps)
+        assertTrue(resolvedOpenSim.grid.allowInsecureTls)
+        assertEquals(sampleFingerprint, resolvedOpenSim.grid.tlsFingerprintSha256)
+    }
+
+    @Test
+    fun presetGridsExposeExpectedHttpsSearchUrls() {
+        assertEquals("https://search.secondlife.com/", Grid.AGNI.searchUrl)
+        assertEquals("https://search.secondlife.com/", Grid.ADITI.searchUrl)
+        assertEquals("https://www.kitely.com/search", Grid.KITELY.searchUrl)
+        assertEquals("", Grid.OSGRID.searchUrl)
+        assertEquals("", Grid.LOCAL.searchUrl)
+        assertEquals("", Grid.MY_WORLD.searchUrl)
+    }
+
+    @Test
+    fun parseGridInfoXmlAndResolveCustomGridExtractValidSearchUrlAndRejectUnsafeOnes() = runBlocking {
+        val validXml =
+            """
+                <?xml version="1.0" encoding="utf-8"?>
+                <gridinfo>
+                    <gridnick>searchgrid</gridnick>
+                    <gridname>Searchable OpenSim</gridname>
+                    <login>https://login.searchgrid.example.org:8002</login>
+                    <search>https://search.searchgrid.example.org/portal</search>
+                </gridinfo>
+            """.trimIndent()
+        val parsed = LoginClient.parseGridInfoXml(validXml)
+        assertNotNull(parsed)
+        assertEquals("https://search.searchgrid.example.org/portal", parsed!!.searchUrl)
+
+        val http = FakeHttp { url, _ ->
+            if (url == "https://searchgrid.example.org:8002/get_grid_info") {
+                ok(validXml)
+            } else {
+                HttpResponse(404, ByteArray(0))
+            }
+        }
+        val resolved = LoginClient.resolveCustomGrid(http, "searchgrid.example.org:8002")
+        assertEquals("https://search.searchgrid.example.org/portal", resolved.searchUrl)
+
+        val unsafeUrls = listOf(
+            "http://search.searchgrid.example.org/portal",
+            "https://user:pass@search.searchgrid.example.org/portal",
+            "https://127.0.0.1:8443/search",
+            "https://192.168.1.10/search",
+            "javascript:alert(1)",
+        )
+        for (unsafe in unsafeUrls) {
+            val xml = "<gridinfo><gridnick>bad</gridnick><search>$unsafe</search></gridinfo>"
+            val rejected = LoginClient.parseGridInfoXml(xml, allowCleartext = true)
+            assertNotNull(rejected)
+            assertEquals("Expected unsafe <search> '$unsafe' to be rejected", "", rejected!!.searchUrl)
+        }
+    }
+
+    @Test
+    fun customGridSerializationPreservesHttpsSearchUrlAndSanitizesUnsafeValues() {
+        val validCustom = Grid(
+            key = "custom-search-ok",
+            label = "Search OK",
+            loginUrl = "https://login.ok.example.org/",
+            searchUrl = "https://search.ok.example.org/",
+        )
+        val encoded = Grid.encodeCustomList(listOf(validCustom))
+        val decoded = Grid.decodeCustomList(encoded).single()
+        assertEquals("https://search.ok.example.org/", decoded.searchUrl)
+
+        val rawUnsafe =
+            """
+                [
+                  {
+                    "key": "custom-http-search",
+                    "label": "HTTP Search",
+                    "loginUrl": "https://login.http.example.org/",
+                    "searchUrl": "http://search.http.example.org/"
+                  },
+                  {
+                    "key": "custom-userinfo-search",
+                    "label": "Userinfo Search",
+                    "loginUrl": "https://login.userinfo.example.org/",
+                    "searchUrl": "https://user:secret@search.userinfo.example.org/"
+                  },
+                  {
+                    "key": "custom-private-search",
+                    "label": "Private IP Search",
+                    "loginUrl": "https://login.private.example.org/",
+                    "searchUrl": "https://10.0.0.5/search"
+                  }
+                ]
+            """.trimIndent()
+        val sanitized = Grid.decodeCustomList(rawUnsafe).associateBy { it.key }
+        assertEquals("", sanitized["custom-http-search"]?.searchUrl)
+        assertEquals("", sanitized["custom-userinfo-search"]?.searchUrl)
+        assertEquals("", sanitized["custom-private-search"]?.searchUrl)
     }
 }

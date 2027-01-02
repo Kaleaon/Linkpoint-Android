@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">Steuerelement erfasst. Mit Pfeiltasten anpassen, mit Zurück beenden.</string>
     <string name="account_scope_grid_subtitle">%1$s · Änderungen gelten nur für dieses Konto</string>
     <string name="account_scope_reset_action">Für dieses Konto zurücksetzen</string>
+    <string name="account_scope_reset_confirm_action">Zurücksetzen</string>
+    <string name="account_scope_reset_confirm_message">Diese Einstellungen für %1$s auf %2$s auf Standardwerte zurücksetzen? Andere Konten auf diesem Gerät bleiben unverändert.</string>
+    <string name="account_scope_reset_confirm_title">Kontoeinstellungen zurücksetzen?</string>
     <string name="account_scope_saved_for">Gespeichert für %1$s</string>
     <string name="alpha_body_map_action_next_zone">Nächste Körperzone</string>
     <string name="alpha_body_map_action_previous_zone">Vorherige Körperzone</string>
@@ -543,6 +546,9 @@
     <string name="buy_linden_configure_billing">Abrechnung einrichten</string>
     <string name="buy_linden_confirm_cta">%1$s jetzt kaufen</string>
     <string name="buy_linden_current_balance_label">Aktuelles Guthaben</string>
+    <string name="buy_linden_error_purchase_failed">Währungskauf fehlgeschlagen.</string>
+    <string name="buy_linden_error_quote_failed">Aktuelles Angebot konnte nicht abgerufen werden.</string>
+    <string name="buy_linden_error_service_unavailable">Währungsdienst ist nicht verfügbar.</string>
     <string name="buy_linden_estimated_cost_label">Geschätzte Kosten</string>
     <string name="buy_linden_exact_chip">Exakt (%1$s)</string>
     <string name="buy_linden_fetching_quote">Kurs wird abgerufen…</string>
@@ -1136,6 +1142,7 @@
     <string name="core_notice_rlva_flying_restricted">RLVa-Einschränkung aktiv: Fliegen ist deaktiviert</string>
     <string name="core_notice_rlva_gesture_restricted">Das Abspielen von Gesten ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Das Sitzen auf dem Boden ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_location_restricted">RLVa-Einschränkung aktiv: Standortaktionen sind blockiert</string>
     <string name="core_notice_rlva_outfit_restricted">Das Wechseln von Outfits ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa-Einschränkung aktiv: Öffentlicher Chat ist blockiert</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Das Neuordnen von %1$s-Schichten ist durch RLVa-Einschränkungen blockiert.</string>
@@ -2534,6 +2541,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA und MSAA pausierten, während Battery Saver aktiv ist</string>
     <string name="settings_graphics_aa_summary_constrained">TAA und 4x MSAA sind auf leistungsschwachen Geräten deaktiviert; Aus und FXAA bleiben verfügbar</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES unterstützt FXAA und 4x MSAA (ES 2.0 unterstützt 4x MSAA); TAA erfordert Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">OpenGL ES 3.0 verwendet FXAA statt 4x MSAA, solange SSAO, SSR oder Tiefenschärfe aktiviert ist</string>
     <string name="settings_graphics_aa_summary_governor_conserve">TAA und MSAA werden im sparsamen Bildraten-Modus pausiert</string>
     <string name="settings_graphics_aa_summary_thermal">TAA und MSAA sind pausiert, solange der Überhitzungsschutz aktiv ist</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Pausiert bei aktivem Energiesparmodus, um den Akku zu schonen</string>
@@ -2543,6 +2551,11 @@
     <string name="settings_graphics_adaptive_exposure_summary_off">Aus — hält die Kamerabelichtung fest auf der aktuellen Umgebung</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Passt die Kamerabelichtung sanft zwischen hellen Außenbereichen und schattigen Innenräumen an</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">Pausiert bei aktivem Überhitzungsschutz, um die GPU-Wärme zu senken</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">Bei aktivem Energiesparmodus pausiert, um GPU-Bandbreite zu sparen.</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">Auf leistungsschwächeren Geräten deaktiviert, um die GPU-Speicherbandbreite einzuhalten.</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">Im Sparmodus des Frame-Governors pausiert, um gleichmäßige Frametimes zu schützen.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">Bei aktivem Überhitzungsschutz pausiert, um GPU-Wärme zu reduzieren.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">Während der thermischen Vorstufe auf 4x begrenzt, um die GPU-Temperatur stabil zu halten.</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Wie Welt</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Begrenzt die Sichtweite für entfernte Avatare und ihre Anhänge, ohne die Weltsichtweite zu verringern. Ihr eigener Avatar bleibt immer sichtbar.</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">Weltsichtweite, Frame-Regler oder RLVa begrenzen derzeit die aktive Sichtweite entfernter Avatare.</string>
@@ -2579,6 +2592,7 @@
     <string name="settings_graphics_badge_high_end_tier">High-End-Stufe</string>
     <string name="settings_graphics_badge_low_battery">Akku niedrig</string>
     <string name="settings_graphics_badge_thermal_limit">Thermisches Limit</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">Thermische Vorstufe</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Vom Android-Spielmodus (Akku) verwaltet</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Vom System-Energiesparmodus verwaltet</string>
     <string name="settings_graphics_bloom_strength_summary_on">Passt die Bloom-Intensität in OpenGL ES &amp; Filament an</string>
@@ -2587,6 +2601,7 @@
     <string name="settings_graphics_dynamic_res_summary_off">Aus — rendert immer in nativer Bildschirmauflösung</string>
     <string name="settings_graphics_dynamic_res_summary_on">Passt die GPU-Renderskalierung in anspruchsvollen Szenen automatisch für flüssige FPS an</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Vom Überhitzungsschutz verwaltet — 3D-Renderskalierung reduziert, um die Gerätetemperatur sicher zu halten</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">Während der thermischen Vorstufe automatisch aktiv (auf %1$d%% Skalierung begrenzt), um Temperaturen stabil zu halten</string>
     <plurals name="settings_graphics_effects_budget_summary_battery_saver">
         <item quantity="one">Bei aktivem Energiesparmodus auf %1$s (%2$d lokales Licht) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
         <item quantity="other">Bei aktivem Energiesparmodus auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
@@ -3204,6 +3219,8 @@
     <string name="social_profile_display_name_empty_error">Der Anzeigename kann nicht leer sein.</string>
     <string name="social_profile_display_name_input_label">Name des Displays (%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">Der Anzeigename kann keine Zeilenumbrüche oder Steuerzeichen enthalten.</string>
+    <string name="social_profile_display_name_reset">Zurücksetzen</string>
+    <string name="social_profile_display_name_resetting">Wird zurückgesetzt…</string>
     <string name="social_profile_display_name_save">Name des Updates</string>
     <string name="social_profile_display_name_saving">Aktualisieren…</string>
     <string name="social_profile_display_name_too_long_error">Der Anzeigename muss 31 Zeichen oder weniger betragen.</string>
@@ -3444,6 +3461,8 @@
     <string name="social_rlva_hub_title">RLVa-Sicherheitszentrale</string>
     <string name="social_rlva_last_blocked_preview">Zuletzt blockiert: %1$s von %2$s</string>
     <string name="social_rlva_log_clear">Protokoll leeren</string>
+    <string name="social_rlva_log_clear_confirm_message">Dadurch werden alle aufgezeichneten RLVa-Befehlsprotokolleinträge dieser Sitzung dauerhaft entfernt.</string>
+    <string name="social_rlva_log_clear_confirm_title">RLVa-Befehlsprotokoll leeren?</string>
     <string name="social_rlva_log_empty">In dieser Sitzung wurden noch keine RLVa-Befehle protokolliert.</string>
     <string name="social_rlva_log_owner_trusted">Besitzer vertraut</string>
     <string name="social_rlva_log_status_applied">Angewendet</string>

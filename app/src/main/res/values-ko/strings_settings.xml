@@ -1304,6 +1304,7 @@
     <string name="sound_ui_copy_uuid_cd">소리 UUID 복사</string>
     <string name="sound_ui_event_alert">월드 알림</string>
     <string name="sound_ui_event_chat_message">채팅 메시지</string>
+    <string name="sound_ui_event_chat_typing">주변 채팅 입력</string>
     <string name="sound_ui_event_conference_chat_message">컨퍼런스 채팅</string>
     <string name="sound_ui_event_friend_offline">친구 오프라인</string>
     <string name="sound_ui_event_friend_online">친구 온라인</string>

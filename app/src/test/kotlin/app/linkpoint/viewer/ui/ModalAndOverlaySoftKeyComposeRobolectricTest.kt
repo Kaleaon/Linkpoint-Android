@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import android.view.KeyEvent
+import android.view.View
+import android.webkit.WebView
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -21,12 +23,15 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -99,9 +104,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ModalAndOverlaySoftKeyComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -121,6 +128,12 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         keypadMode: KeypadModeState = activeKeypadMode,
         content: @Composable () -> Unit,
     ) {
+        val inputModeManager = LocalInputModeManager.current
+        LaunchedEffect(keypadMode.isKeypadActive) {
+            if (keypadMode.isKeypadActive) {
+                inputModeManager.requestInputMode(InputMode.Keyboard)
+            }
+        }
         CompositionLocalProvider(
             LocalKeypadMode provides keypadMode,
             LocalSoftKeyRegistry provides softKeyHost,
@@ -141,7 +154,6 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         var showOverlay by mutableStateOf(true)
         var screenRightInvoked = 0
         var overlayDismissed = 0
-
         composeRule.setContent {
             KeypadTestShell(softKeyHost = softKeyHost) {
                 RegisterSoftKeys(
@@ -169,15 +181,12 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
                 }
             }
         }
-
         val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("modal_soft_key_right").assertTextEquals("Close")
-
         val _ = composeRule.onNodeWithTag("test_overlay_header").performKeyPress(
             ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
         )
         composeRule.waitForIdle()
-
         assertEquals(1, overlayDismissed)
         assertEquals(0, screenRightInvoked)
         assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
@@ -191,7 +200,6 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         var showDialog by mutableStateOf(true)
         var screenRightInvoked = 0
         var dialogDismissed = 0
-
         composeRule.setContent {
             KeypadTestShell(softKeyHost = softKeyHost) {
                 RegisterSoftKeys(
@@ -212,15 +220,12 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
                 }
             }
         }
-
         val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("modal_soft_key_right").assertTextEquals("Close")
-
         composeRule.runOnUiThread {
             assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
         }
         composeRule.waitForIdle()
-
         assertEquals(1, dialogDismissed)
         assertEquals(0, screenRightInvoked)
         assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
@@ -232,7 +237,6 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         RuntimeEnvironment.setQualifiers("w320dp-h533dp")
         val softKeyHost = SoftKeyHost()
         var keypadMode by mutableStateOf(activeKeypadMode)
-
         composeRule.setContent {
             KeypadTestShell(softKeyHost = softKeyHost, keypadMode = keypadMode) {
                 ThemedDialog(
@@ -243,10 +247,8 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
                 }
             }
         }
-
         val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("modal_soft_key_right").assertTextEquals("Close")
-
         composeRule.runOnUiThread {
             keypadMode = KeypadModeState.INACTIVE
         }
@@ -2433,6 +2435,117 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
             ),
         )
         assertEquals(1, leftInvoked)
+    }
+
+    @Test
+    fun webViewFocusSuppressesNonOptInSoftKeysWhileAllowingOptInRightInDispatchHelpers() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val worldInput = WorldInputController(InputConfig.DEFAULT)
+        val softKeyHost = SoftKeyHost(
+            isInterceptBlocked = { worldInput.captureListener != null },
+            isExternalTextInputFocused = { worldInput.textInputFocused },
+            externalTextInputFocusedFlowProvider = { worldInput.textInputFocusedState },
+        )
+        var leftInvoked = 0
+        var rightInvoked = 0
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "webview_modal",
+                left = SoftKeyAction("Options") { leftInvoked++ },
+                right = SoftKeyAction("Close", allowDuringTextInput = true) { rightInvoked++ },
+            ),
+        )
+
+        val focusedWebView = object : WebView(app) {
+            override fun onCheckIsTextEditor(): Boolean = false
+
+            override fun findFocus(): View = this
+        }
+        val composeContainer = object : View(app) {
+            override fun findFocus(): View = focusedWebView
+        }
+        val plainView = object : View(app) {
+            override fun onCheckIsTextEditor(): Boolean = false
+
+            override fun findFocus(): View = this
+        }
+
+        // Activity-level dispatchSoftKeyIfEligible treats focused WebView as a text editor even
+        // when WebView.onCheckIsTextEditor() returns false and no IME or focus lease is active.
+        assertFalse(
+            dispatchSoftKeyIfEligible(
+                event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT),
+                softKeyHost = softKeyHost,
+                worldInput = worldInput,
+                currentFocus = focusedWebView,
+                isImeVisible = false,
+            ),
+        )
+        assertFalse(
+            dispatchSoftKeyIfEligible(
+                event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU),
+                softKeyHost = softKeyHost,
+                worldInput = worldInput,
+                currentFocus = focusedWebView,
+                isImeVisible = false,
+            ),
+        )
+        assertTrue(
+            dispatchSoftKeyIfEligible(
+                event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT),
+                softKeyHost = softKeyHost,
+                worldInput = worldInput,
+                currentFocus = focusedWebView,
+                isImeVisible = false,
+            ),
+        )
+        assertEquals(0, leftInvoked)
+        assertEquals(1, rightInvoked)
+
+        // Compose-level dispatchComposeKeyEvent resolves focusedView.findFocus() and blocks
+        // non-opt-in soft keys while still allowing allowDuringTextInput = true right-soft-key.
+        assertFalse(
+            softKeyHost.dispatchComposeKeyEvent(
+                event = ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
+                focusedView = composeContainer,
+                isImeVisible = false,
+            ),
+        )
+        assertFalse(
+            softKeyHost.dispatchComposeKeyEvent(
+                event = ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU)),
+                focusedView = composeContainer,
+                isImeVisible = false,
+            ),
+        )
+        assertTrue(
+            softKeyHost.dispatchComposeKeyEvent(
+                event = ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+                focusedView = composeContainer,
+                isImeVisible = false,
+            ),
+        )
+        assertEquals(0, leftInvoked)
+        assertEquals(2, rightInvoked)
+
+        // Non-editor, non-WebView focus still dispatches default left soft key normally.
+        assertTrue(
+            dispatchSoftKeyIfEligible(
+                event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT),
+                softKeyHost = softKeyHost,
+                worldInput = worldInput,
+                currentFocus = plainView,
+                isImeVisible = false,
+            ),
+        )
+        assertTrue(
+            softKeyHost.dispatchComposeKeyEvent(
+                event = ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
+                focusedView = plainView,
+                isImeVisible = false,
+            ),
+        )
+        assertEquals(2, leftInvoked)
     }
 
     @Test

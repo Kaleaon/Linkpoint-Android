@@ -262,6 +262,40 @@ private fun resolveRawToolPanelBorder(
     else -> defaultBorder
 }
 
+private fun resolveEffectiveToolPanelBorder(
+    suppressOuterBorder: Boolean,
+    pack: LayoutPack,
+    nestedInFrostedHost: Boolean,
+    nestedInAeroGlossHost: Boolean,
+    nestedInsetContainerColor: Color?,
+    resolvedLook: ResolvedLook,
+    colorScheme: ColorScheme,
+    isLight: Boolean,
+    defaultBorder: BorderStroke?,
+    glassEnabled: Boolean,
+    inFrostedHost: Boolean,
+    inAeroGlossHost: Boolean,
+): BorderStroke? {
+    if (suppressOuterBorder) return null
+    val rawPanelBorder = resolveRawToolPanelBorder(
+        nestedInFrostedHost = nestedInFrostedHost,
+        nestedInAeroGlossHost = nestedInAeroGlossHost,
+        nestedInsetContainerColor = nestedInsetContainerColor,
+        resolvedLook = resolvedLook,
+        colorScheme = colorScheme,
+        isLight = isLight,
+        defaultBorder = defaultBorder,
+    )
+    return resolveChromeSurfaceBorder(
+        pack = pack,
+        border = rawPanelBorder,
+        glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
+        inFrostedHost = inFrostedHost,
+        inAeroGlossHost = inAeroGlossHost,
+    )
+}
+
 val LocalEmbeddedInFloater = compositionLocalOf { false }
 
 /**
@@ -307,6 +341,7 @@ fun ThemedToolPanel(
     widthPolicy: PanelContentWidthPolicy = PanelContentWidthPolicy.READING,
     stargateChevronIndex: Int? = null,
     stargateChevronTestTag: String = "tool_panel_stargate_chevron_accent",
+    suppressOuterBorder: Boolean = false,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -373,7 +408,11 @@ fun ThemedToolPanel(
         }
     }
 
-    val rawPanelBorder = resolveRawToolPanelBorder(
+    // Split-pane hosts (e.g. Swiss NonWorldDetailSidePane) suppress the panel's outer border and
+    // rim so the scaffold divider acts as the sole hairline rule.
+    val effectiveBorder = resolveEffectiveToolPanelBorder(
+        suppressOuterBorder = suppressOuterBorder,
+        pack = pack,
         nestedInFrostedHost = nestedInFrostedHost,
         nestedInAeroGlossHost = nestedInAeroGlossHost,
         nestedInsetContainerColor = nestedInsetContainerColor,
@@ -381,12 +420,7 @@ fun ThemedToolPanel(
         colorScheme = cs,
         isLight = lp.isLight,
         defaultBorder = style.border,
-    )
-    val effectiveBorder = resolveChromeSurfaceBorder(
-        pack = pack,
-        border = rawPanelBorder,
         glassEnabled = glassEnabled,
-        highContrast = resolvedLook.highContrast,
         inFrostedHost = inFrostedHost,
         inAeroGlossHost = inAeroGlossHost,
     )
@@ -448,7 +482,7 @@ fun ThemedToolPanel(
             colorScheme = cs,
             glassAlpha = 0.82f,
             containerColorOverride = effectiveContainerColor.takeIf { porcelainOwnsFill },
-            drawRim = effectiveBorder == null,
+            drawRim = !suppressOuterBorder && effectiveBorder == null,
             glassEnabled = glassEnabled,
             topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
             frameContainerColor = resolvedLook.panelSurface,
@@ -597,10 +631,10 @@ fun ThemedToolPanel(
                 }
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedToolPanelFooterDivider(
-                        divider = style.divider,
-                        navChrome = pack.navChrome,
                         style = style,
-                        colorScheme = cs,
+                        navChrome = pack.navChrome,
+                        accentColor = accentColor,
+                        containerColor = effectiveContainerColor,
                     )
                     Box(
                         modifier = Modifier.fillMaxWidth(),
@@ -903,12 +937,14 @@ fun ThemedToolPanel(
 
 @Composable
 private fun ThemedToolPanelFooterDivider(
-    divider: PanelDividerStyle,
-    navChrome: NavChrome,
     style: PanelChromeStyle,
-    colorScheme: androidx.compose.material3.ColorScheme,
+    navChrome: NavChrome,
+    accentColor: Color,
+    containerColor: Color,
 ) {
-    when (val footerDivider = resolveToolPanelFooterDivider(divider, navChrome)) {
+    val colorScheme = MaterialTheme.colorScheme
+    val resolvedLook = LocalLinkpointLook.current
+    when (val footerDivider = resolveToolPanelFooterDivider(style.divider, navChrome)) {
         ToolChromeFooterDivider.None -> Unit
 
         ToolChromeFooterDivider.ArtDecoRule -> {
@@ -918,6 +954,20 @@ private fun ThemedToolPanelFooterDivider(
                 fallbackAccent = dividerInputs.fallbackAccent,
                 showSteppedTicks = true,
                 surfaceBackground = dividerInputs.surfaceBackground,
+            )
+        }
+
+        ToolChromeFooterDivider.StargateRule -> {
+            val surfaceBackground = (
+                containerColor.takeIf { it != Color.Unspecified && it.alpha > 0f }
+                    ?: resolvedLook.panelSurface.takeIf { it != Color.Unspecified && it.alpha > 0f }
+                    ?: colorScheme.surfaceContainerLow
+                ).copy(alpha = 1f)
+            StargateTacticalFooterRule(
+                modifier = Modifier.testTag("tool_panel_footer_divider"),
+                accentColor = accentColor,
+                surfaceBackground = surfaceBackground,
+                highContrast = resolvedLook.highContrast,
             )
         }
 

@@ -695,6 +695,11 @@ internal fun ViewerHost.clearAllAvatarMarkColorsImpl() {
     avatarMarkColors.value = emptyMap()
 }
 
+internal fun ViewerHost.restoreAvatarMarkColorsImpl(snapshot: Map<UUID, MiniMapMarkColor>) {
+    if (snapshot.isEmpty()) return
+    avatarMarkColors.value = snapshot + avatarMarkColors.value
+}
+
 private class RecentPeopleLifecycleState {
     var hydratedAccountScope: String? = null
     var hydratingAccountScope: String? = null

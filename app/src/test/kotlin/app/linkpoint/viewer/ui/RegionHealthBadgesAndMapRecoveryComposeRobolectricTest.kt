@@ -78,6 +78,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RegionHealthBadgesAndMapRecoveryComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -505,7 +506,6 @@ class RegionHealthBadgesAndMapRecoveryComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun regionHealthBadgeStatusDotUsesSquareCornersInArtDecoAndCircularInLiquidGlass() {
         val outerBackdrop = Color(0xFFFF00FF)
         var activePack by mutableStateOf(LayoutPacks.RULE_RAIL)

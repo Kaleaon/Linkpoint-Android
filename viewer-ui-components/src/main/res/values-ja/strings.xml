@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">コントロールを操作中です。矢印キーで調整し、戻るキーで終了します。</string>
     <string name="account_scope_grid_subtitle">%1$s · 変更はこのアカウントにのみ適用されます</string>
     <string name="account_scope_reset_action">このアカウントをリセット</string>
+    <string name="account_scope_reset_confirm_action">リセット</string>
+    <string name="account_scope_reset_confirm_message">%2$s 上の %1$s の設定をデフォルトに戻しますか？この端末の他のアカウントには影響しません。</string>
+    <string name="account_scope_reset_confirm_title">アカウント設定をリセットしますか？</string>
     <string name="account_scope_saved_for">%1$s 用に保存</string>
     <string name="alpha_body_map_action_next_zone">次の部位</string>
     <string name="alpha_body_map_action_previous_zone">前の部位</string>
@@ -537,6 +540,9 @@
     <string name="buy_linden_configure_billing">請求設定を開く</string>
     <string name="buy_linden_confirm_cta">今すぐ %1$s を購入</string>
     <string name="buy_linden_current_balance_label">現在の残高</string>
+    <string name="buy_linden_error_purchase_failed">通貨の購入に失敗しました。</string>
+    <string name="buy_linden_error_quote_failed">リアルタイム見積もりを取得できませんでした。</string>
+    <string name="buy_linden_error_service_unavailable">通貨サービスを利用できません。</string>
     <string name="buy_linden_estimated_cost_label">見積もり金額</string>
     <string name="buy_linden_exact_chip">不足分ちょうど (%1$s)</string>
     <string name="buy_linden_fetching_quote">見積もりを取得中…</string>
@@ -1119,6 +1125,7 @@
     <string name="core_notice_rlva_flying_restricted">RLVa 制限が有効です：飛行は無効になっています</string>
     <string name="core_notice_rlva_gesture_restricted">ジェスチャーの再生は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_ground_sitting_restricted">地面に座る操作は RLVa 制限によりブロックされています。</string>
+    <string name="core_notice_rlva_location_restricted">RLVa 制限が有効です：位置情報アクションはブロックされています</string>
     <string name="core_notice_rlva_outfit_restricted">アウトフィットの変更は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa 制限が有効です：パブリックチャットはブロックされています</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">%1$s のレイヤー並べ替えは RLVa 制限によりブロックされています。</string>
@@ -2438,6 +2445,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">バッテリーセーバー有効時は TAA と MSAA を一時停止します</string>
     <string name="settings_graphics_aa_summary_constrained">制約端末では TAA と 4x MSAA は無効です。なし と FXAA は引き続き選択できます</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES は FXAA と 4x MSAA に対応しています（ES 2.0 は 4x MSAA のみ）。TAA には Filament PBR が必要です</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">OpenGL ES 3.0 では、SSAO、SSR、または被写界深度が有効な間、4x MSAA の代わりに FXAA を使用します</string>
     <string name="settings_graphics_aa_summary_governor_conserve">フレームガバナーが節約モードの間、TAA と MSAA は一時停止しています</string>
     <string name="settings_graphics_aa_summary_thermal">熱保護が有効な間、TAA と MSAA は一時停止します</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">バッテリーセーバー有効中は電池保護のため一時停止されます</string>
@@ -2447,6 +2455,11 @@
     <string name="settings_graphics_adaptive_exposure_summary_off">オフ — カメラの露出を現在の環境に固定します</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">明るい屋外と暗い屋内の間でカメラの露出を滑らかに調整します</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">熱保護有効中はGPUの発熱を抑えるため一時停止されます</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">バッテリーセーバー有効時はGPU帯域を抑えるため一時停止します。</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">制約のある端末ではGPUメモリ帯域内に収めるため無効になります。</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">フレームガバナーが節約モード中はフレーム間隔を守るため一時停止します。</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">熱保護の作動中はGPU発熱を抑えるため一時停止します。</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">熱ステップダウン中はGPU温度を安定させるため4xに制限されます。</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">ワールドに合わせる</string>
     <string name="settings_graphics_avatar_draw_distance_summary">ワールド描画距離を縮めずに遠方のアバターと装着品の描画距離を制限します。自分のアバターは常に表示されます。</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">ワールド描画距離、フレームガバナー、またはRLVaにより、現在リモートアバターの有効描画距離が制限されています。</string>
@@ -2483,6 +2496,7 @@
     <string name="settings_graphics_badge_high_end_tier">ハイエンド層</string>
     <string name="settings_graphics_badge_low_battery">電池低下</string>
     <string name="settings_graphics_badge_thermal_limit">熱制限</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">熱ステップダウン</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Android ゲームモード（バッテリー）によって管理されています</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">システムの省電力モードによって管理されています</string>
     <string name="settings_graphics_bloom_strength_summary_on">OpenGL ES と Filament のブルーム強度を調整します</string>
@@ -2491,6 +2505,7 @@
     <string name="settings_graphics_dynamic_res_summary_off">オフ — 常にネイティブ解像度で描画します</string>
     <string name="settings_graphics_dynamic_res_summary_on">負荷の高いシーンで GPU 描画スケールを自動調整し滑らかな FPS を維持します</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">熱保護により管理中 — 端末温度を安全に保つため 3D 描画スケールを縮小しています</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">熱ステップダウン中は自動的に有効になり（スケール上限 %1$d%%）、温度を安定させます</string>
     <plurals name="settings_graphics_effects_budget_summary_battery_saver">
         <item quantity="other">バッテリーセーバー有効時は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</item>
     </plurals>
@@ -3077,6 +3092,8 @@
     <string name="social_profile_display_name_empty_error">表示名が空にすることはできません。</string>
     <string name="social_profile_display_name_input_label">表示名(%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">表示名には改行や文字の制御は含まれません。</string>
+    <string name="social_profile_display_name_reset">リセット</string>
+    <string name="social_profile_display_name_resetting">リセット中…</string>
     <string name="social_profile_display_name_save">更新名</string>
     <string name="social_profile_display_name_saving">更新する…</string>
     <string name="social_profile_display_name_too_long_error">表示名は31文字以下です。</string>
@@ -3312,6 +3329,8 @@
     <string name="social_rlva_hub_title">RLVa セーフティハブ</string>
     <string name="social_rlva_last_blocked_preview">最近のブロック: %2$s からの %1$s</string>
     <string name="social_rlva_log_clear">ログをクリア</string>
+    <string name="social_rlva_log_clear_confirm_message">このセッションで記録されたすべての RLVa コマンド監査エントリが完全に削除されます。</string>
+    <string name="social_rlva_log_clear_confirm_title">RLVa コマンドログを消去しますか？</string>
     <string name="social_rlva_log_empty">このセッションで記録された RLVa コマンドはまだありません。</string>
     <string name="social_rlva_log_owner_trusted">信頼済み所有者</string>
     <string name="social_rlva_log_status_applied">適用済み</string>

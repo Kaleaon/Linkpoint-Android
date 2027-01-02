@@ -657,6 +657,13 @@
     <string name="settings_chat_translation_title">端末内チャット翻訳</string>
     <string name="settings_chat_translation_wifi_only_summary">モバイル回線や従量制接続でオフライン翻訳モデル（約30 MB）をダウンロードする前に確認します</string>
     <string name="settings_chat_translation_wifi_only_title">Wi-Fiのみで言語パックをダウンロード</string>
+    <string name="settings_chat_typing_sound_customize">カスタマイズ</string>
+    <string name="settings_chat_typing_sound_preview">試聴</string>
+    <string name="settings_chat_typing_sound_status_custom">入力音: カスタムサウンド</string>
+    <string name="settings_chat_typing_sound_status_default">入力音: デフォルトチャイム</string>
+    <string name="settings_chat_typing_sound_summary_off">オフ — 近くの住人がローカルチャットで入力を始めても音を再生しません</string>
+    <string name="settings_chat_typing_sound_summary_on">オン — 近くの住人がローカルチャットで入力を始めると控えめな音を再生します</string>
+    <string name="settings_chat_typing_sound_title">近くのチャットの入力音を再生</string>
     <string name="settings_clear_history_cancel">キャンセル</string>
     <string name="settings_clear_history_cat_chat_logs">チャットと IM ログ</string>
     <string name="settings_clear_history_cat_linden_tx">Linden 取引履歴</string>
@@ -711,6 +718,13 @@
     <string name="settings_connection_open_cache_manager">高度なキャッシュマネージャーを開く</string>
     <string name="settings_connection_subtitle_reconnect_off">自動再接続オフ</string>
     <string name="settings_connection_subtitle_reconnect_on">自動再接続</string>
+    <string name="settings_connection_web_browser_in_app_all">アプリ内（すべてのリンク）</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">アプリ内（SLリンク）</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">3Dビューアーを維持したまま、アプリ内タブでウェブリンクを開きます。</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">Second Lifeとグリッドのリンクはアプリ内タブで開き、その他のリンクは外部ブラウザーを使用します。</string>
+    <string name="settings_connection_web_browser_summary_system">すべてのウェブリンクを既定の外部ブラウザーアプリで開きます。</string>
+    <string name="settings_connection_web_browser_system">外部ブラウザー</string>
+    <string name="settings_connection_web_browser_title">ウェブブラウザー</string>
     <string name="settings_controller_action_short_crouch_fly_down">しゃがむ / 下降</string>
     <string name="settings_controller_action_short_focus_chat">ローカルチャット</string>
     <string name="settings_controller_action_short_interact_reticle">インタラクト</string>
@@ -913,6 +927,7 @@
     <string name="settings_graphics_openxr_stereo_summary_active">ランタイム: %1$s · 有効 (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">両眼描画による GPU 負荷を抑えるため、バッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_openxr_stereo_summary_constrained">両眼描画による GPU 負荷を避けるため、制約のあるデバイスでは無効です</string>
+    <string name="settings_graphics_openxr_stereo_summary_governor_conserve">両眼描画による GPU 負荷を抑えるため、フレームガバナーが節約モードの間は一時停止しています</string>
     <string name="settings_graphics_openxr_stereo_summary_off">ランタイム: %1$s · オフ</string>
     <string name="settings_graphics_openxr_stereo_summary_thermal">GPU の発熱を抑えるため、熱保護が有効な間は一時停止しています</string>
     <string name="settings_graphics_pbr_materials_title">PBRマテリアルと地形</string>
@@ -1033,6 +1048,8 @@
     <string name="settings_keyword_alerts_negative_placeholder">プレゼント, 抽選, 登録</string>
     <string name="settings_keyword_alerts_preview_body">やあ Kalea、広場でライブ音楽イベントが5分後に始まるよ！</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
+    <string name="settings_keyword_alerts_reset_confirm_message">%2$s 上の %1$s のキーワード通知リストを消去し、通知設定をデフォルトに戻しますか？</string>
+    <string name="settings_keyword_alerts_reset_confirm_title">キーワード通知をリセットしますか？</string>
     <string name="settings_keyword_alerts_subtitle">メンションを強調表示しミュート中チャンネルでも通知</string>
     <string name="settings_keyword_alerts_title">キーワード通知</string>
     <string name="settings_keyword_alerts_watch_channels_label">監視するチャンネル</string>
@@ -1237,6 +1254,8 @@
     <string name="settings_rlva_mode_trusted_owners_desc">自分のオブジェクトおよび下記の信頼できる住人からのRLVa @コマンドを許可します。</string>
     <string name="settings_rlva_owner_verification_title">コマンド オーナー 検証</string>
     <string name="settings_rlva_remove_trusted_owner_cd">信頼できる所有者%1$sを削除します</string>
+    <string name="settings_rlva_reset_confirm_message">%2$s 上の %1$s の RLVa ルール、信頼ポリシー、信頼済みオーナーをデフォルトに戻しますか？</string>
+    <string name="settings_rlva_reset_confirm_title">RLVa 設定をリセットしますか？</string>
     <string name="settings_rlva_trusted_owner_empty">信頼できる所有者はまだ追加されていません。上で住人を検索するかアバターUUIDを貼り付けてオブジェクトを許可してください。</string>
     <string name="settings_rlva_trusted_owner_invalid">リストから住人を選択するか、有効なゼロ以外のUUIDを入力してください。</string>
     <string name="settings_rlva_trusted_owner_removed_snackbar">RLVaの信頼できる所有者から%1$sを削除しました</string>
@@ -1257,7 +1276,7 @@
     <string name="settings_search_keywords_chat_ai">チャット ai 要約 スマートリプライ aicore 端末内</string>
     <string name="settings_search_keywords_chat_behavior">チャット 動作 入力 音声入力 タイピング アニメーション インジケーター 吹き出し 頭上 自動置換 コマンド ポーズ ooc 色 テキストカラー タイムスタンプ スパム対策 colors text colors</string>
     <string name="settings_search_keywords_chat_translation">チャット 翻訳 オフライン 言語パック</string>
-    <string name="settings_search_keywords_connection">接続 再接続 バッテリー バックグラウンド ネットワーク 無線 帯域幅 キャッシュ アラーム bandwidth cache alarms</string>
+    <string name="settings_search_keywords_connection">接続 再接続 バッテリー バックグラウンド ネットワーク 無線 帯域幅 キャッシュ アラーム bandwidth cache alarms ブラウザー ウェブ リンク 外部</string>
     <string name="settings_search_keywords_controls">操作 入力 ゲームパッド コントローラー キーボード 触覚 振動</string>
     <string name="settings_search_keywords_diagnostics">開発者 診断 バグ 不具合 レポート ログ クラッシュ パフォーマンス モニター</string>
     <string name="settings_search_keywords_display_accessibility">表示 アクセシビリティ 密度 コンパクト 大きな文字 フローティング デスクトップ 視差効果 動きを減らす 文字サイズ</string>
@@ -1383,6 +1402,9 @@
     <string name="shell_bug_report_crash_announcement">前回のセッションのクラッシュを検出しました: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">クラッシュを検出 — バグレポートを送信</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">カスタム .mat シェーダーは、ネイティブのオンデバイスをモバイル OpenGL ES .filamat バイナリとキャッシュの永続化にコンパイルします。</string>
+    <string name="shell_bug_report_delete_confirm_action">削除</string>
+    <string name="shell_bug_report_delete_confirm_message">この端末から「%1$s」を完全に削除しますか？この操作は元に戻せません。</string>
+    <string name="shell_bug_report_delete_confirm_title">保存済みのバグレポートを削除しますか？</string>
     <string name="shell_bug_report_delete_report_cd">レポートを削除</string>
     <string name="shell_bug_report_detail_3d_scene_report">3D シーンレポート</string>
     <string name="shell_bug_report_detail_stack_trace">スタックトレース</string>
@@ -1543,6 +1565,7 @@
     <string name="shell_help_hypergrid_passport_pin_cd">%1$s をピン留め</string>
     <string name="shell_help_hypergrid_passport_pinned_badge">ピン留め済み</string>
     <string name="shell_help_hypergrid_passport_remove_cd">%1$s を削除</string>
+    <string name="shell_help_hypergrid_passport_removed_undo">Hypergrid パスポートから %1$s を削除しました</string>
     <string name="shell_help_hypergrid_passport_reset">パスポートをリセット</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_action">リセット</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_message">このアカウントに記録されたすべての Hypergrid パスポートスタンプを削除しますか？</string>
@@ -1619,6 +1642,7 @@
     <string name="shell_login_handoff_banner_local">ハンドオフ準備完了 — サインインすると、同じ Wi-Fi 上の別端末へ先に安全なログアウトを要求します。</string>
     <string name="shell_login_handoff_banner_region">%1$s へのハンドオフを続行します（%2$s タブ）。</string>
     <string name="shell_login_handoff_banner_tab">ハンドオフを続行します（%1$s タブ）。</string>
+    <string name="shell_login_hide_options">サインインオプションを隠す</string>
     <string name="shell_login_hide_password_cd">パスワードを非表示</string>
     <string name="shell_login_idle_status_last_session">前回: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">有効な http:// または https:// のログインURIを入力してください</string>
@@ -1638,6 +1662,7 @@
     <string name="shell_login_mfa_required_label">認証コード（必須）</string>
     <string name="shell_login_mfa_wait_next_code">認証アプリで次の6桁コードが表示されるのを待ってから再試行してください。</string>
     <string name="shell_login_mode_grid">グリッドログイン</string>
+    <string name="shell_login_more_options">その他のサインインオプション</string>
     <string name="shell_login_need_help_logging_in">ログインヘルプが必要ですか?</string>
     <string name="shell_login_offline_build_studio">オフラインビルドスタジオ</string>
     <string name="shell_login_password_not_saved_disclosure">パスワードはグリッドのログインサービスにのみ送信され、このデバイスには保存されません。</string>

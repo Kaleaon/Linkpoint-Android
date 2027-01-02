@@ -467,6 +467,13 @@
     <string name="experiences_unsupported_title">Experiências não compatíveis nesta grade</string>
     <string name="experiences_view_allowed">Mostrar permitidas</string>
     <string name="experiences_view_blocked">Mostrar bloqueadas</string>
+    <string name="grid_search_web_category_all">Tudo</string>
+    <string name="grid_search_web_category_land">Terrenos</string>
+    <string name="grid_search_web_empty_body">%1$s não publica um URL de pesquisa na Web. Mude para Lugares para pesquisar no diretório da grade.</string>
+    <string name="grid_search_web_empty_title">Sem pesquisa na Web</string>
+    <string name="grid_search_web_input_placeholder">Pesquisar em %1$s…</string>
+    <string name="grid_search_web_reload_cd">Recarregar pesquisa na Web</string>
+    <string name="grid_search_web_webview_cd">Pesquisa na Web de %1$s</string>
     <string name="hop_itinerary_cross_grid_body">%1$s aponta para %2$s, diferente da sua grade ativa (%3$s). Teleportar mesmo assim?</string>
     <string name="hop_itinerary_cross_grid_confirm">Teleportar mesmo assim</string>
     <string name="hop_itinerary_cross_grid_title">Aviso de parada em outra grade</string>
@@ -867,6 +874,7 @@
     <string name="phototools_scene_preset_skip_battery">Economia de bateria</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Câmera indisponível</string>
     <string name="phototools_scene_preset_skip_gles2">Limite GLES 2</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">Modo Econômico</string>
     <string name="phototools_scene_preset_skip_inventory">Ativo EEP indisponível</string>
     <string name="phototools_scene_preset_skip_not_saved">Não salvo</string>
     <string name="phototools_scene_preset_skip_rlva">Bloqueado por RLVa</string>

@@ -679,6 +679,8 @@
     <string name="social_presence_non_friends_auto_reply_label">비친구 자동 응답</string>
     <string name="social_presence_non_friends_auto_response_summary">친구 목록에 없는 주민의 실시간 IM에 자동으로 답장합니다</string>
     <string name="social_presence_non_friends_auto_response_title">비친구에게 자동 응답</string>
+    <string name="social_presence_reset_confirm_message">%2$s의 %1$s 자리 비움 및 다른 용무 중 자동 응답과 상태 규칙을 기본값으로 초기화할까요?</string>
+    <string name="social_presence_reset_confirm_title">상태 설정을 초기화할까요?</string>
     <string name="social_presence_standalone_auto_reply_label">단독 자동 응답</string>
     <string name="social_presence_standalone_auto_response_summary">온라인 상태를 유지하면서 실시간 IM에 자동으로 답장합니다</string>
     <string name="social_presence_status_chip_action">접속 상태 %1$s. 탭하여 변경하세요.</string>
@@ -949,7 +951,9 @@
     </plurals>
     <string name="world_chat_toast_open_history_action">최근 로컬 채팅 열기</string>
     <string name="world_minimap_about_land">토지 정보</string>
+    <string name="world_minimap_action_inspect_crosshair">조준점의 토지 살펴보기</string>
     <string name="world_minimap_action_inspect_target">%1$s 살펴보기</string>
+    <string name="world_minimap_action_open_pin">핀 %1$s 열기</string>
     <string name="world_minimap_action_teleport_center">지역 중심으로 텔레포트</string>
     <string name="world_minimap_action_teleport_target">%1$s에게 텔레포트</string>
     <string name="world_minimap_action_walk_center">지역 중심으로 걷기</string>
@@ -964,6 +968,9 @@
     <string name="world_minimap_callout_walk">걷기</string>
     <string name="world_minimap_chat_rings">채팅 거리 링</string>
     <string name="world_minimap_clear_all_marks">모든 표시 지우기</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="other">아바타 표시 %1$d개를 지웠습니다</item>
+    </plurals>
     <string name="world_minimap_close_cd">미니맵 닫기</string>
     <string name="world_minimap_masked_resident_name">거주자</string>
     <string name="world_minimap_menu_cd">미니맵 옵션</string>
@@ -984,7 +991,12 @@
     <string name="world_minimap_show_objects">오브젝트 표시</string>
     <string name="world_minimap_show_parcels_for_sale">판매 중인 구획 표시</string>
     <string name="world_minimap_show_property_lines">토지 경계선 표시</string>
+    <string name="world_minimap_soft_key_inspect">살펴보기</string>
+    <string name="world_minimap_soft_key_open_pin">핀 열기</string>
     <string name="world_minimap_state_camera_up">카메라 위</string>
+    <string name="world_minimap_state_crosshair_coords">조준점 %1$d, %2$d</string>
+    <string name="world_minimap_state_crosshair_hidden">조준점 위치 숨김</string>
+    <string name="world_minimap_state_crosshair_pin">핀 %1$s</string>
     <string name="world_minimap_state_north_up">북쪽 위</string>
     <string name="world_minimap_state_with_waypoint">%1$s, 웨이포인트 %2$s</string>
     <string name="world_minimap_state_with_waypoint_active">%1$s, 웨이포인트 활성</string>

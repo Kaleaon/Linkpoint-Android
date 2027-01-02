@@ -276,7 +276,7 @@ internal fun resolveOffscreenPassBudgetCapImpl(
     if (budgetTier == OffscreenPassBudgetTier.CONSERVE || powerPolicy.isConstrained || gpuBackpressure) {
         return FilamentRenderPolicy.OFFSCREEN_PASS_BUDGET_CONSERVE_UNITS
     }
-    if (budgetTier == OffscreenPassBudgetTier.BALANCED || moderateLoad || deviceTier == DeviceTier.CONSTRAINED) {
+    if (budgetTier == OffscreenPassBudgetTier.BALANCED || moderateLoad || deviceTier == DeviceTier.CONSTRAINED || powerPolicy.thermalPreThrottle) {
         return FilamentRenderPolicy.OFFSCREEN_PASS_BUDGET_BALANCED_UNITS
     }
     return FilamentRenderPolicy.OFFSCREEN_PASS_BUDGET_FULL_UNITS
@@ -314,5 +314,6 @@ internal fun defaultOffscreenPassStarvationCeilingImpl(pass: OffscreenPassKind):
 
     OffscreenPassKind.LOCAL_PROBE,
     OffscreenPassKind.SKY_GGX_PREFILTER,
+    OffscreenPassKind.GOD_RAYS,
     -> FilamentRenderPolicy.OFFSCREEN_BACKGROUND_PASS_STARVATION_CEILING_FRAMES
 }

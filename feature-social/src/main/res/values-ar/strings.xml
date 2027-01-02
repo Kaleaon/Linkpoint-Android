@@ -834,6 +834,8 @@
     <string name="social_presence_non_friends_auto_reply_label">الرد التلقائي لغير الأصدقاء</string>
     <string name="social_presence_non_friends_auto_response_summary">الرد تلقائيًا على الرسائل الفورية المباشرة من المقيمين غير المدرجين في قائمة أصدقائك</string>
     <string name="social_presence_non_friends_auto_response_title">الرد التلقائي على غير الأصدقاء</string>
+    <string name="social_presence_reset_confirm_message">هل تريد إعادة تعيين الردود التلقائية لحالتَي الغياب والانشغال وقواعد التواجد إلى القيم الافتراضية للمستخدم %1$s على %2$s؟</string>
+    <string name="social_presence_reset_confirm_title">إعادة تعيين إعدادات التواجد؟</string>
     <string name="social_presence_standalone_auto_reply_label">الرد التلقائي المستقل</string>
     <string name="social_presence_standalone_auto_response_summary">الرد تلقائيًا على الرسائل الفورية المباشرة مع البقاء متصلاً</string>
     <string name="social_presence_status_chip_action">حالة الحضور %1$s. اضغط للتغيير.</string>
@@ -1149,7 +1151,9 @@
     </plurals>
     <string name="world_chat_toast_open_history_action">فتح الدردشة المحلية الأخيرة</string>
     <string name="world_minimap_about_land">حول الأرض</string>
+    <string name="world_minimap_action_inspect_crosshair">فحص قطعة الأرض عند المؤشر</string>
     <string name="world_minimap_action_inspect_target">فحص %1$s</string>
+    <string name="world_minimap_action_open_pin">فتح الدبوس %1$s</string>
     <string name="world_minimap_action_teleport_center">الانتقال الفوري إلى مركز المنطقة</string>
     <string name="world_minimap_action_teleport_target">الانتقال الفوري إلى %1$s</string>
     <string name="world_minimap_action_walk_center">المشي إلى مركز المنطقة</string>
@@ -1164,6 +1168,14 @@
     <string name="world_minimap_callout_walk">مشي</string>
     <string name="world_minimap_chat_rings">حلقات مسافة الدردشة</string>
     <string name="world_minimap_clear_all_marks">مسح جميع العلامات</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="zero">تم مسح %1$d علامة أفاتار</item>
+        <item quantity="one">تم مسح علامة أفاتار واحدة (%1$d)</item>
+        <item quantity="two">تم مسح علامتَي أفاتار (%1$d)</item>
+        <item quantity="few">تم مسح %1$d علامات أفاتار</item>
+        <item quantity="many">تم مسح %1$d علامة أفاتار</item>
+        <item quantity="other">تم مسح %1$d علامة أفاتار</item>
+    </plurals>
     <string name="world_minimap_close_cd">إغلاق الخريطة المصغرة</string>
     <string name="world_minimap_masked_resident_name">مقيم</string>
     <string name="world_minimap_menu_cd">خيارات الخريطة المصغّرة</string>
@@ -1184,7 +1196,12 @@
     <string name="world_minimap_show_objects">إظهار الكائنات</string>
     <string name="world_minimap_show_parcels_for_sale">إظهار الأراضي المعروضة للبيع</string>
     <string name="world_minimap_show_property_lines">إظهار حدود الملكية</string>
+    <string name="world_minimap_soft_key_inspect">فحص</string>
+    <string name="world_minimap_soft_key_open_pin">فتح الدبوس</string>
     <string name="world_minimap_state_camera_up">باتجاه الكاميرا</string>
+    <string name="world_minimap_state_crosshair_coords">المؤشر %1$d، %2$d</string>
+    <string name="world_minimap_state_crosshair_hidden">موقع المؤشر مخفي</string>
+    <string name="world_minimap_state_crosshair_pin">دبوس %1$s</string>
     <string name="world_minimap_state_north_up">الشمال في الأعلى</string>
     <string name="world_minimap_state_with_waypoint">%1$s، نقطة طريق %2$s</string>
     <string name="world_minimap_state_with_waypoint_active">%1$s، نقطة الطريق نشطة</string>

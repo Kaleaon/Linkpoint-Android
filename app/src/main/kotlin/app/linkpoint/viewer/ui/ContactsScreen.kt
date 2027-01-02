@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import android.content.ActivityNotFoundException
 import android.content.ClipData
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,7 +48,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.model.ConnectionState
@@ -584,16 +581,11 @@ internal fun ContactsScreen(
                             },
                             onOpenLink = { link ->
                                 // Only validated http(s) links are ever stored, so this cannot open anything else.
-                                val intent = Intent(
-                                    Intent.ACTION_VIEW,
-                                    checkNotNull(link.url).toUri(),
-                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                try {
-                                    ctx.startActivity(intent)
-                                } catch (_: ActivityNotFoundException) {
-                                    val msg = ctx.getString(R.string.contacts_open_link_failed)
-                                    val _ = scope.launch { val _ = snack.showSnackbar(msg) }
-                                } catch (_: SecurityException) {
+                                val _ = ExternalWebLinkDispatcher.openUrl(
+                                    context = ctx,
+                                    rawUrl = checkNotNull(link.url),
+                                    host = host,
+                                ).onFailure {
                                     val msg = ctx.getString(R.string.contacts_open_link_failed)
                                     val _ = scope.launch { val _ = snack.showSnackbar(msg) }
                                 }
@@ -769,7 +761,7 @@ private fun LazyListScope.contactsFriendsDirectorySections(
                     val blocked = contactUuid != null && contactUuid in mutedIds
                     val resolvedSet = ContactSets.resolve(contactSetState, contactUuid, isBlocked = blocked)
                     SavedContactRow(
-                        contact = c,
+                        c = c,
                         contactUuid = contactUuid,
                         blocked = blocked,
                         resolvedSet = resolvedSet,
@@ -986,7 +978,7 @@ private fun GridFriendContactRow(
 
 @Composable
 private fun SavedContactRow(
-    contact: Contact,
+    c: Contact,
     contactUuid: UUID?,
     blocked: Boolean,
     resolvedSet: ResolvedContactSetInfo,
@@ -1000,9 +992,9 @@ private fun SavedContactRow(
     val density = LocalLinkpointLook.current.densityTokens
     val hideName = privacyPolicy.hideNameFor(contactUuid)
     val displayName = if (hideName) {
-        RlvaPrivacyRedactor.redactResidentName(contact.name, privacyPolicy, avatarId = contactUuid)
+        RlvaPrivacyRedactor.redactResidentName(c.name, privacyPolicy, avatarId = contactUuid)
     } else {
-        resolvedSet.displayName(contact.name)
+        resolvedSet.displayName(c.name)
     }
     SafeListItem(
         headlineContent = {
@@ -1012,9 +1004,9 @@ private fun SavedContactRow(
             Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                 Text(
                     text = listOf(
-                        if (!hideName && resolvedSet.hasAlias) contact.name else null,
-                        contact.note.takeIf { it.isNotBlank() },
-                        contact.links.joinToString(", ") { it.label }.takeIf { it.isNotBlank() },
+                        if (!hideName && resolvedSet.hasAlias) c.name else null,
+                        c.note.takeIf { it.isNotBlank() },
+                        c.links.joinToString(", ") { it.label }.takeIf { it.isNotBlank() },
                     ).filterNotNull().joinToString(" · ").ifBlank {
                         stringResource(R.string.social_contacts_no_note_or_links)
                     },
@@ -1029,7 +1021,7 @@ private fun SavedContactRow(
                         for (set in resolvedSet.sets.take(3)) {
                             ContactSetBadge(
                                 set = set,
-                                modifier = Modifier.testTagForContactId("contact_set_badge", contact.id, set.id),
+                                modifier = Modifier.testTagForContactId("contact_set_badge", c.id, set.id),
                             )
                         }
                     }
@@ -1047,7 +1039,7 @@ private fun SavedContactRow(
                         onClick = { onSendIm(contactUuid) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTagForContactId("contact_im", contact.id),
+                            .testTagForContactId("contact_im", c.id),
                     ) {
                         Icon(
                             LinkpointIcons.Comms.Chat,
@@ -1061,7 +1053,7 @@ private fun SavedContactRow(
                         onClick = { onOpenProfile(contactUuid) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTagForContactId("contact_open_profile", contact.id),
+                            .testTagForContactId("contact_open_profile", c.id),
                     ) {
                         Icon(
                             LinkpointIcons.Avatar.Profile,
@@ -1076,7 +1068,7 @@ private fun SavedContactRow(
                     onClick = onEdit,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTagForContactId("contact_edit", contact.id),
+                        .testTagForContactId("contact_edit", c.id),
                 ) {
                     Icon(
                         LinkpointIcons.Action.Edit,
@@ -1090,7 +1082,7 @@ private fun SavedContactRow(
                     onClick = onDelete,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTagForContactId("contact_delete", contact.id),
+                        .testTagForContactId("contact_delete", c.id),
                 ) {
                     Icon(
                         LinkpointIcons.Action.Trash,
@@ -1114,7 +1106,7 @@ private fun SavedContactRow(
         horizontalSpacing = density.listSpacing,
         verticalSpacing = density.listSpacing,
     ) {
-        for (l in contact.links.filter { it.url != null }) {
+        for (l in c.links.filter { it.url != null }) {
             ThemedChip(
                 onClick = { onOpenLink(l) },
                 label = { Text(l.label) },

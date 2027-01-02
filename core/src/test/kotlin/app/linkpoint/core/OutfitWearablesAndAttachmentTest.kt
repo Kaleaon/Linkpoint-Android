@@ -7,6 +7,7 @@ import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.inventory.UdpInventoryPacketSender
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.CofSyncFailureKind
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -3241,6 +3242,9 @@ class OutfitWearablesAndAttachmentTest {
     fun wearOutfitFolderReplaceSkipsDestructiveRemovalAndReportsErrorWhenCofRetryFails(): Unit = runBlocking {
         val newJacketId = UUID.fromString("10000000-0000-4000-8000-000000000626")
         val newJacketAssetId = UUID.fromString("20000000-0000-4000-8000-000000000626")
+        val existingAttachmentId = UUID.fromString("10000000-0000-4000-8000-000000000627")
+        val existingGestureId = UUID.fromString("10000000-0000-4000-8000-000000000628")
+        val existingGestureAssetId = UUID.fromString("20000000-0000-4000-8000-000000000628")
 
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
@@ -3306,26 +3310,95 @@ class OutfitWearablesAndAttachmentTest {
             try {
                 val session = createTestViewerSession(http, scope)
                 val notices = session.notices.recordIn(scope)
-                session.connect(buildLogin(sim))
+                session.connect(
+                    buildLogin(sim).copy(
+                        activeGestures = listOf(existingGestureId to existingGestureAssetId),
+                    ),
+                )
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
                 sim.inject(
                     buildAgentWearablesUpdatePacket(
                         agentId = sim.agent,
                         sessionId = UUID.randomUUID(),
                         serialNum = 1L,
-                        wearables = listOf(Triple(shapeTargetId, shapeAssetId, WearableType.SHAPE.code)),
+                        wearables = listOf(
+                            Triple(shapeTargetId, shapeAssetId, WearableType.SHAPE.code),
+                            Triple(tattooTargetId, tattooAssetId, WearableType.TATTOO.code),
+                        ),
                     ),
                 )
-                val _ = session.wornWearables.awaitStateValue(what = "worn shape") { it[WearableType.SHAPE] }
+                val _ = session.wornWearables.awaitState(what = "initial worn shape and tattoo") { worn ->
+                    WearableType.SHAPE in worn && WearableType.TATTOO in worn
+                }
+                val _ = session.activeGestures.awaitState(what = "initial active gesture") { list ->
+                    list.any { it.itemId == existingGestureId }
+                }
+                val selfLocalId = 7626L
+                session.scene.putForTest(
+                    SimObject(
+                        localId = selfLocalId,
+                        fullId = sim.agent,
+                        pcode = PCode.AVATAR,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 7627L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 1,
+                        attachItemId = existingAttachmentId,
+                    ),
+                )
 
-                val _ = session.wearOutfitFolderResult(casualOutfitId, replace = true)
+                val wearablesBefore = session.wornWearables.value
+                val gesturesBefore = session.activeGestures.value.map { it.itemId }
+                val packetsBefore = sim.packets.size
+
+                val result = session.wearOutfitFolderResult(casualOutfitId, replace = true)
+                assertTrue("Expected Failed result when COF retry fails, got $result", result is OutfitActionResult.Failed)
+                assertTrue(result.noticeAlreadyEmitted)
                 val err = notices.awaitStateValue(what = "COF load sync error notice") { list ->
-                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull { it.text.contains("Current Outfit Folder") }
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.typedReason == SessionNoticeReason.CofSyncFailed(CofSyncFailureKind.LOAD_BEFORE_UPDATE)
+                    }
                 }
                 assertTrue(err.text.contains("Current Outfit Folder"))
+                assertEquals("Worn wearables must remain unchanged when COF retry fails", wearablesBefore, session.wornWearables.value)
+                assertEquals("Active gestures must remain unchanged when COF retry fails", gesturesBefore, session.activeGestures.value.map { it.itemId })
+                assertEquals(
+                    "Live scene attachments must remain unchanged when COF retry fails",
+                    listOf(existingAttachmentId),
+                    session.scene.bodyAttachmentsOf(selfLocalId).mapNotNull { it.attachItemId },
+                )
+                val newPackets = sim.packets.drop(packetsBefore)
                 assertTrue(
                     "Must skip destructive link removal when COF fails to load",
-                    sim.packets.none { it.first == Msg.RemoveInventoryItem },
+                    newPackets.none { it.first == Msg.RemoveInventoryItem },
+                )
+                assertTrue(
+                    "Must not send AgentSetAppearance when COF fails to load",
+                    newPackets.none { it.first == Msg.AgentSetAppearance },
+                )
+                assertTrue(
+                    "Must not send AgentIsNowWearing when COF fails to load",
+                    newPackets.none { it.first == Msg.AgentIsNowWearing },
+                )
+                assertTrue(
+                    "Must not send ObjectDetach when COF fails to load",
+                    newPackets.none { it.first == Msg.ObjectDetach },
+                )
+                assertTrue(
+                    "Must not send RezMultipleAttachmentsFromInv when COF fails to load",
+                    newPackets.none { it.first == Msg.RezMultipleAttachmentsFromInv },
+                )
+                assertTrue(
+                    "Must not send ActivateGestures when COF fails to load",
+                    newPackets.none { it.first == Msg.ActivateGestures },
+                )
+                assertTrue(
+                    "Must not send DeactivateGestures when COF fails to load",
+                    newPackets.none { it.first == Msg.DeactivateGestures },
                 )
             } finally {
                 scope.cancel()

@@ -65,17 +65,18 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.rememberEffectiveHighContrast
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -100,7 +101,9 @@ import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
 import app.linkpoint.viewer.ui.components.rememberChromeArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
-import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
+import app.linkpoint.viewer.ui.components.rememberPipBoyBracketStrokeWidth
+import app.linkpoint.viewer.ui.components.rememberPipBoyTacticalAccentColor
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedInteractiveState
@@ -145,6 +148,7 @@ data class TouchCockpitDriveState(
     val vehicleCockpitState: VehicleCockpitControlState = VehicleCockpitControlState(),
     val vehicleTelemetry: VehicleTelemetrySnapshot = VehicleTelemetrySnapshot(),
     val regionBorderGuard: RegionBorderGuardState = RegionBorderGuardState.SAFE,
+    val movementPadScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 )
 
 /** Callbacks for touch locomotion and posture actions inside [WorldTouchCockpit]. */
@@ -214,6 +218,7 @@ fun WorldTouchCockpit(
     driveState: TouchCockpitDriveState = TouchCockpitDriveState(),
     driveCallbacks: TouchCockpitDriveCallbacks = TouchCockpitDriveCallbacks(),
     driveInteractions: TouchCockpitDriveInteractions? = null,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
@@ -222,7 +227,7 @@ fun WorldTouchCockpit(
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
     val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
-    val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
+    val effectiveHighContrast = rememberEffectiveHighContrast(look)
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
@@ -234,10 +239,11 @@ fun WorldTouchCockpit(
         null
     }
     val pipBoyAccent = if (isPipBoy) {
-        resolvePipBoyTacticalAccentColor(
+        rememberPipBoyTacticalAccentColor(
             accentColor = cs.primary,
             surfaceBackground = cs.background,
-            highContrast = look.highContrast,
+            look = look,
+            highContrast = effectiveHighContrast,
         )
     } else {
         null
@@ -443,6 +449,7 @@ fun WorldTouchCockpit(
                                 showReleaseKeys = showReleaseKeys,
                                 onToggleMouselook = driveCallbacks.onToggleMouselook,
                                 onReleaseScriptControls = driveCallbacks.onReleaseScriptControls,
+                                hudScale = hudScale,
                             )
                             ThemedHorizontalDivider(color = dividerColor)
                         }
@@ -464,6 +471,7 @@ fun WorldTouchCockpit(
                                 isConnected = driveState.isConnected,
                                 onToggleMouselook = driveCallbacks.onToggleMouselook,
                                 onReleaseScriptControls = driveCallbacks.onReleaseScriptControls,
+                                hudScale = hudScale,
                             )
                             ThemedHorizontalDivider(color = dividerColor)
                         }
@@ -627,6 +635,7 @@ fun WorldTouchCockpit(
     driveState: TouchCockpitDriveState = TouchCockpitDriveState(),
     driveCallbacks: TouchCockpitDriveCallbacks = TouchCockpitDriveCallbacks(),
     driveInteractions: TouchCockpitDriveInteractions? = null,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     WorldTouchCockpit(
         presentationState = presentationState,
@@ -645,6 +654,7 @@ fun WorldTouchCockpit(
         driveState = driveState,
         driveCallbacks = driveCallbacks,
         driveInteractions = driveInteractions,
+        hudScale = hudScale,
         modifier = modifier,
     )
 }
@@ -661,8 +671,11 @@ private fun TouchCockpitCompactBannersRow(
     showReleaseKeys: Boolean,
     onToggleMouselook: () -> Unit,
     onReleaseScriptControls: () -> Unit,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val look = LocalLinkpointLook.current
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(hudScale)
+    val chipMinSize = computeScaledTouchTargetDp(scale = clampedScale)
     val performHaptic = rememberHapticPerformer()
     val standLockedState = stringResource(R.string.world_rlva_locked_state)
     val exitMouselookLabel = stringResource(R.string.world_touch_cockpit_exit_mouselook)
@@ -764,9 +777,10 @@ private fun TouchCockpitCompactBannersRow(
                             enabled = !isMouselookForced,
                             contentDescription = exitMouselookCd,
                             stateDescription = exitMouselookState,
+                            scale = clampedScale,
                             onClick = onToggleMouselook,
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                                 .testTag("world_touch_cockpit_exit_mouselook_button"),
                         )
                     }
@@ -779,9 +793,10 @@ private fun TouchCockpitCompactBannersRow(
                             enabled = isConnected,
                             contentDescription = releaseKeysCd,
                             stateDescription = releaseKeysState,
+                            scale = clampedScale,
                             onClick = onReleaseScriptControls,
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                                 .testTag("world_touch_cockpit_release_keys_chip"),
                         )
                     }
@@ -880,9 +895,12 @@ private fun TouchCockpitContextualActionsBanner(
     isConnected: Boolean,
     onToggleMouselook: () -> Unit,
     onReleaseScriptControls: () -> Unit,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(hudScale)
+    val chipMinSize = computeScaledTouchTargetDp(scale = clampedScale)
     val exitMouselookLabel = stringResource(R.string.world_touch_cockpit_exit_mouselook)
     val exitMouselookCd = stringResource(R.string.world_touch_cockpit_exit_mouselook_cd)
     val exitMouselookState = stringResource(
@@ -923,9 +941,10 @@ private fun TouchCockpitContextualActionsBanner(
                 enabled = !isMouselookForced,
                 contentDescription = exitMouselookCd,
                 stateDescription = exitMouselookState,
+                scale = clampedScale,
                 onClick = onToggleMouselook,
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                     .testTag("world_touch_cockpit_exit_mouselook_button"),
             )
         }
@@ -938,9 +957,10 @@ private fun TouchCockpitContextualActionsBanner(
                 enabled = isConnected,
                 contentDescription = releaseKeysCd,
                 stateDescription = releaseKeysState,
+                scale = clampedScale,
                 onClick = onReleaseScriptControls,
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                     .testTag("world_touch_cockpit_release_keys_chip"),
             )
         }
@@ -1005,15 +1025,22 @@ private fun TouchCockpitHeader(
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
     val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
+    val pipBoyEffectiveHighContrast = rememberEffectiveHighContrast(look)
     val pipBoyAccent = if (isPipBoy) {
-        resolvePipBoyTacticalAccentColor(
+        rememberPipBoyTacticalAccentColor(
             accentColor = cs.primary,
             surfaceBackground = look.viewportOverlaySurface,
-            highContrast = look.highContrast,
+            look = look,
+            highContrast = pipBoyEffectiveHighContrast,
         )
     } else {
         null
     }
+    val pipBoyBracketStrokeWidth = rememberPipBoyBracketStrokeWidth(
+        baseWidth = 1.5.dp,
+        look = look,
+        highContrast = pipBoyEffectiveHighContrast,
+    )
     val cyberpunkColors = if (isCyberpunk) {
         cyberpunkTacticalColors(
             colorScheme = cs,
@@ -1053,7 +1080,7 @@ private fun TouchCockpitHeader(
                         enabled = true,
                         color = pipBoyAccent,
                         armLength = 8.dp,
-                        strokeWidth = 1.5.dp,
+                        strokeWidth = pipBoyBracketStrokeWidth,
                     )
 
                     cyberpunkColors != null -> Modifier.cyberpunkTacticalFrame(
@@ -1169,7 +1196,10 @@ private fun TouchCockpitHeader(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                        look = LocalLinkpointLook.current,
+                                        defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                                    ),
                                     vertical = LocalLinkpointDensity.current.compactSpacing,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,

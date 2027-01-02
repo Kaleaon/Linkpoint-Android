@@ -100,6 +100,7 @@ object WearCompanionTestTags {
     const val SECTION_COMPANION = "wear_section_companion"
     const val SECTION_SAFETY_WATCH = "wear_section_safety_watch"
     const val RULE_RAIL_HEADER_DIVIDER_PREFIX = "wear_rule_rail_divider_"
+    const val LCARS_HEADER_ACCENT_BAR_PREFIX = "wear_lcars_accent_bar_"
     const val CHIP_ICON_PREFIX = "wear_chip_icon_"
 
     const val IM_LIST = "wear_im_list"

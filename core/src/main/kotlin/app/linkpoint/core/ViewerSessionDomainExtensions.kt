@@ -347,6 +347,7 @@ internal fun ViewerSession.updateParcelPropertiesInternal(
     snapshotId: UUID,
     seeAvatars: Boolean,
 ): Boolean {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
     val cur = _parcel.value ?: return false
     if (cur.localId < 0 || !canManageParcel(cur)) return false
     requireConnected()
@@ -895,7 +896,7 @@ internal fun ViewerSession.hasItemFetchCapability(): Boolean = !_capabilities.va
 
 internal suspend fun ViewerSession.syncStackableLayerOrders(
     stackableOrderBySlot: Map<WearableType, List<UUID>>,
-): Boolean = cofCoordinator.syncWearableLayerOrders(stackableOrderBySlot)
+): CofMutationOutcome = cofCoordinator.syncWearableLayerOrders(stackableOrderBySlot)
 
 internal fun ViewerSession.currentAppearanceDirtyState(): AppearanceDirtyState = synchronized(appearanceDirtyLock) {
     appearanceDirtyState

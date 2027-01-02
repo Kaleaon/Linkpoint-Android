@@ -53,6 +53,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w360dp-h800dp")
 class ChangeThumbnailSheetRobolectricTest {
     @get:Rule
@@ -933,7 +934,6 @@ class ChangeThumbnailSheetRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun toBoundedThumbnailBitmapSelects256x256MipLevelFrom2048x2048MultiMipTexture() {
         val mip0 = solidRgbaLevel(2048, 2048, r = 255, g = 0, b = 0)
         val mip1 = solidRgbaLevel(1024, 1024, r = 255, g = 0, b = 0)
@@ -964,7 +964,6 @@ class ChangeThumbnailSheetRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun toBoundedThumbnailBitmapHonorsIsTopDownWithoutFlippingAndFlipsBottomUp() {
         val w = 4
         val h = 4
@@ -1018,7 +1017,6 @@ class ChangeThumbnailSheetRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun toBoundedThumbnailBitmapRejectsNonRgba8AndFallsBackCleanlyForSingleLevelAndNonSquareMips() {
         val compressed = TextureData(
             width = 256,

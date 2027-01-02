@@ -59,6 +59,9 @@ var Prefs.uiSoundsWorldEventsOn: Boolean
 var Prefs.damageAlertSoundOn: Boolean
     get() = sp.getBoolean("damage_alert_sound_on", true)
     set(v) = editPrefs { putBoolean("damage_alert_sound_on", v) }
+var Prefs.chatTypingSoundOn: Boolean
+    get() = sp.getBoolean(Prefs.KEY_CHAT_TYPING_SOUND_ON, false)
+    set(v) = editPrefs { putBoolean(Prefs.KEY_CHAT_TYPING_SOUND_ON, v) }
 var Prefs.healthReductionThreshold: Float
     get() = sp.getFloat("health_reduction_threshold", 10f).coerceIn(1f, 100f)
     set(v) = editPrefs { putFloat("health_reduction_threshold", v.coerceIn(1f, 100f)) }

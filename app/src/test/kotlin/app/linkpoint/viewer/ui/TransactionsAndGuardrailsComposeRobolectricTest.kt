@@ -1,9 +1,12 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -73,6 +76,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TransactionsAndGuardrailsComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -81,7 +85,6 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
     val composeRule = createComposeRule()
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun transactionsScreenScrollsUnifiedLazyColumnOnCompactPortraitViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val stateField = app.host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
@@ -210,7 +213,6 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun transactionsHeroRowsStayUntruncatedScrollableAndAboveFoldAcrossDensitiesOn360dpPhone() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val accountKey = app.host.activeAccountKey()
@@ -752,7 +754,6 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun transactionsInsightsSectionSwitchesBetweenInflowOutflowAndNetModesWithTopPayersAndActions() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val accountKey = app.host.activeAccountKey()
@@ -830,13 +831,11 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun transactionsInsightsSectionRendersStatusBadgeAndFlattenedSubsectionsInTerminalStandardMode() {
         assertTerminalTransactionsInsightsSection(highContrast = false)
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun transactionsInsightsSectionRendersStatusBadgeAndFlattenedSubsectionsInTerminalHighContrastMode() {
         assertTerminalTransactionsInsightsSection(highContrast = true)
     }
@@ -924,7 +923,6 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun transactionsInsightsSectionReflowsToSingleColumnWithoutEllipsisAt320dpAnd200PercentFontScale() {
         val todayInflow = 1_200
         val sevenDayInflow = 4_500
@@ -1187,30 +1185,34 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                TransactionsInsightsSection(
-                    expanded = true,
-                    onToggleExpanded = {},
-                    todayOutflow = 800,
-                    sevenDayOutflow = 4_200,
-                    thirtyDayOutflow = 18_450,
-                    dailyCapLinden = 2_000,
-                    weeklyOutflow = 4_200,
-                    weeklyCapLinden = 6_000,
-                    monthlyOutflow = 18_450,
-                    monthlyCapLinden = 25_000,
-                    monthlyCycle = cycle,
-                    balanceRunway = runway,
-                    categoryBreakdown = breakdown,
-                    selectedCategoryFilter = selectedCategory,
-                    onToggleCategoryFilter = { category ->
-                        selectedCategory = if (selectedCategory == category) null else category
-                    },
-                    topRecipients = emptyList(),
-                    hasNotices = true,
-                    compactCardPadding = PaddingValues(12.dp),
-                    onOpenGuardrails = {},
-                    onRequestClearHistory = {},
-                )
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                ) {
+                    TransactionsInsightsSection(
+                        expanded = true,
+                        onToggleExpanded = {},
+                        todayOutflow = 800,
+                        sevenDayOutflow = 4_200,
+                        thirtyDayOutflow = 18_450,
+                        dailyCapLinden = 2_000,
+                        weeklyOutflow = 4_200,
+                        weeklyCapLinden = 6_000,
+                        monthlyOutflow = 18_450,
+                        monthlyCapLinden = 25_000,
+                        monthlyCycle = cycle,
+                        balanceRunway = runway,
+                        categoryBreakdown = breakdown,
+                        selectedCategoryFilter = selectedCategory,
+                        onToggleCategoryFilter = { category ->
+                            selectedCategory = if (selectedCategory == category) null else category
+                        },
+                        topRecipients = emptyList(),
+                        hasNotices = true,
+                        compactCardPadding = PaddingValues(12.dp),
+                        onOpenGuardrails = {},
+                        onRequestClearHistory = {},
+                    )
+                }
             }
         }
 
@@ -1224,7 +1226,7 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
 
         // Tap Rent & Land row to filter, tap again to clear
         val rentRow = composeRule.onNodeWithTag("transactions_category_row_${SpendCategory.RENT_AND_LAND.name}")
-        val _ = rentRow.performClick()
+        val _ = rentRow.performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(SpendCategory.RENT_AND_LAND, selectedCategory)
         val _ = composeRule.onNodeWithText("Filtered by: Rent & Land (tap again to clear)", substring = true).assertExists()
@@ -1342,7 +1344,6 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun transactionsScreenCategoryRowTapFiltersLedgerRows() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val accountKey = app.host.activeAccountKey()

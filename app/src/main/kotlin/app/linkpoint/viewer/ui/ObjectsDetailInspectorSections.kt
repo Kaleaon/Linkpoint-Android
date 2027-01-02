@@ -71,6 +71,7 @@ internal fun ObjectsDetailActionRow(
     scripts: List<TaskInventoryItem>,
     actionCoordinator: DetailInspectorActionCoordinator,
     liveProps: ObjectInspectInfo? = null,
+    canShowOwnerProfile: Boolean = true,
 ) {
     val ctx = LocalContext.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -435,7 +436,7 @@ internal fun ObjectsDetailActionRow(
         ) {
             Text(stringResource(R.string.world_area_search_action_focus))
         }
-        if (ownerId != null) {
+        if (ownerId != null && canShowOwnerProfile) {
             ThemedButton(
                 onClick = {
                     ObjectInspectorActions.openOwnerProfile(host, ownerId, ownerName)

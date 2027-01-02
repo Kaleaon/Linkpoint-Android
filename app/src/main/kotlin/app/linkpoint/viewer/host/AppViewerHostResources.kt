@@ -1300,8 +1300,11 @@ internal object AppViewerHostResources {
 
     @StringRes
     private fun resolveGraphicsAndVoiceStringRes(key: ViewerHostStringKey): Int = when (key) {
+        ViewerHostStringKey.VOICE_ERROR_RLVA_RESTRICTED -> R.string.voice_error_rlva_restricted
         ViewerHostStringKey.SHELL_SUBVIEW_GESTURES_EDITOR -> R.string.shell_subview_gestures_editor
         ViewerHostStringKey.SHELL_SUBVIEW_GESTURES_LIST -> R.string.shell_subview_gestures_list
+        ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_WEB -> ViewerHostR.string.shell_subview_search_web
+        ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_WEB_SHORT -> ViewerHostR.string.shell_subview_search_web_short
         ViewerHostStringKey.SOCIAL_VOICE_CAPTIONS_SPEAKER_REDACTED -> R.string.social_voice_captions_speaker_redacted
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW -> R.string.enum_graphics_preset_low
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_SHORT_LABEL -> R.string.enum_graphics_preset_low_short_label

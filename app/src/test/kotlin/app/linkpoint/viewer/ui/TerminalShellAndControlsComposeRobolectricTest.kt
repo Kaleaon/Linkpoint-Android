@@ -117,6 +117,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Behavioral Compose Robolectric tests for [LayoutPacks.TERMINAL] ([NavChrome.BOTTOM_TERMINAL]),
@@ -132,6 +133,7 @@ import org.robolectric.annotation.Config
  *   (`skin_radio_terminal`), and [SkinSlider] (`skin_slider_thumb_terminal`)
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TerminalShellAndControlsComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()

@@ -24,6 +24,7 @@ import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesTextureCompressionPolicy
 import app.linkpoint.viewer.world.gles.GlesTextureGlOps
+import app.linkpoint.viewer.world.gles.GlesTextureUploadPlanner
 import app.linkpoint.viewer.world.gles.handleGlesTerrainDetailTextureDestroy
 import app.linkpoint.viewer.world.gles.reconcileGlesTerrainDetailSlots
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
@@ -544,8 +545,8 @@ class GlesTextureCompressionTest {
                 es3Fs.contains("texture(uNormalMap, normSampleUv)"),
             )
             assertTrue(
-                "${litId.name} ES3 must build normal-map TBN from vertex tangent with uKhrNormalRot",
-                es3Fs.contains("tangentFrame(geomN, geomT, normTbnRot)") &&
+                "${litId.name} ES3 must build normal-map TBN from vertex tangent with composed UV Jacobian",
+                es3Fs.contains("tangentFrame(geomN, geomT, normUvJ)") &&
                     es3Fs.contains("uKhrNormalRot") &&
                     !es3Fs.contains("cotangentFrame("),
             )
@@ -941,7 +942,7 @@ class GlesTextureCompressionTest {
             )
         }
 
-        // ES 3.0 terrain PBR texture arrays must remain on ASTC 4x4.
+        // ES 3.0 terrain PBR texture arrays use ASTC 4x4 for color/MR and EAC_RG11 for normals.
         val es3Profile = GlesTextureCompressionPolicy.selectCompressionProfile(
             glMajorVersion = 3,
             extensions = GlesTextureCompressionPolicy.EXT_ASTC_LDR,
@@ -954,8 +955,16 @@ class GlesTextureCompressionTest {
             compressorAvailable = true,
         )
         assertEquals(TexturePixelFormat.ASTC_4X4, terrainProfile.srgbFormat)
-        assertEquals(TexturePixelFormat.RGBA8, terrainProfile.normalFormat)
+        assertEquals(TexturePixelFormat.EAC_RG11, terrainProfile.normalFormat)
         assertEquals(TexturePixelFormat.ASTC_4X4, terrainProfile.mrFormat)
+
+        val fallbackProfile = GlesTextureCompressionPolicy.selectTerrainPbrArrayFormatProfile(
+            isEs3 = true,
+            supportsSrgb8A8 = true,
+            compressionProfile = es3Profile,
+            compressorAvailable = false,
+        )
+        assertEquals(TexturePixelFormat.RGBA8, fallbackProfile.normalFormat)
     }
 
     @Test
@@ -1388,5 +1397,167 @@ class GlesTextureCompressionTest {
             GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR in glOps.compressedInternalFormats,
         )
         assertNull("Successful retry must consume CPU payload from sharedPool", pool.peekTexture(texId))
+    }
+
+    @Test
+    fun compressionPolicySelectsEacRg11NormalMapsOnEs3AndRg8OnEs2() {
+        val es3AstcExt = GlesTextureCompressionPolicy.selectCompressionProfile(
+            glMajorVersion = 3,
+            extensions = GlesTextureCompressionPolicy.EXT_ASTC_LDR,
+            compressedFormats = intArrayOf(),
+        )
+        assertEquals(TexturePixelFormat.EAC_RG11, es3AstcExt.normalMapFormat)
+        assertTrue(GlesTextureUploadPlanner.supportsFormat(es3AstcExt, TexturePixelFormat.EAC_RG11, isEs3 = true))
+        assertEquals(
+            TexturePixelFormat.EAC_RG11,
+            es3AstcExt.formatFor(hasAlpha = false, usage = TextureUsage.TANGENT_NORMAL),
+        )
+        assertEquals(
+            TexturePixelFormat.EAC_RG11,
+            es3AstcExt.formatFor(hasAlpha = false, usage = TextureUsage.LUMINANCE_BUMP_BRIGHTNESS),
+        )
+        assertEquals(
+            TexturePixelFormat.EAC_RG11,
+            es3AstcExt.formatFor(hasAlpha = true, usage = TextureUsage.LUMINANCE_BUMP_DARKNESS),
+        )
+        assertEquals(
+            TexturePixelFormat.RGBA8,
+            es3AstcExt.formatFor(hasAlpha = true, usage = TextureUsage.TANGENT_NORMAL),
+        )
+
+        val es3AstcFmt = GlesTextureCompressionPolicy.selectCompressionProfile(
+            glMajorVersion = 3,
+            extensions = null,
+            compressedFormats = intArrayOf(GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR),
+        )
+        assertEquals(TexturePixelFormat.EAC_RG11, es3AstcFmt.normalMapFormat)
+        assertTrue(GlesTextureUploadPlanner.supportsFormat(es3AstcFmt, TexturePixelFormat.EAC_RG11, isEs3 = true))
+
+        val es3Etc2 = GlesTextureCompressionPolicy.selectCompressionProfile(
+            glMajorVersion = 3,
+            extensions = "GL_OES_rgb8_rgba8",
+            compressedFormats = intArrayOf(),
+        )
+        assertEquals(TexturePixelFormat.ETC2_RGB8, es3Etc2.opaqueFormat)
+        assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, es3Etc2.alphaFormat)
+        assertEquals(TexturePixelFormat.EAC_RG11, es3Etc2.normalMapFormat)
+        assertTrue(GlesTextureUploadPlanner.supportsFormat(es3Etc2, TexturePixelFormat.EAC_RG11, isEs3 = true))
+        assertEquals(
+            TexturePixelFormat.EAC_RG11,
+            es3Etc2.formatFor(hasAlpha = false, usage = TextureUsage.TANGENT_NORMAL),
+        )
+        assertEquals(
+            TexturePixelFormat.RGBA8,
+            es3Etc2.formatFor(hasAlpha = true, usage = TextureUsage.TANGENT_NORMAL),
+        )
+
+        // Legacy ES 2.0 contexts must stay on RG8 (never requesting EAC_RG11).
+        val es2Astc = GlesTextureCompressionPolicy.selectCompressionProfile(
+            glMajorVersion = 2,
+            extensions = GlesTextureCompressionPolicy.EXT_ASTC_LDR,
+            compressedFormats = intArrayOf(),
+        )
+        assertEquals(TexturePixelFormat.RG8, es2Astc.normalMapFormat)
+        assertFalse(GlesTextureUploadPlanner.supportsFormat(es2Astc, TexturePixelFormat.EAC_RG11, isEs3 = false))
+
+        val es2PartialEtc2 = GlesTextureCompressionPolicy.selectCompressionProfile(
+            glMajorVersion = 2,
+            extensions = "",
+            compressedFormats = intArrayOf(GlesTextureCompressionPolicy.GL_COMPRESSED_RGB8_ETC2),
+        )
+        assertEquals(TexturePixelFormat.RG8, es2PartialEtc2.normalMapFormat)
+        assertFalse(GlesTextureUploadPlanner.supportsFormat(es2PartialEtc2, TexturePixelFormat.EAC_RG11, isEs3 = false))
+
+        val es2Uncompressed = GlesTextureCompressionPolicy.selectCompressionProfile(
+            glMajorVersion = 2,
+            extensions = "GL_OES_rgb8_rgba8",
+            compressedFormats = intArrayOf(),
+        )
+        assertEquals(TextureCompressionProfile.UNCOMPRESSED, es2Uncompressed)
+        assertEquals(TexturePixelFormat.RG8, es2Uncompressed.normalMapFormat)
+        assertFalse(GlesTextureUploadPlanner.supportsFormat(es2Uncompressed, TexturePixelFormat.EAC_RG11, isEs3 = false))
+    }
+
+    @Test
+    fun glesTextureCacheRetainsAndUploadsPooledEacRg11OnEs3AndPurgesOnEs2() = runTest {
+        val fetcher = TextureFetcher(dummyHttp, backgroundScope, { null })
+        val fakeCompressor = TextureBlockCompressor { _, w, h, fmt, _ ->
+            listOf(ByteArray(fmt.mipLevelBytes(w, h).toInt()))
+        }
+
+        // Verify both ES 3.0 ASTC and ES 3.0 ETC2 retain pre-existing EAC_RG11 entries and upload as GL_COMPRESSED_RG11_EAC.
+        val es3Profiles = listOf(
+            GlesTextureCompressionPolicy.selectCompressionProfile(
+                glMajorVersion = 3,
+                extensions = GlesTextureCompressionPolicy.EXT_ASTC_LDR,
+                compressedFormats = intArrayOf(),
+            ),
+            GlesTextureCompressionPolicy.selectCompressionProfile(
+                glMajorVersion = 3,
+                extensions = "GL_OES_rgb8_rgba8",
+                compressedFormats = intArrayOf(),
+            ),
+        )
+        for ((idx, profile) in es3Profiles.withIndex()) {
+            val pool = SharedRenderResourcePool()
+            val glOps = FakeGlesTextureGlOps(nextHandle = 900 + idx * 10)
+            val normalId = UUID.randomUUID()
+            val _ = pool.putTexture(
+                normalId,
+                makeCompressedTextureData(
+                    width = 64,
+                    height = 64,
+                    format = TexturePixelFormat.EAC_RG11,
+                    hasAlpha = false,
+                    usage = TextureUsage.TANGENT_NORMAL,
+                ),
+            )
+
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                compressionProfile = profile,
+                blockCompressor = fakeCompressor,
+                glOps = glOps,
+            )
+            assertTrue(cache.supportsFormat(TexturePixelFormat.EAC_RG11))
+            assertNotNull("ES 3.0 profile must retain pooled EAC_RG11 entry", pool.peekTexture(normalId))
+
+            cache.beginFrame()
+            val uploaded = cache.get(normalId, colorSpace = TextureColorSpace.LINEAR, usage = TextureUsage.TANGENT_NORMAL)
+            assertNotNull("Pooled EAC_RG11 normal map must upload on ES 3.0", uploaded)
+            assertTrue(uploaded!!.glId > 0)
+            assertTrue(glOps.deletedIds.isEmpty())
+            assertTrue(
+                "EAC_RG11 upload must use GL_COMPRESSED_RG11_EAC",
+                GlesTextureCompressionPolicy.GL_COMPRESSED_RG11_EAC in glOps.compressedInternalFormats,
+            )
+            assertNull("Successful upload must consume pooled EAC_RG11 entry", pool.peekTexture(normalId))
+        }
+
+        // Legacy ES 2.0 (UNCOMPRESSED) must purge pooled EAC_RG11 entries during initialization.
+        val es2Pool = SharedRenderResourcePool()
+        val es2NormalId = UUID.randomUUID()
+        val _ = es2Pool.putTexture(
+            es2NormalId,
+            makeCompressedTextureData(
+                width = 64,
+                height = 64,
+                format = TexturePixelFormat.EAC_RG11,
+                hasAlpha = false,
+                usage = TextureUsage.TANGENT_NORMAL,
+            ),
+        )
+        val es2Cache = GlesTextureCache(
+            fetcher = fetcher,
+            isEs3 = false,
+            sharedPool = es2Pool,
+            compressionProfile = TextureCompressionProfile.UNCOMPRESSED,
+            blockCompressor = null,
+            glOps = FakeGlesTextureGlOps(nextHandle = 950),
+        )
+        assertFalse(es2Cache.supportsFormat(TexturePixelFormat.EAC_RG11))
+        assertNull("ES 2.0 initialization must purge pooled EAC_RG11 entries", es2Pool.peekTexture(es2NormalId))
     }
 }

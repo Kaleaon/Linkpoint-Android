@@ -679,6 +679,8 @@
     <string name="social_presence_non_friends_auto_reply_label">非好友自动回复</string>
     <string name="social_presence_non_friends_auto_response_summary">自动回复不在好友列表中的居民发来的实时私信</string>
     <string name="social_presence_non_friends_auto_response_title">对非好友自动回复</string>
+    <string name="social_presence_reset_confirm_message">将 %2$s 上 %1$s 的离开与忙碌自动回复以及在线状态规则重置为默认值？</string>
+    <string name="social_presence_reset_confirm_title">重置在线状态设置？</string>
     <string name="social_presence_standalone_auto_reply_label">独立自动回复</string>
     <string name="social_presence_standalone_auto_response_summary">保持在线状态的同时自动回复实时私信</string>
     <string name="social_presence_status_chip_action">在线状态：%1$s。点按更改。</string>
@@ -949,7 +951,9 @@
     </plurals>
     <string name="world_chat_toast_open_history_action">打开最近本地聊天</string>
     <string name="world_minimap_about_land">关于土地</string>
+    <string name="world_minimap_action_inspect_crosshair">检查准星处的地块</string>
     <string name="world_minimap_action_inspect_target">检查 %1$s</string>
+    <string name="world_minimap_action_open_pin">打开标记 %1$s</string>
     <string name="world_minimap_action_teleport_center">传送到区域中心</string>
     <string name="world_minimap_action_teleport_target">传送到 %1$s</string>
     <string name="world_minimap_action_walk_center">步行到区域中心</string>
@@ -964,6 +968,9 @@
     <string name="world_minimap_callout_walk">行走</string>
     <string name="world_minimap_chat_rings">聊天距离圈</string>
     <string name="world_minimap_clear_all_marks">清除所有标记</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="other">已清除 %1$d 个化身标记</item>
+    </plurals>
     <string name="world_minimap_close_cd">关闭小地图</string>
     <string name="world_minimap_masked_resident_name">一位居民</string>
     <string name="world_minimap_menu_cd">小地图选项</string>
@@ -984,7 +991,12 @@
     <string name="world_minimap_show_objects">显示物体</string>
     <string name="world_minimap_show_parcels_for_sale">显示待售地块</string>
     <string name="world_minimap_show_property_lines">显示地块边界线</string>
+    <string name="world_minimap_soft_key_inspect">检查</string>
+    <string name="world_minimap_soft_key_open_pin">打开标记</string>
     <string name="world_minimap_state_camera_up">相机朝上</string>
+    <string name="world_minimap_state_crosshair_coords">准星 %1$d, %2$d</string>
+    <string name="world_minimap_state_crosshair_hidden">准星位置已隐藏</string>
+    <string name="world_minimap_state_crosshair_pin">标记 %1$s</string>
     <string name="world_minimap_state_north_up">北方朝上</string>
     <string name="world_minimap_state_with_waypoint">%1$s，航点 %2$s</string>
     <string name="world_minimap_state_with_waypoint_active">%1$s，航点已启用</string>

@@ -657,6 +657,13 @@
     <string name="settings_chat_translation_title">设备端聊天翻译</string>
     <string name="settings_chat_translation_wifi_only_summary">在移动网络或按流量计费连接下下载离线翻译模型（约 30 MB）前先提示</string>
     <string name="settings_chat_translation_wifi_only_title">仅在 Wi-Fi 下下载语言包</string>
+    <string name="settings_chat_typing_sound_customize">自定义</string>
+    <string name="settings_chat_typing_sound_preview">试听</string>
+    <string name="settings_chat_typing_sound_status_custom">输入提示音：自定义音效</string>
+    <string name="settings_chat_typing_sound_status_default">输入提示音：默认提示音</string>
+    <string name="settings_chat_typing_sound_summary_off">已关闭 — 当附近居民在本地聊天开始输入时保持静音</string>
+    <string name="settings_chat_typing_sound_summary_on">已开启 — 当附近居民在本地聊天开始输入时播放轻柔提示音</string>
+    <string name="settings_chat_typing_sound_title">播放附近聊天输入提示音</string>
     <string name="settings_clear_history_cancel">取消</string>
     <string name="settings_clear_history_cat_chat_logs">聊天与私信记录</string>
     <string name="settings_clear_history_cat_linden_tx">Linden 交易记录</string>
@@ -711,6 +718,13 @@
     <string name="settings_connection_open_cache_manager">打开高级缓存管理器</string>
     <string name="settings_connection_subtitle_reconnect_off">自动重接关闭</string>
     <string name="settings_connection_subtitle_reconnect_on">自动重接</string>
+    <string name="settings_connection_web_browser_in_app_all">应用内（所有链接）</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">应用内（SL 链接）</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">在应用内浏览器标签页中打开网页链接，以保持 3D 视图活跃。</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">在应用内标签页中打开 Second Life 和网格链接；其他链接使用外部浏览器。</string>
+    <string name="settings_connection_web_browser_summary_system">在默认外部浏览器应用中打开所有网页链接。</string>
+    <string name="settings_connection_web_browser_system">外部浏览器</string>
+    <string name="settings_connection_web_browser_title">网页浏览器</string>
     <string name="settings_controller_action_short_crouch_fly_down">蹲下 / 下降</string>
     <string name="settings_controller_action_short_focus_chat">本地聊天</string>
     <string name="settings_controller_action_short_interact_reticle">互动</string>
@@ -913,6 +927,7 @@
     <string name="settings_graphics_openxr_stereo_summary_active">运行时：%1$s · 已启用（%2$s 毫米 IPD）</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">省电模式开启时已暂停，以避免双眼渲染带来的 GPU 负载</string>
     <string name="settings_graphics_openxr_stereo_summary_constrained">在受限设备上已禁用，以避免双眼渲染带来的 GPU 负载</string>
+    <string name="settings_graphics_openxr_stereo_summary_governor_conserve">帧率调控器处于节能模式期间已暂停，以避免双眼渲染带来的 GPU 负载</string>
     <string name="settings_graphics_openxr_stereo_summary_off">运行时：%1$s · 已关闭</string>
     <string name="settings_graphics_openxr_stereo_summary_thermal">温控保护生效期间已暂停，以降低 GPU 发热</string>
     <string name="settings_graphics_pbr_materials_title">PBR 材质与地形</string>
@@ -1033,6 +1048,8 @@
     <string name="settings_keyword_alerts_negative_placeholder">抽奖, 赠品, 订阅</string>
     <string name="settings_keyword_alerts_preview_body">嘿 Kalea，广场的现场音乐活动五分钟后就要开始了！</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
+    <string name="settings_keyword_alerts_reset_confirm_message">清除 %2$s 上 %1$s 的关键词提醒列表并恢复默认提醒设置？</string>
+    <string name="settings_keyword_alerts_reset_confirm_title">重置关键词提醒？</string>
     <string name="settings_keyword_alerts_subtitle">高亮提及内容并绕过已静音的频道</string>
     <string name="settings_keyword_alerts_title">关键词提醒</string>
     <string name="settings_keyword_alerts_watch_channels_label">监控频道</string>
@@ -1237,6 +1254,8 @@
     <string name="settings_rlva_mode_trusted_owners_desc">允许来自你自己的物体以及下方列出的受信任居民的 RLVa @命令。</string>
     <string name="settings_rlva_owner_verification_title">命令所有者验证</string>
     <string name="settings_rlva_remove_trusted_owner_cd">删除信任的拥有者 %1$s</string>
+    <string name="settings_rlva_reset_confirm_message">将 %2$s 上 %1$s 的 RLVa 规则、信任策略和受信任所有者重置为默认值？</string>
+    <string name="settings_rlva_reset_confirm_title">重置 RLVa 设置？</string>
     <string name="settings_rlva_trusted_owner_empty">尚未添加受信任所有者。在上方搜索居民或粘贴虚拟形象 UUID 以允许其物体。</string>
     <string name="settings_rlva_trusted_owner_invalid">请从列表中选择居民或输入有效的非零 UUID。</string>
     <string name="settings_rlva_trusted_owner_removed_snackbar">已将 %1$s 从 RLVa 受信任所有者中移除</string>
@@ -1257,7 +1276,7 @@
     <string name="settings_search_keywords_chat_ai">聊天 ai 摘要 智能回复 aicore 设备端</string>
     <string name="settings_search_keywords_chat_behavior">聊天 行为 输入 语音听写 打字 动画 指示器 气泡 头顶 自动替换 命令 动作 ooc 颜色 文字颜色 时间戳 反垃圾信息 colors text colors</string>
     <string name="settings_search_keywords_chat_translation">聊天 翻译 离线 语言包</string>
-    <string name="settings_search_keywords_connection">连接 重新连接 无线网络 电池 后台 网络 带宽 缓存 闹钟 提醒 bandwidth cache alarms</string>
+    <string name="settings_search_keywords_connection">连接 重新连接 无线网络 电池 后台 网络 带宽 缓存 闹钟 提醒 bandwidth cache alarms 浏览器 网页 链接 外部</string>
     <string name="settings_search_keywords_controls">控制 输入 手柄 控制器 键盘 触觉 震动</string>
     <string name="settings_search_keywords_diagnostics">开发者 诊断 错误 报告 日志 崩溃 性能 监视器</string>
     <string name="settings_search_keywords_display_accessibility">显示 无障碍 密度 紧凑 大字体 浮动窗口 桌面 减少动态效果 字体大小</string>
@@ -1383,6 +1402,9 @@
     <string name="shell_bug_report_crash_announcement">检测到上次会话的崩溃：%1$s</string>
     <string name="shell_bug_report_crash_banner_title">检测到崩溃 — 发送错误报告</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">自定义 .mat 着色器会在设备上原生编译为移动端 OpenGL ES .filamat 二进制文件并保留在缓存中。</string>
+    <string name="shell_bug_report_delete_confirm_action">删除</string>
+    <string name="shell_bug_report_delete_confirm_message">从此设备永久删除“%1$s”？此操作无法撤销。</string>
+    <string name="shell_bug_report_delete_confirm_title">删除已保存的错误报告？</string>
     <string name="shell_bug_report_delete_report_cd">删除报告</string>
     <string name="shell_bug_report_detail_3d_scene_report">3D 场景报告</string>
     <string name="shell_bug_report_detail_stack_trace">堆栈跟踪</string>
@@ -1543,6 +1565,7 @@
     <string name="shell_help_hypergrid_passport_pin_cd">置顶 %1$s</string>
     <string name="shell_help_hypergrid_passport_pinned_badge">已置顶</string>
     <string name="shell_help_hypergrid_passport_remove_cd">移除 %1$s</string>
+    <string name="shell_help_hypergrid_passport_removed_undo">已从 Hypergrid 护照中移除 %1$s</string>
     <string name="shell_help_hypergrid_passport_reset">重置护照</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_action">重置</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_message">要移除此账号记录的所有 Hypergrid 护照印章吗？</string>
@@ -1619,6 +1642,7 @@
     <string name="shell_login_handoff_banner_local">接力已就绪 — 登录时将先请求此 Wi-Fi 网络上的另一台设备平稳退出。</string>
     <string name="shell_login_handoff_banner_region">正在继续接力到 %1$s（%2$s 标签页）。</string>
     <string name="shell_login_handoff_banner_tab">正在继续接力（%1$s 标签页）。</string>
+    <string name="shell_login_hide_options">隐藏登录选项</string>
     <string name="shell_login_hide_password_cd">隐藏密码</string>
     <string name="shell_login_idle_status_last_session">上次：%1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">请输入有效的 http:// 或 https:// 登录 URI</string>
@@ -1638,6 +1662,7 @@
     <string name="shell_login_mfa_required_label">身份验证器验证码（必填）</string>
     <string name="shell_login_mfa_wait_next_code">请等待身份验证器应用生成下一个 6 位验证码后重试。</string>
     <string name="shell_login_mode_grid">网格登录</string>
+    <string name="shell_login_more_options">更多登录选项</string>
     <string name="shell_login_need_help_logging_in">需要帮忙吗?</string>
     <string name="shell_login_offline_build_studio">离线建造工作室</string>
     <string name="shell_login_password_not_saved_disclosure">密码仅发送至网格登录服务，不会保存在此设备上。</string>

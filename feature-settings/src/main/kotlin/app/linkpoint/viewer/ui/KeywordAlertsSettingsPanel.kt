@@ -54,6 +54,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.AccountScopeBanner
 import app.linkpoint.viewer.ui.components.KeywordAlertBadge
@@ -62,9 +63,12 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -273,6 +277,8 @@ fun KeywordAlertsSettingsPanel(
         collapseToggleTestTag = collapseToggleTestTag,
         modifier = modifier.testTag(SETTINGS_KEYWORD_ALERTS_PANEL_KEY),
     ) {
+        val keywordBannerResident = activeResidentName.trim().ifBlank { "Resident" }
+        val keywordBannerGrid = activeGrid.label.trim().ifBlank { "Second Life" }
         AccountScopeBanner(
             residentName = activeResidentName,
             gridLabel = activeGrid.label,
@@ -286,6 +292,12 @@ fun KeywordAlertsSettingsPanel(
             },
             modifier = Modifier.testTag("keyword_alerts_account_scope_banner"),
             resetButtonTestTag = "keyword_alerts_account_scope_reset",
+            confirmResetTitle = stringResource(FeatureSettingsR.string.settings_keyword_alerts_reset_confirm_title),
+            confirmResetMessage = stringResource(
+                FeatureSettingsR.string.settings_keyword_alerts_reset_confirm_message,
+                keywordBannerResident,
+                keywordBannerGrid,
+            ),
         )
         ThemedSwitchRow(
             title = stringResource(FeatureSettingsR.string.settings_keyword_alerts_enable_title),
@@ -408,8 +420,17 @@ fun KeywordAlertsSettingsPanel(
                 }
             }
         }
+        val previewLook = LocalLinkpointLook.current
+        val requestedPreviewContainerColor = if (isPreviewMatch) highlightStyle.bubbleSurface else cs.surfaceContainer
+        val resolvedPreviewContainerColor = resolveThemedSurfaceContainerColor(
+            look = previewLook,
+            colorScheme = cs,
+            role = ThemedSurfaceRole.CARD,
+            containerColor = requestedPreviewContainerColor,
+            parentTonalTier = LocalTonalContainerTier.current,
+        )
         ThemedSurface(
-            containerColor = if (isPreviewMatch) highlightStyle.bubbleSurface else cs.surfaceContainer,
+            containerColor = requestedPreviewContainerColor,
             borderColor = if (isPreviewMatch) highlightStyle.bubbleBorder else null,
             modifier = Modifier
                 .fillMaxWidth()
@@ -422,7 +443,14 @@ fun KeywordAlertsSettingsPanel(
         ) {
             val contentCs = MaterialTheme.colorScheme
             Column(
-                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
+                modifier = Modifier.padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = previewLook,
+                        defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                        containerColor = resolvedPreviewContainerColor,
+                    ),
+                    vertical = LocalLinkpointDensity.current.cardPadding,
+                ),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(

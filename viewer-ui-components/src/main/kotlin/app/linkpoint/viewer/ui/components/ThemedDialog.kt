@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,12 +38,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -51,6 +54,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -63,6 +67,7 @@ import androidx.webkit.WebViewFeature
 import app.linkpoint.viewer.theme.DialogFooterDividerKind
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
+import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
@@ -71,12 +76,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalTonalContainerTier
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.SyncDialogWindowDimBehind
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.theme.TonalSurfaceTier
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
+import app.linkpoint.viewer.ui.CrtScanlineOverlay
 import app.linkpoint.viewer.ui.LocalHostImeVisible
 import app.linkpoint.viewer.ui.LocalKeypadMode
 import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
@@ -156,6 +163,7 @@ fun ThemedModalDialog(
     }
 
     val hostImeVisible = rememberEffectiveImeVisible()
+    val hostInputMode = LocalInputModeManager.current.inputMode
     if (dimBehind) {
         RegisterBackdropBlurOverlay()
     }
@@ -168,6 +176,12 @@ fun ThemedModalDialog(
         },
         properties = properties,
     ) {
+        val dialogInputModeManager = LocalInputModeManager.current
+        LaunchedEffect(hostInputMode) {
+            if (hostInputMode == InputMode.Keyboard) {
+                dialogInputModeManager.requestInputMode(InputMode.Keyboard)
+            }
+        }
         if (registerSoftKeys) {
             RegisterSoftKeys(
                 left = softKeyLeft,
@@ -358,7 +372,7 @@ fun ThemedDialog(
     maxWidth: Dp? = null,
     maxHeight: Dp? = null,
     widthFraction: Float = 0.92f,
-    heightFraction: Float = 0.85f,
+    heightFraction: Float? = null,
     applyReadingMeasure: Boolean? = null,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
@@ -488,7 +502,7 @@ fun ThemedDialog(
     maxWidth: Dp? = null,
     maxHeight: Dp? = null,
     widthFraction: Float = 0.92f,
-    heightFraction: Float = 0.85f,
+    heightFraction: Float? = null,
     applyReadingMeasure: Boolean? = null,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
@@ -547,10 +561,9 @@ fun ThemedDialog(
     val resolvedSurfaceColor = if (containerColor != Color.Unspecified) containerColor else tokens.surfaceColor
     val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else tokens.contentColor
     val softKeyRegistry = app.linkpoint.viewer.ui.LocalSoftKeyRegistry.current
-    val defaultDialogCloseLabel = viewerStringResource("shell_soft_key_close", "Close")
     val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
         app.linkpoint.viewer.ui.SoftKeyAction(
-            label = defaultDialogCloseLabel,
+            label = viewerStringResource("shell_soft_key_close", "Close"),
             sound = null, // ui-audio-primitive: handleDismiss emits dialog close transition audio
             allowDuringTextInput = true,
             onInvoke = handleDismiss,
@@ -558,7 +571,7 @@ fun ThemedDialog(
     } else {
         null
     }
-
+    val hostInputModeManager = LocalInputModeManager.current
     val hostImeVisible = rememberEffectiveImeVisible()
     RegisterBackdropBlurOverlay()
     // ui-audio-primitive: ThemedAlertDialog wraps Compose Dialog with dialog open/close audio
@@ -593,6 +606,7 @@ fun ThemedDialog(
                     restoreFocusRequester = restoreFocusRequester,
                     focusKey = focusKey,
                     panelHasFocus = { panelHasFocus },
+                    restoreInputModeManager = hostInputModeManager,
                 )
                 HingeSafeModalFrame(
                     paneContentAlignment = Alignment.Center,
@@ -1030,6 +1044,8 @@ private fun ThemedDialogDecoratedSurface(
     content: @Composable (Modifier) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val pack = LocalLinkpointLayout.current
+    val showPipBoyCrtScanlines = pack.navChrome == NavChrome.PIP_BOY && LocalCrtEffectsEnabled.current
     Surface(
         modifier = modifier,
         shape = shape,
@@ -1039,31 +1055,41 @@ private fun ThemedDialogDecoratedSurface(
         tonalElevation = if (porcelainOwnsFill) 0.dp else resolvedTonalElevation,
         shadowElevation = if (porcelainOwnsFill) 0.dp else shadowElevation,
     ) {
-        val glossContainerColor = resolvedSurfaceColor.takeIf { it != Color.Transparent }
-            ?: cs.surfaceContainerHigh
-        CompositionLocalProvider(
-            LocalTonalContainerTier provides dialogTonalTier,
-            LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS && glassEnabled),
-        ) {
-            FrostedBackdropScope(
-                active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
-                containerTint = cs.surfaceContainerHigh,
-                rawContentColor = resolvedContentColor,
-                glassAlpha = 0.88f,
-                refractionStrength = 0.95f,
+        Box(propagateMinConstraints = true) {
+            val glossContainerColor = resolvedSurfaceColor.takeIf { it != Color.Transparent }
+                ?: cs.surfaceContainerHigh
+            CompositionLocalProvider(
+                LocalTonalContainerTier provides dialogTonalTier,
+                LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS && glassEnabled),
             ) {
-                GlossedBackdropScope(
-                    active = decorationKind == ChromeSurfaceDecorationKind.GLOSS,
-                    containerColor = glossContainerColor,
+                FrostedBackdropScope(
+                    active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
+                    containerTint = cs.surfaceContainerHigh,
                     rawContentColor = resolvedContentColor,
-                    containerAlpha = glossContainerColor.alpha,
+                    glassAlpha = 0.88f,
+                    refractionStrength = 0.95f,
                 ) {
-                    PanelSpineContainer(
-                        spine = spine,
-                        accentColor = accentColor,
-                        content = content,
-                    )
+                    GlossedBackdropScope(
+                        active = decorationKind == ChromeSurfaceDecorationKind.GLOSS,
+                        containerColor = glossContainerColor,
+                        rawContentColor = resolvedContentColor,
+                        containerAlpha = glossContainerColor.alpha,
+                    ) {
+                        PanelSpineContainer(
+                            spine = spine,
+                            accentColor = accentColor,
+                            content = content,
+                        )
+                    }
                 }
+            }
+            if (showPipBoyCrtScanlines) {
+                CrtScanlineOverlay(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(shape),
+                    enabled = true,
+                )
             }
         }
     }

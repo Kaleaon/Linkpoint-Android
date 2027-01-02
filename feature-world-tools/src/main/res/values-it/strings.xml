@@ -467,6 +467,13 @@
     <string name="experiences_unsupported_title">Esperienze non supportate su questa griglia</string>
     <string name="experiences_view_allowed">Mostra consentite</string>
     <string name="experiences_view_blocked">Mostra bloccate</string>
+    <string name="grid_search_web_category_all">Tutto</string>
+    <string name="grid_search_web_category_land">Terreni</string>
+    <string name="grid_search_web_empty_body">%1$s non pubblica un URL di ricerca Web. Passa a Luoghi per cercare nella directory della griglia.</string>
+    <string name="grid_search_web_empty_title">Nessuna ricerca Web</string>
+    <string name="grid_search_web_input_placeholder">Cerca in %1$s…</string>
+    <string name="grid_search_web_reload_cd">Ricarica ricerca Web</string>
+    <string name="grid_search_web_webview_cd">Ricerca Web di %1$s</string>
     <string name="hop_itinerary_cross_grid_body">%1$s punta a %2$s, diverso dalla tua grid attiva (%3$s). Teletrasportare comunque?</string>
     <string name="hop_itinerary_cross_grid_confirm">Teletrasporta comunque</string>
     <string name="hop_itinerary_cross_grid_title">Avviso tappa su altra grid</string>
@@ -867,6 +874,7 @@
     <string name="phototools_scene_preset_skip_battery">Risparmio energetico</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Fotocamera non disponibile</string>
     <string name="phototools_scene_preset_skip_gles2">Limite GLES 2</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">Modalità Risparmio</string>
     <string name="phototools_scene_preset_skip_inventory">Risorsa EEP non disponibile</string>
     <string name="phototools_scene_preset_skip_not_saved">Non salvato</string>
     <string name="phototools_scene_preset_skip_rlva">Bloccato da RLVa</string>

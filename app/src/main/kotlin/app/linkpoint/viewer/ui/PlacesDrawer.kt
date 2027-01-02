@@ -86,6 +86,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun shouldUseCompactQuickTeleportIconButton(
     isCompactBar: Boolean,
@@ -188,7 +189,7 @@ fun PlacesDrawer(
     val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
     val mapBlocksFetchedAtMs by host.session.mapBlocksFetchedAtMs.collectAsStateWithLifecycle()
     val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name, hideLocation = hideLocation)
-    val canSetHome = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name)
+    val canSetHome = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name, hideLocation = hideLocation)
     val canTeleportHome = isConnected && canLocationTeleport && landmarkTeleportAllowed
     LaunchedEffect(hideLocation) {
         if (hideLocation) {
@@ -212,259 +213,31 @@ fun PlacesDrawer(
     val addedToTourTemplate = stringResource(R.string.hop_itinerary_added_stop_status)
     val activeGridScope = remember(activeGrid) { host.prefs.resolveGridScope(host.activeGridCacheKey.value) }
 
-    fun addHistoryToTour(entry: TeleportHistoryEntry) {
-        if (hideLocation) return
-        val sx = entry.x.toInt()
-        val sy = entry.y.toInt()
-        val sz = entry.z.toInt()
-        val slurl = PairingPayloadCodec.encodeSlurl(entry.regionName, sx, sy, sz)
-            ?: HopTourShareCodec.canonicalSlurl(entry.regionName, sx, sy, sz)
-        val itinerary = host.hopItineraryController.addStop(
-            itineraryId = null,
-            stop = HopItineraryStop(
-                title = entry.regionName,
-                regionName = entry.regionName,
-                x = sx,
-                y = sy,
-                z = sz,
-                slurl = slurl,
-                gridScope = activeGridScope,
-            ),
-            defaultItineraryName = defaultTourName,
-        )
-        statusIsError = false
-        statusMessage = LocaleFormatters.format(addedToTourTemplate, entry.regionName, itinerary.name, locale = activeLocale)
-    }
-
-    fun openCreateLandmarkDialog(
-        pinDefault: Boolean,
-        prefillName: String? = null,
-        prefillDescription: String? = null,
-    ) {
-        if (hideLocation) return
-        val name: String
-        val description: String
-        if (prefillName != null) {
-            name = prefillName
-            description = prefillDescription.orEmpty()
-        } else {
-            val regionName = currentRegion?.name?.takeIf { it.isNotBlank() } ?: return
-            val currentPos = host.session.agentPosition.value
-            val sx = currentPos?.x?.toInt() ?: 128
-            val sy = currentPos?.y?.toInt() ?: 128
-            val sz = currentPos?.z?.toInt() ?: 30
-            name = PlacesUiLogic.defaultLandmarkName(
-                regionName = regionName,
-                parcelName = currentParcel?.name,
-                x = sx,
-                y = sy,
-                z = sz,
-            )
-            description = ""
-        }
-        landmarkDialogs.openCreate(
-            name = name,
-            description = description,
-            pinToFavorites = pinDefault,
-            targetFolderId = landmarkTree.rootFolderId ?: landmarkTree.destinationFolders.firstOrNull()?.folderId,
-        )
-    }
-
-    fun requestMoveLandmark(item: InventoryItem) {
-        val inv = host.session.inventory.value
-        if (!PlacesUiLogic.canMutateLandmark(item, inv)) {
-            statusIsError = true
-            statusMessage = readOnlyMsg
-            return
-        }
-        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
-        landmarkToMove = item to target
-    }
-
-    fun copyHistorySlurl(entry: TeleportHistoryEntry) {
-        if (hideLocation) return
-        val sx = entry.x.toInt()
-        val sy = entry.y.toInt()
-        val sz = entry.z.toInt()
-        val slurl = PairingPayloadCodec.encodeSlurl(
-            regionName = entry.regionName,
-            x = sx,
-            y = sy,
-            z = sz,
-        )
-        if (slurl == null) {
-            statusIsError = true
-            statusMessage = unresolvedMsg
-            return
-        }
-        scope.launch {
-            clipboard.setClipEntry(ClipData.newPlainText(entry.regionName, slurl).toClipEntry())
-        }
-        statusIsError = false
-        statusMessage = slurlCopiedMsg
-    }
-
-    suspend fun resolveLandmarkLocation(item: InventoryItem): ResolvedLandmarkDestination? = PlacesUiLogic.resolveLandmarkDestination(
-        item = item,
-        inv = host.session.inventory.value,
+    val actions = PlacesDrawerActions(
+        host = host,
+        scope = scope,
+        clipboard = clipboard,
+        landmarkDialogs = landmarkDialogs,
+        hideLocation = hideLocation,
+        currentRegion = currentRegion,
+        currentParcel = currentParcel,
+        landmarkTree = landmarkTree,
         resolvedLandmarks = resolvedLandmarks,
         mapBlocks = mapBlocks,
-        currentRegion = currentRegion,
-        fetchLandmarkAsset = host.session::fetchLandmarkAsset,
+        activeGridScope = activeGridScope,
+        activeLocale = activeLocale,
+        defaultTourName = defaultTourName,
+        addedToTourTemplate = addedToTourTemplate,
+        slurlCopiedMsg = slurlCopiedMsg,
+        pendingMsg = pendingMsg,
+        unresolvedMsg = unresolvedMsg,
+        readOnlyMsg = readOnlyMsg,
+        onStatus = { isError, msg ->
+            statusIsError = isError
+            statusMessage = msg
+        },
+        onRequestMoveLandmark = { landmarkToMove = it },
     )
-
-    fun addLandmarkToTour(item: InventoryItem) {
-        val inv = host.session.inventory.value
-        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
-        val assetId = target.assetId ?: item.assetId
-        val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
-        val immediate = PlacesUiLogic.resolveCachedLandmarkDestination(
-            item = item,
-            inv = inv,
-            resolvedLandmarks = resolvedLandmarks,
-        )
-        if (immediate != null) {
-            val dest = immediate.destination
-            val itinerary = host.hopItineraryController.addStop(
-                itineraryId = null,
-                stop = HopItineraryStop(
-                    title = item.name.ifBlank { dest.region },
-                    regionName = dest.region,
-                    x = dest.x,
-                    y = dest.y,
-                    z = dest.z,
-                    slurl = immediate.slurl,
-                    gridScope = activeGridScope,
-                    landmarkAssetId = assetId?.toString(),
-                ),
-                defaultItineraryName = defaultTourName,
-            )
-            statusIsError = false
-            statusMessage = LocaleFormatters.format(addedToTourTemplate, item.name.ifBlank { dest.region }, itinerary.name, locale = activeLocale)
-            return
-        }
-        scope.launch {
-            val resolved = resolveLandmarkLocation(item)
-            if (resolved != null) {
-                val dest = resolved.destination
-                val itinerary = host.hopItineraryController.addStop(
-                    itineraryId = null,
-                    stop = HopItineraryStop(
-                        title = item.name.ifBlank { dest.region },
-                        regionName = dest.region,
-                        x = dest.x,
-                        y = dest.y,
-                        z = dest.z,
-                        slurl = resolved.slurl,
-                        gridScope = activeGridScope,
-                        landmarkAssetId = assetId?.toString(),
-                    ),
-                    defaultItineraryName = defaultTourName,
-                )
-                statusIsError = false
-                statusMessage = LocaleFormatters.format(addedToTourTemplate, item.name.ifBlank { dest.region }, itinerary.name, locale = activeLocale)
-            } else {
-                statusIsError = true
-                statusMessage = if (PlacesUiLogic.isPendingResolution(cached)) pendingMsg else unresolvedMsg
-            }
-        }
-    }
-
-    fun copyLandmarkSlurl(item: InventoryItem) {
-        val inv = host.session.inventory.value
-        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
-        val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
-        val immediate = PlacesUiLogic.formatLandmarkSlurl(cached, fallbackItem = null)
-        if (immediate != null) {
-            scope.launch {
-                clipboard.setClipEntry(
-                    ClipData.newPlainText("SLurl", immediate.second).toClipEntry(),
-                )
-            }
-            statusIsError = false
-            statusMessage = slurlCopiedMsg
-            return
-        }
-        scope.launch {
-            val resolved = resolveLandmarkLocation(item)
-            if (resolved != null) {
-                clipboard.setClipEntry(
-                    ClipData.newPlainText("SLurl", resolved.slurl).toClipEntry(),
-                )
-                statusIsError = false
-                statusMessage = slurlCopiedMsg
-            } else {
-                statusIsError = true
-                statusMessage = if (PlacesUiLogic.isPendingResolution(cached)) pendingMsg else unresolvedMsg
-            }
-        }
-    }
-
-    fun shareLandmarkSlurl(item: InventoryItem) {
-        val inv = host.session.inventory.value
-        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
-        val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
-        val immediate = PlacesUiLogic.formatLandmarkSlurl(cached, fallbackItem = null)
-        if (immediate != null) {
-            statusMessage = null
-            landmarkDialogs.qrLocationToShare = immediate
-            return
-        }
-        scope.launch {
-            val resolved = resolveLandmarkLocation(item)
-            if (resolved != null) {
-                statusMessage = null
-                landmarkDialogs.qrLocationToShare = resolved.destination.toDisplayLabel() to resolved.slurl
-            } else {
-                statusIsError = true
-                statusMessage = if (PlacesUiLogic.isPendingResolution(cached)) pendingMsg else unresolvedMsg
-            }
-        }
-    }
-
-    fun previewLandmarkOnMap(item: InventoryItem) {
-        val inv = host.session.inventory.value
-        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
-        val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
-        val cachedRegion = cached?.regionName?.takeIf { it.isNotBlank() }
-        if (cachedRegion != null) {
-            statusMessage = null
-            host.previewRegionOnMap(cachedRegion)
-            return
-        }
-        scope.launch {
-            val resolved = resolveLandmarkLocation(item)
-            if (resolved != null) {
-                statusMessage = null
-                host.previewRegionOnMap(resolved.destination.region)
-            } else {
-                statusIsError = true
-                statusMessage = if (PlacesUiLogic.isPendingResolution(cached)) pendingMsg else unresolvedMsg
-            }
-        }
-    }
-
-    fun requestEditLandmark(item: InventoryItem) {
-        val inv = host.session.inventory.value
-        if (!PlacesUiLogic.canMutateLandmark(item, inv)) {
-            statusIsError = true
-            statusMessage = readOnlyMsg
-            return
-        }
-        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
-        landmarkDialogs.landmarkToEdit = item to target
-    }
-
-    fun requestDeleteLandmark(item: InventoryItem) {
-        val inv = host.session.inventory.value
-        if (!PlacesUiLogic.canMutateLandmark(item, inv)) {
-            statusIsError = true
-            statusMessage = readOnlyMsg
-            return
-        }
-        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
-        landmarkDialogs.landmarkToDelete = item to target
-    }
 
     val effectiveTab = PlacesUiLogic.resolveSelectedTab(selectedTab, destinationsUrl)
     val isFullWidth = effectiveTab == PlacesTab.DESTINATIONS && destinationsExpanded
@@ -567,7 +340,7 @@ fun PlacesDrawer(
                     collapsed = collapsed,
                     hideLocation = hideLocation,
                     onCreateLandmarkHere = {
-                        openCreateLandmarkDialog(pinDefault = selectedTab == PlacesTab.FAVORITES)
+                        actions.openCreateLandmarkDialog(pinDefault = selectedTab == PlacesTab.FAVORITES)
                     },
                     onShareCurrentQr = { regionName ->
                         if (hideLocation) return@PlacesPanelHeaderActions
@@ -652,234 +425,68 @@ fun PlacesDrawer(
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-            when (effectiveTab) {
-                PlacesTab.FAVORITES -> {
-                    PlacesFavoritesTabContent(
-                        host = host,
-                        placesSnapshot = placesSnapshot,
-                        favorites = favorites,
-                        resolvedLandmarks = resolvedLandmarks,
-                        mapBlocks = mapBlocks,
-                        mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
-                        showFavoritesBar = showFavoritesBar,
-                        favoritesReorderMode = favoritesReorderMode,
-                        onFavoritesReorderModeChange = { favoritesReorderMode = it },
-                        tileView = placesTileView,
-                        onToggleTileView = onTogglePlacesTileView,
-                        isConnected = isConnected,
-                        landmarkTeleportAllowed = landmarkTeleportAllowed,
-                        isMutatingLandmark = landmarkDialogs.isMutatingLandmark,
-                        hasDestinationFolders = landmarkTree.destinationFolders.isNotEmpty(),
-                        disconnectedMsg = disconnectedMsg,
-                        onStatusError = { msg ->
-                            statusIsError = true
-                            statusMessage = msg
-                        },
-                        onDismiss = onDismiss,
-                        onCopySlurl = ::copyLandmarkSlurl,
-                        onShareSlurl = ::shareLandmarkSlurl,
-                        onPreviewOnMap = ::previewLandmarkOnMap,
-                        onEdit = ::requestEditLandmark,
-                        onMove = ::requestMoveLandmark,
-                        onDelete = ::requestDeleteLandmark,
-                        headerContent = placesQuickHeaderContent,
-                        onAddToTour = ::addLandmarkToTour,
-                    )
-                }
-
-                PlacesTab.LANDMARKS -> {
-                    PlacesLandmarksTabContent(
-                        host = host,
-                        placesSnapshot = placesSnapshot,
-                        favorites = favorites,
-                        resolvedLandmarks = resolvedLandmarks,
-                        mapBlocks = mapBlocks,
-                        mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
-                        landmarkTree = landmarkTree,
-                        landmarkFilter = landmarkFilter,
-                        onLandmarkFilterChange = { landmarkFilter = it },
-                        filteredLandmarks = filteredLandmarks,
-                        flattenedLandmarkRows = flattenedLandmarkRows,
-                        expandedLandmarkFolderIds = expandedLandmarkFolderIds,
-                        onExpandedLandmarkFolderIdsChange = { expandedLandmarkFolderIds = it },
-                        otherFoldersExpanded = otherFoldersExpanded,
-                        onOtherFoldersExpandedChange = { otherFoldersExpanded = it },
-                        otherFoldersLabel = otherFoldersLabel,
-                        tileView = placesTileView,
-                        onToggleTileView = onTogglePlacesTileView,
-                        isConnected = isConnected,
-                        landmarkTeleportAllowed = landmarkTeleportAllowed,
-                        isMutatingLandmark = landmarkDialogs.isMutatingLandmark,
-                        disconnectedMsg = disconnectedMsg,
-                        onStatusError = { msg ->
-                            statusIsError = true
-                            statusMessage = msg
-                        },
-                        onRequestNewFolder = {
-                            newFolderNameInput = ""
-                            newFolderParentId = landmarkTree.rootFolderId
-                            showCreateFolderDialog = true
-                        },
-                        onRequestReorderFavorites = {
-                            favoritesReorderMode = true
-                            selectedTab = PlacesTab.FAVORITES
-                            host.placesDrawerTab.value = PlacesTab.FAVORITES
-                        },
-                        onDismiss = onDismiss,
-                        onCopySlurl = ::copyLandmarkSlurl,
-                        onShareSlurl = ::shareLandmarkSlurl,
-                        onPreviewOnMap = ::previewLandmarkOnMap,
-                        onEdit = ::requestEditLandmark,
-                        onMove = ::requestMoveLandmark,
-                        onDelete = ::requestDeleteLandmark,
-                        headerContent = placesQuickHeaderContent,
-                        onAddToTour = ::addLandmarkToTour,
-                    )
-                }
-
-                PlacesTab.HISTORY -> {
-                    PlacesHistoryTabContent(
-                        host = host,
-                        recentLocations = recentLocations,
-                        mapBlocks = mapBlocks,
-                        mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
-                        historySearchQuery = historySearchQuery,
-                        onHistorySearchQueryChange = { historySearchQuery = it },
-                        historySections = historySections,
-                        canLocationTeleport = canLocationTeleport,
-                        canSaveHere = canSaveHere,
-                        hideLocation = hideLocation,
-                        onDismiss = onDismiss,
-                        onCopyHistorySlurl = ::copyHistorySlurl,
-                        onSaveHistoryAsLandmark = { entry ->
-                            if (hideLocation) return@PlacesHistoryTabContent
-                            val sx = entry.x.toInt()
-                            val sy = entry.y.toInt()
-                            val sz = entry.z.toInt()
-                            val label = "${entry.regionName} ($sx, $sy, $sz)"
-                            openCreateLandmarkDialog(
-                                pinDefault = false,
-                                prefillName = label,
-                                prefillDescription = label,
-                            )
-                        },
-                        onShareHistoryQr = { label, slurl ->
-                            if (hideLocation) return@PlacesHistoryTabContent
-                            landmarkDialogs.qrLocationToShare = label to slurl
-                        },
-                        headerContent = placesQuickHeaderContent,
-                        onAddHistoryToTour = ::addHistoryToTour,
-                    )
-                }
-
-                PlacesTab.DESTINATIONS -> {
-                    PlacesDestinationsTabContent(
-                        host = host,
-                        activeGrid = activeGrid,
-                        destinationsUrl = destinationsUrl,
-                        destinationsExpanded = destinationsExpanded,
-                        onToggleDestinationsExpanded = { destinationsExpanded = !destinationsExpanded },
-                        destinationsReloadNonce = destinationsReloadNonce,
-                        onReloadDestinations = { destinationsReloadNonce++ },
-                        slurlFocusRequester = slurlFocusRequester,
-                        onDismiss = onDismiss,
-                        isCompactHeight = isCompactHeight,
-                        headerContent = placesQuickHeaderContent,
-                    )
-                }
-
-                PlacesTab.ITINERARIES -> {
-                    val ctx = LocalContext.current
-                    val snack = LocalSnackbarHostState.current
-                    HopItineraryPanel(
-                        state = hopItineraryState,
-                        canTeleport = canLocationTeleport,
-                        onCreateItinerary = { name ->
-                            val _ = host.hopItineraryController.createItinerary(name)
-                        },
-                        onRenameItinerary = host.hopItineraryController::renameItinerary,
-                        onMoveItinerary = host.hopItineraryController::moveItinerary,
-                        onDuplicateItinerary = { id ->
-                            val _ = host.hopItineraryController.duplicateItinerary(id)
-                        },
-                        onDeleteItinerary = { itineraryId ->
-                            if (snack != null) {
-                                deleteHopItineraryWithUndo(
-                                    controller = host.hopItineraryController,
-                                    scope = host.scope,
-                                    context = ctx,
-                                    snack = snack,
-                                    itineraryId = itineraryId,
-                                )
-                            } else {
-                                host.hopItineraryController.deleteItinerary(itineraryId)
-                            }
-                        },
-                        onStartItinerary = host.hopItineraryController::startItinerary,
-                        onExitItinerary = host.hopItineraryController::exitActiveItinerary,
-                        onToggleStopVisited = host.hopItineraryController::toggleStopVisited,
-                        onMoveStop = host.hopItineraryController::moveStop,
-                        onRemoveStop = { itineraryId, stopId ->
-                            if (snack != null) {
-                                removeHopStopWithUndo(
-                                    controller = host.hopItineraryController,
-                                    scope = host.scope,
-                                    context = ctx,
-                                    snack = snack,
-                                    itineraryId = itineraryId,
-                                    stopId = stopId,
-                                )
-                            } else {
-                                host.hopItineraryController.removeStop(itineraryId, stopId)
-                            }
-                        },
-                        onTeleportToStop = { itineraryId, stopId ->
-                            val launched = host.hopItineraryController.teleportToStop(itineraryId, stopId)
-                            if (launched) {
-                                onDismiss()
-                            }
-                        },
-                        onImportTour = { decoded ->
-                            val _ = host.hopItineraryController.importTour(decoded)
-                        },
-                        onStatusMessage = { msg, isErr ->
-                            statusIsError = isErr
-                            statusMessage = msg
-                        },
-                    )
-                }
-
-                PlacesTab.TRACKER -> {
-                    PlacesRegionTrackerTabContent(
-                        state = regionTrackerState,
-                        isConnected = isConnected,
-                        canTeleport = canLocationTeleport,
-                        onVisibilityChanged = host.regionTrackerController::onTrackerVisibilityChanged,
-                        onRefreshNow = host.regionTrackerController::refreshNow,
-                        onSelectSortMode = host.regionTrackerController::setSortMode,
-                        onAddRegion = { regionName, customLabel ->
-                            host.regionTrackerController.trackRegion(
-                                regionName = regionName,
-                                customLabel = customLabel,
-                            )
-                        },
-                        onEditLabel = host.regionTrackerController::updateLabel,
-                        onRemoveRegion = host.regionTrackerController::removeRegion,
-                        onTeleportRegion = { item ->
-                            host.teleportToLocation(item.entry.regionName)
-                            onDismiss()
-                        },
-                        onOpenOnMap = { item ->
-                            host.previewRegionOnMap(item.entry.regionName)
-                            onDismiss()
-                        },
-                        onStatusMessage = { msg, isErr ->
-                            statusMessage = msg
-                            statusIsError = isErr
-                        },
-                    )
-                }
-            }
+            PlacesDrawerTabBody(
+                host = host,
+                effectiveTab = effectiveTab,
+                placesSnapshot = placesSnapshot,
+                favorites = favorites,
+                resolvedLandmarks = resolvedLandmarks,
+                mapBlocks = mapBlocks,
+                mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
+                showFavoritesBar = showFavoritesBar,
+                favoritesReorderMode = favoritesReorderMode,
+                onFavoritesReorderModeChange = { favoritesReorderMode = it },
+                placesTileView = placesTileView,
+                onTogglePlacesTileView = onTogglePlacesTileView,
+                isConnected = isConnected,
+                landmarkTeleportAllowed = landmarkTeleportAllowed,
+                canLocationTeleport = canLocationTeleport,
+                canSaveHere = canSaveHere,
+                hideLocation = hideLocation,
+                landmarkDialogs = landmarkDialogs,
+                landmarkTree = landmarkTree,
+                landmarkFilter = landmarkFilter,
+                onLandmarkFilterChange = { landmarkFilter = it },
+                filteredLandmarks = filteredLandmarks,
+                flattenedLandmarkRows = flattenedLandmarkRows,
+                expandedLandmarkFolderIds = expandedLandmarkFolderIds,
+                onExpandedLandmarkFolderIdsChange = { expandedLandmarkFolderIds = it },
+                otherFoldersExpanded = otherFoldersExpanded,
+                onOtherFoldersExpandedChange = { otherFoldersExpanded = it },
+                otherFoldersLabel = otherFoldersLabel,
+                recentLocations = recentLocations,
+                historySearchQuery = historySearchQuery,
+                onHistorySearchQueryChange = { historySearchQuery = it },
+                historySections = historySections,
+                activeGrid = activeGrid,
+                destinationsUrl = destinationsUrl,
+                destinationsExpanded = destinationsExpanded,
+                onToggleDestinationsExpanded = { destinationsExpanded = !destinationsExpanded },
+                destinationsReloadNonce = destinationsReloadNonce,
+                onReloadDestinations = { destinationsReloadNonce++ },
+                slurlFocusRequester = slurlFocusRequester,
+                isCompactHeight = isCompactHeight,
+                hopItineraryState = hopItineraryState,
+                regionTrackerState = regionTrackerState,
+                disconnectedMsg = disconnectedMsg,
+                actions = actions,
+                onStatus = { isError, msg ->
+                    statusIsError = isError
+                    statusMessage = msg
+                },
+                onRequestNewFolder = {
+                    newFolderNameInput = ""
+                    newFolderParentId = landmarkTree.rootFolderId
+                    showCreateFolderDialog = true
+                },
+                onRequestReorderFavorites = {
+                    favoritesReorderMode = true
+                    selectedTab = PlacesTab.FAVORITES
+                    host.placesDrawerTab.value = PlacesTab.FAVORITES
+                },
+                onDismiss = onDismiss,
+                headerContent = placesQuickHeaderContent,
+            )
         }
     }
     val placesPanelContent = remember {
@@ -951,6 +558,531 @@ fun PlacesDrawer(
             statusMessage = msg
         },
     )
+}
+
+private class PlacesDrawerActions(
+    private val host: ViewerHost,
+    private val scope: CoroutineScope,
+    private val clipboard: androidx.compose.ui.platform.Clipboard,
+    private val landmarkDialogs: LandmarkDialogsState,
+    private val hideLocation: Boolean,
+    private val currentRegion: app.linkpoint.core.model.RegionInfo?,
+    private val currentParcel: app.linkpoint.core.model.ParcelInfo?,
+    private val landmarkTree: app.linkpoint.core.model.LandmarkFolderTree,
+    private val resolvedLandmarks: Map<UUID, app.linkpoint.core.tools.ResolvedLandmark>,
+    private val mapBlocks: Map<Pair<Int, Int>, app.linkpoint.core.net.MapBlockInfo>,
+    private val activeGridScope: String,
+    private val activeLocale: java.util.Locale,
+    private val defaultTourName: String,
+    private val addedToTourTemplate: String,
+    private val slurlCopiedMsg: String,
+    private val pendingMsg: String,
+    private val unresolvedMsg: String,
+    private val readOnlyMsg: String,
+    private val onStatus: (Boolean, String?) -> Unit,
+    private val onRequestMoveLandmark: (Pair<InventoryItem, InventoryItem>) -> Unit,
+) {
+    fun addHistoryToTour(entry: TeleportHistoryEntry) {
+        if (hideLocation) return
+        val sx = entry.x.toInt()
+        val sy = entry.y.toInt()
+        val sz = entry.z.toInt()
+        val slurl = PairingPayloadCodec.encodeSlurl(entry.regionName, sx, sy, sz)
+            ?: HopTourShareCodec.canonicalSlurl(entry.regionName, sx, sy, sz)
+        val itinerary = host.hopItineraryController.addStop(
+            itineraryId = null,
+            stop = HopItineraryStop(
+                title = entry.regionName,
+                regionName = entry.regionName,
+                x = sx,
+                y = sy,
+                z = sz,
+                slurl = slurl,
+                gridScope = activeGridScope,
+            ),
+            defaultItineraryName = defaultTourName,
+        )
+        onStatus(false, LocaleFormatters.format(addedToTourTemplate, entry.regionName, itinerary.name, locale = activeLocale))
+    }
+
+    fun openCreateLandmarkDialog(
+        pinDefault: Boolean,
+        prefillName: String? = null,
+        prefillDescription: String? = null,
+    ) {
+        if (hideLocation) return
+        val name: String
+        val description: String
+        if (prefillName != null) {
+            name = prefillName
+            description = prefillDescription.orEmpty()
+        } else {
+            val regionName = currentRegion?.name?.takeIf { it.isNotBlank() } ?: return
+            val currentPos = host.session.agentPosition.value
+            val sx = currentPos?.x?.toInt() ?: 128
+            val sy = currentPos?.y?.toInt() ?: 128
+            val sz = currentPos?.z?.toInt() ?: 30
+            name = PlacesUiLogic.defaultLandmarkName(
+                regionName = regionName,
+                parcelName = currentParcel?.name,
+                x = sx,
+                y = sy,
+                z = sz,
+            )
+            description = ""
+        }
+        landmarkDialogs.openCreate(
+            name = name,
+            description = description,
+            pinToFavorites = pinDefault,
+            targetFolderId = landmarkTree.rootFolderId ?: landmarkTree.destinationFolders.firstOrNull()?.folderId,
+        )
+    }
+
+    fun requestMoveLandmark(item: InventoryItem) {
+        val inv = host.session.inventory.value
+        if (!PlacesUiLogic.canMutateLandmark(item, inv)) {
+            onStatus(true, readOnlyMsg)
+            return
+        }
+        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
+        onRequestMoveLandmark(item to target)
+    }
+
+    fun copyHistorySlurl(entry: TeleportHistoryEntry) {
+        if (hideLocation) return
+        val sx = entry.x.toInt()
+        val sy = entry.y.toInt()
+        val sz = entry.z.toInt()
+        val slurl = PairingPayloadCodec.encodeSlurl(
+            regionName = entry.regionName,
+            x = sx,
+            y = sy,
+            z = sz,
+        )
+        if (slurl == null) {
+            onStatus(true, unresolvedMsg)
+            return
+        }
+        val _ = scope.launch {
+            clipboard.setClipEntry(ClipData.newPlainText(entry.regionName, slurl).toClipEntry())
+        }
+        onStatus(false, slurlCopiedMsg)
+    }
+
+    private suspend fun resolveLandmarkLocation(item: InventoryItem): ResolvedLandmarkDestination? = PlacesUiLogic.resolveLandmarkDestination(
+        item = item,
+        inv = host.session.inventory.value,
+        resolvedLandmarks = resolvedLandmarks,
+        mapBlocks = mapBlocks,
+        currentRegion = currentRegion,
+        fetchLandmarkAsset = host.session::fetchLandmarkAsset,
+    )
+
+    fun addLandmarkToTour(item: InventoryItem) {
+        val inv = host.session.inventory.value
+        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
+        val assetId = target.assetId ?: item.assetId
+        val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
+        val immediate = PlacesUiLogic.resolveCachedLandmarkDestination(
+            item = item,
+            inv = inv,
+            resolvedLandmarks = resolvedLandmarks,
+        )
+        if (immediate != null) {
+            val dest = immediate.destination
+            val itinerary = host.hopItineraryController.addStop(
+                itineraryId = null,
+                stop = HopItineraryStop(
+                    title = item.name.ifBlank { dest.region },
+                    regionName = dest.region,
+                    x = dest.x,
+                    y = dest.y,
+                    z = dest.z,
+                    slurl = immediate.slurl,
+                    gridScope = activeGridScope,
+                    landmarkAssetId = assetId?.toString(),
+                ),
+                defaultItineraryName = defaultTourName,
+            )
+            onStatus(false, LocaleFormatters.format(addedToTourTemplate, item.name.ifBlank { dest.region }, itinerary.name, locale = activeLocale))
+            return
+        }
+        val _ = scope.launch {
+            val resolved = resolveLandmarkLocation(item)
+            if (resolved != null) {
+                val dest = resolved.destination
+                val itinerary = host.hopItineraryController.addStop(
+                    itineraryId = null,
+                    stop = HopItineraryStop(
+                        title = item.name.ifBlank { dest.region },
+                        regionName = dest.region,
+                        x = dest.x,
+                        y = dest.y,
+                        z = dest.z,
+                        slurl = resolved.slurl,
+                        gridScope = activeGridScope,
+                        landmarkAssetId = assetId?.toString(),
+                    ),
+                    defaultItineraryName = defaultTourName,
+                )
+                onStatus(false, LocaleFormatters.format(addedToTourTemplate, item.name.ifBlank { dest.region }, itinerary.name, locale = activeLocale))
+            } else {
+                onStatus(true, if (PlacesUiLogic.isPendingResolution(cached)) pendingMsg else unresolvedMsg)
+            }
+        }
+    }
+
+    fun copyLandmarkSlurl(item: InventoryItem) {
+        val inv = host.session.inventory.value
+        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
+        val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
+        val immediate = PlacesUiLogic.formatLandmarkSlurl(cached, fallbackItem = null)
+        if (immediate != null) {
+            val _ = scope.launch {
+                clipboard.setClipEntry(
+                    ClipData.newPlainText("SLurl", immediate.second).toClipEntry(),
+                )
+            }
+            onStatus(false, slurlCopiedMsg)
+            return
+        }
+        val _ = scope.launch {
+            val resolved = resolveLandmarkLocation(item)
+            if (resolved != null) {
+                clipboard.setClipEntry(
+                    ClipData.newPlainText("SLurl", resolved.slurl).toClipEntry(),
+                )
+                onStatus(false, slurlCopiedMsg)
+            } else {
+                onStatus(true, if (PlacesUiLogic.isPendingResolution(cached)) pendingMsg else unresolvedMsg)
+            }
+        }
+    }
+
+    fun shareLandmarkSlurl(item: InventoryItem) {
+        val inv = host.session.inventory.value
+        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
+        val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
+        val immediate = PlacesUiLogic.formatLandmarkSlurl(cached, fallbackItem = null)
+        if (immediate != null) {
+            onStatus(false, null)
+            landmarkDialogs.qrLocationToShare = immediate
+            return
+        }
+        val _ = scope.launch {
+            val resolved = resolveLandmarkLocation(item)
+            if (resolved != null) {
+                onStatus(false, null)
+                landmarkDialogs.qrLocationToShare = resolved.destination.toDisplayLabel() to resolved.slurl
+            } else {
+                onStatus(true, if (PlacesUiLogic.isPendingResolution(cached)) pendingMsg else unresolvedMsg)
+            }
+        }
+    }
+
+    fun previewLandmarkOnMap(item: InventoryItem) {
+        val inv = host.session.inventory.value
+        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
+        val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
+        val cachedRegion = cached?.regionName?.takeIf { it.isNotBlank() }
+        if (cachedRegion != null) {
+            onStatus(false, null)
+            host.previewRegionOnMap(cachedRegion)
+            return
+        }
+        val _ = scope.launch {
+            val resolved = resolveLandmarkLocation(item)
+            if (resolved != null) {
+                onStatus(false, null)
+                host.previewRegionOnMap(resolved.destination.region)
+            } else {
+                onStatus(true, if (PlacesUiLogic.isPendingResolution(cached)) pendingMsg else unresolvedMsg)
+            }
+        }
+    }
+
+    fun requestEditLandmark(item: InventoryItem) {
+        val inv = host.session.inventory.value
+        if (!PlacesUiLogic.canMutateLandmark(item, inv)) {
+            onStatus(true, readOnlyMsg)
+            return
+        }
+        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
+        landmarkDialogs.landmarkToEdit = item to target
+    }
+
+    fun requestDeleteLandmark(item: InventoryItem) {
+        val inv = host.session.inventory.value
+        if (!PlacesUiLogic.canMutateLandmark(item, inv)) {
+            onStatus(true, readOnlyMsg)
+            return
+        }
+        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
+        landmarkDialogs.landmarkToDelete = item to target
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.PlacesDrawerTabBody(
+    host: ViewerHost,
+    effectiveTab: PlacesTab,
+    placesSnapshot: app.linkpoint.core.model.PlacesInventorySnapshot,
+    favorites: List<InventoryItem>,
+    resolvedLandmarks: Map<UUID, app.linkpoint.core.tools.ResolvedLandmark>,
+    mapBlocks: Map<Pair<Int, Int>, app.linkpoint.core.net.MapBlockInfo>,
+    mapBlocksFetchedAtMs: Long,
+    showFavoritesBar: Boolean,
+    favoritesReorderMode: Boolean,
+    onFavoritesReorderModeChange: (Boolean) -> Unit,
+    placesTileView: Boolean,
+    onTogglePlacesTileView: () -> Unit,
+    isConnected: Boolean,
+    landmarkTeleportAllowed: Boolean,
+    canLocationTeleport: Boolean,
+    canSaveHere: Boolean,
+    hideLocation: Boolean,
+    landmarkDialogs: LandmarkDialogsState,
+    landmarkTree: app.linkpoint.core.model.LandmarkFolderTree,
+    landmarkFilter: String,
+    onLandmarkFilterChange: (String) -> Unit,
+    filteredLandmarks: List<InventoryItem>,
+    flattenedLandmarkRows: List<LandmarkTreeDisplayRow>,
+    expandedLandmarkFolderIds: Set<UUID>,
+    onExpandedLandmarkFolderIdsChange: (Set<UUID>) -> Unit,
+    otherFoldersExpanded: Boolean,
+    onOtherFoldersExpandedChange: (Boolean) -> Unit,
+    otherFoldersLabel: String,
+    recentLocations: List<TeleportHistoryEntry>,
+    historySearchQuery: String,
+    onHistorySearchQueryChange: (String) -> Unit,
+    historySections: List<HistoryDateSection>,
+    activeGrid: app.linkpoint.core.login.Grid,
+    destinationsUrl: String,
+    destinationsExpanded: Boolean,
+    onToggleDestinationsExpanded: () -> Unit,
+    destinationsReloadNonce: Int,
+    onReloadDestinations: () -> Unit,
+    slurlFocusRequester: FocusRequester,
+    isCompactHeight: Boolean,
+    hopItineraryState: app.linkpoint.viewer.HopItineraryUiState,
+    regionTrackerState: app.linkpoint.viewer.RegionTrackerUiState,
+    disconnectedMsg: String,
+    actions: PlacesDrawerActions,
+    onStatus: (Boolean, String?) -> Unit,
+    onRequestNewFolder: () -> Unit,
+    onRequestReorderFavorites: () -> Unit,
+    onDismiss: () -> Unit,
+    headerContent: @Composable () -> Unit,
+) {
+    when (effectiveTab) {
+        PlacesTab.FAVORITES -> {
+            PlacesFavoritesTabContent(
+                host = host,
+                placesSnapshot = placesSnapshot,
+                favorites = favorites,
+                resolvedLandmarks = resolvedLandmarks,
+                mapBlocks = mapBlocks,
+                mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
+                showFavoritesBar = showFavoritesBar,
+                favoritesReorderMode = favoritesReorderMode,
+                onFavoritesReorderModeChange = onFavoritesReorderModeChange,
+                tileView = placesTileView,
+                onToggleTileView = onTogglePlacesTileView,
+                isConnected = isConnected,
+                landmarkTeleportAllowed = landmarkTeleportAllowed,
+                isMutatingLandmark = landmarkDialogs.isMutatingLandmark,
+                hasDestinationFolders = landmarkTree.destinationFolders.isNotEmpty(),
+                disconnectedMsg = disconnectedMsg,
+                onStatusError = { msg -> onStatus(true, msg) },
+                onDismiss = onDismiss,
+                onCopySlurl = actions::copyLandmarkSlurl,
+                onShareSlurl = actions::shareLandmarkSlurl,
+                onPreviewOnMap = actions::previewLandmarkOnMap,
+                onEdit = actions::requestEditLandmark,
+                onMove = actions::requestMoveLandmark,
+                onDelete = actions::requestDeleteLandmark,
+                headerContent = headerContent,
+                onAddToTour = actions::addLandmarkToTour,
+            )
+        }
+
+        PlacesTab.LANDMARKS -> {
+            PlacesLandmarksTabContent(
+                host = host,
+                placesSnapshot = placesSnapshot,
+                favorites = favorites,
+                resolvedLandmarks = resolvedLandmarks,
+                mapBlocks = mapBlocks,
+                mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
+                landmarkTree = landmarkTree,
+                landmarkFilter = landmarkFilter,
+                onLandmarkFilterChange = onLandmarkFilterChange,
+                filteredLandmarks = filteredLandmarks,
+                flattenedLandmarkRows = flattenedLandmarkRows,
+                expandedLandmarkFolderIds = expandedLandmarkFolderIds,
+                onExpandedLandmarkFolderIdsChange = onExpandedLandmarkFolderIdsChange,
+                otherFoldersExpanded = otherFoldersExpanded,
+                onOtherFoldersExpandedChange = onOtherFoldersExpandedChange,
+                otherFoldersLabel = otherFoldersLabel,
+                tileView = placesTileView,
+                onToggleTileView = onTogglePlacesTileView,
+                isConnected = isConnected,
+                landmarkTeleportAllowed = landmarkTeleportAllowed,
+                isMutatingLandmark = landmarkDialogs.isMutatingLandmark,
+                disconnectedMsg = disconnectedMsg,
+                onStatusError = { msg -> onStatus(true, msg) },
+                onRequestNewFolder = onRequestNewFolder,
+                onRequestReorderFavorites = onRequestReorderFavorites,
+                onDismiss = onDismiss,
+                onCopySlurl = actions::copyLandmarkSlurl,
+                onShareSlurl = actions::shareLandmarkSlurl,
+                onPreviewOnMap = actions::previewLandmarkOnMap,
+                onEdit = actions::requestEditLandmark,
+                onMove = actions::requestMoveLandmark,
+                onDelete = actions::requestDeleteLandmark,
+                headerContent = headerContent,
+                onAddToTour = actions::addLandmarkToTour,
+            )
+        }
+
+        PlacesTab.HISTORY -> {
+            PlacesHistoryTabContent(
+                host = host,
+                recentLocations = recentLocations,
+                mapBlocks = mapBlocks,
+                mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
+                historySearchQuery = historySearchQuery,
+                onHistorySearchQueryChange = onHistorySearchQueryChange,
+                historySections = historySections,
+                canLocationTeleport = canLocationTeleport,
+                canSaveHere = canSaveHere,
+                hideLocation = hideLocation,
+                onDismiss = onDismiss,
+                onCopyHistorySlurl = actions::copyHistorySlurl,
+                onSaveHistoryAsLandmark = { entry ->
+                    if (hideLocation) return@PlacesHistoryTabContent
+                    val sx = entry.x.toInt()
+                    val sy = entry.y.toInt()
+                    val sz = entry.z.toInt()
+                    val label = "${entry.regionName} ($sx, $sy, $sz)"
+                    actions.openCreateLandmarkDialog(
+                        pinDefault = false,
+                        prefillName = label,
+                        prefillDescription = label,
+                    )
+                },
+                onShareHistoryQr = { label, slurl ->
+                    if (hideLocation) return@PlacesHistoryTabContent
+                    landmarkDialogs.qrLocationToShare = label to slurl
+                },
+                headerContent = headerContent,
+                onAddHistoryToTour = actions::addHistoryToTour,
+            )
+        }
+
+        PlacesTab.DESTINATIONS -> {
+            PlacesDestinationsTabContent(
+                host = host,
+                activeGrid = activeGrid,
+                destinationsUrl = destinationsUrl,
+                destinationsExpanded = destinationsExpanded,
+                onToggleDestinationsExpanded = onToggleDestinationsExpanded,
+                destinationsReloadNonce = destinationsReloadNonce,
+                onReloadDestinations = onReloadDestinations,
+                slurlFocusRequester = slurlFocusRequester,
+                onDismiss = onDismiss,
+                isCompactHeight = isCompactHeight,
+                headerContent = headerContent,
+            )
+        }
+
+        PlacesTab.ITINERARIES -> {
+            val ctx = LocalContext.current
+            val snack = LocalSnackbarHostState.current
+            HopItineraryPanel(
+                state = hopItineraryState,
+                canTeleport = canLocationTeleport,
+                onCreateItinerary = { name ->
+                    val _ = host.hopItineraryController.createItinerary(name)
+                },
+                onRenameItinerary = host.hopItineraryController::renameItinerary,
+                onMoveItinerary = host.hopItineraryController::moveItinerary,
+                onDuplicateItinerary = { id ->
+                    val _ = host.hopItineraryController.duplicateItinerary(id)
+                },
+                onDeleteItinerary = { itineraryId ->
+                    if (snack != null) {
+                        deleteHopItineraryWithUndo(
+                            controller = host.hopItineraryController,
+                            scope = host.scope,
+                            context = ctx,
+                            snack = snack,
+                            itineraryId = itineraryId,
+                        )
+                    } else {
+                        host.hopItineraryController.deleteItinerary(itineraryId)
+                    }
+                },
+                onStartItinerary = host.hopItineraryController::startItinerary,
+                onExitItinerary = host.hopItineraryController::exitActiveItinerary,
+                onToggleStopVisited = host.hopItineraryController::toggleStopVisited,
+                onMoveStop = host.hopItineraryController::moveStop,
+                onRemoveStop = { itineraryId, stopId ->
+                    if (snack != null) {
+                        removeHopStopWithUndo(
+                            controller = host.hopItineraryController,
+                            scope = host.scope,
+                            context = ctx,
+                            snack = snack,
+                            itineraryId = itineraryId,
+                            stopId = stopId,
+                        )
+                    } else {
+                        host.hopItineraryController.removeStop(itineraryId, stopId)
+                    }
+                },
+                onTeleportToStop = { itineraryId, stopId ->
+                    val launched = host.hopItineraryController.teleportToStop(itineraryId, stopId)
+                    if (launched) {
+                        onDismiss()
+                    }
+                },
+                onImportTour = { decoded ->
+                    val _ = host.hopItineraryController.importTour(decoded)
+                },
+                onStatusMessage = { msg, isErr -> onStatus(isErr, msg) },
+            )
+        }
+
+        PlacesTab.TRACKER -> {
+            PlacesRegionTrackerTabContent(
+                state = regionTrackerState,
+                isConnected = isConnected,
+                canTeleport = canLocationTeleport,
+                onVisibilityChanged = host.regionTrackerController::onTrackerVisibilityChanged,
+                onRefreshNow = host.regionTrackerController::refreshNow,
+                onSelectSortMode = host.regionTrackerController::setSortMode,
+                onAddRegion = { regionName, customLabel ->
+                    host.regionTrackerController.trackRegion(
+                        regionName = regionName,
+                        customLabel = customLabel,
+                    )
+                },
+                onEditLabel = host.regionTrackerController::updateLabel,
+                onRemoveRegion = host.regionTrackerController::removeRegion,
+                onTeleportRegion = { item ->
+                    host.teleportToLocation(item.entry.regionName)
+                    onDismiss()
+                },
+                onOpenOnMap = { item ->
+                    host.previewRegionOnMap(item.entry.regionName)
+                    onDismiss()
+                },
+                onStatusMessage = { msg, isErr -> onStatus(isErr, msg) },
+            )
+        }
+    }
 }
 
 @Composable
@@ -1035,7 +1167,12 @@ private fun PlacesQuickHeaderContent(
                         ok = host.session.setHomeHere()
                     }
                 ) {
-                    onStatus(!ok, if (ok) homeSetSuccessMsg else homeSetFailedMsg)
+                    val failureMsg = if (host.rlvaEnabled.value && !host.session.rlva.canShowLocation()) {
+                        context.getString(UiComponentsR.string.core_notice_rlva_location_restricted)
+                    } else {
+                        homeSetFailedMsg
+                    }
+                    onStatus(!ok, if (ok) homeSetSuccessMsg else failureMsg)
                 }
             },
         )

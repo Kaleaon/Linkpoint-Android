@@ -660,6 +660,13 @@
     <string name="settings_chat_translation_title">Chat-Übersetzung auf dem Gerät</string>
     <string name="settings_chat_translation_wifi_only_summary">Vor dem Herunterladen von Offline-Übersetzungsmodellen (~30 MB) über mobile Verbindungen nachfragen</string>
     <string name="settings_chat_translation_wifi_only_title">Sprachpakete nur über WLAN laden</string>
+    <string name="settings_chat_typing_sound_customize">Anpassen</string>
+    <string name="settings_chat_typing_sound_preview">Vorschau</string>
+    <string name="settings_chat_typing_sound_status_custom">Tippgeräusch: Eigener Ton</string>
+    <string name="settings_chat_typing_sound_status_default">Tippgeräusch: Standardton</string>
+    <string name="settings_chat_typing_sound_summary_off">Aus — bleibt stumm, wenn Einwohner in der Nähe im lokalen Chat zu tippen beginnen</string>
+    <string name="settings_chat_typing_sound_summary_on">Aktiviert — spielt einen sanften Hinweis ab, wenn Einwohner in der Nähe im lokalen Chat zu tippen beginnen</string>
+    <string name="settings_chat_typing_sound_title">Tippgeräusch im Chat in der Nähe abspielen</string>
     <string name="settings_clear_history_cancel">Abbrechen</string>
     <string name="settings_clear_history_cat_chat_logs">Chat- &amp; IM-Protokolle</string>
     <string name="settings_clear_history_cat_linden_tx">Linden-Transaktionsverlauf</string>
@@ -714,6 +721,13 @@
     <string name="settings_connection_open_cache_manager">Erweiterten Cache-Manager öffnen</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-Reconnect ausgeschaltet</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-Reconnect auf</string>
+    <string name="settings_connection_web_browser_in_app_all">In-App (alle Links)</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">In-App (SL-Links)</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">Öffnet Weblinks in einem In-App-Browser-Tab, damit der 3D-Viewer aktiv bleibt.</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">Öffnet Second-Life- und Grid-Links im In-App-Browser; andere Links nutzen den externen Browser.</string>
+    <string name="settings_connection_web_browser_summary_system">Öffnet alle Weblinks in deiner Standard-Browser-App.</string>
+    <string name="settings_connection_web_browser_system">Externer Browser</string>
+    <string name="settings_connection_web_browser_title">Webbrowser</string>
     <string name="settings_controller_action_short_crouch_fly_down">Ducken / Runter</string>
     <string name="settings_controller_action_short_focus_chat">Lokaler Chat</string>
     <string name="settings_controller_action_short_interact_reticle">Interagieren</string>
@@ -916,6 +930,7 @@
     <string name="settings_graphics_openxr_stereo_summary_active">Laufzeit: %1$s · Aktiv (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">Pausiert bei aktivem Energiesparmodus, um doppelte GPU-Last zu vermeiden</string>
     <string name="settings_graphics_openxr_stereo_summary_constrained">Auf leistungsschwachen Geräten deaktiviert, um doppelte GPU-Last zu vermeiden</string>
+    <string name="settings_graphics_openxr_stereo_summary_governor_conserve">Im sparsamen Bildraten-Modus pausiert, um doppelte GPU-Last zu vermeiden</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Laufzeit: %1$s · Aus</string>
     <string name="settings_graphics_openxr_stereo_summary_thermal">Bei aktivem Überhitzungsschutz pausiert, um GPU-Wärme zu reduzieren</string>
     <string name="settings_graphics_pbr_materials_title">PBR-Materialien &amp; Terrain</string>
@@ -1036,6 +1051,8 @@
     <string name="settings_keyword_alerts_negative_placeholder">Gewinnspiel, Verlosung, abonnieren</string>
     <string name="settings_keyword_alerts_preview_body">Hey Kalea, das Live-Musik-Event startet in fünf Minuten auf dem Platz!</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
+    <string name="settings_keyword_alerts_reset_confirm_message">Deine Stichwortalarmlisten leeren und Standard-Alarmeinstellungen für %1$s auf %2$s wiederherstellen?</string>
+    <string name="settings_keyword_alerts_reset_confirm_title">Stichwortalarme zurücksetzen?</string>
     <string name="settings_keyword_alerts_subtitle">Erwähnungen hervorheben und stummgeschaltete Kanäle umgehen</string>
     <string name="settings_keyword_alerts_title">Schlüsselwort-Benachrichtigungen</string>
     <string name="settings_keyword_alerts_watch_channels_label">Überwachte Kanäle</string>
@@ -1240,6 +1257,8 @@
     <string name="settings_rlva_mode_trusted_owners_desc">Erlaubt RLVa-@Befehle von eigenen Objekten und von den unten aufgeführten vertrauenswürdigen Bewohnern.</string>
     <string name="settings_rlva_owner_verification_title">Verifizierung des Befehlseigners</string>
     <string name="settings_rlva_remove_trusted_owner_cd">vertrauenswürdigen Besitzer %1$s entfernen</string>
+    <string name="settings_rlva_reset_confirm_message">RLVa-Regeln, Vertrauensrichtlinien und vertrauenswürdige Besitzer für %1$s auf %2$s auf Standardwerte zurücksetzen?</string>
+    <string name="settings_rlva_reset_confirm_title">RLVa-Einstellungen zurücksetzen?</string>
     <string name="settings_rlva_trusted_owner_empty">Noch keine vertrauenswürdigen Eigentümer hinzugefügt. Suche oben nach einem Bewohner oder füge eine Avatar-UUID ein, um deren Objekte zuzulassen.</string>
     <string name="settings_rlva_trusted_owner_invalid">Wähle einen Bewohner aus der Liste oder gib eine gültige UUID ungleich Null ein.</string>
     <string name="settings_rlva_trusted_owner_removed_snackbar">%1$s aus den vertrauenswürdigen RLVa-Eigentümern entfernt</string>
@@ -1260,7 +1279,7 @@
     <string name="settings_search_keywords_chat_ai">chat ki zusammenfassung smart reply aicore lokal</string>
     <string name="settings_search_keywords_chat_behavior">chat verhalten eingabe diktat tippen animation anzeige sprechblasen schwebend auto-ersetzen befehl pose ooc farben textfarben zeitstempel anti-spam colors</string>
     <string name="settings_search_keywords_chat_translation">chat übersetzung übersetzen offline sprachpaket</string>
-    <string name="settings_search_keywords_connection">verbindung neu verbinden wlan akku hintergrund netzwerk konnektivität bandbreite cache wecker genau erinnerungen bandwidth alarms</string>
+    <string name="settings_search_keywords_connection">verbindung neu verbinden wlan akku hintergrund netzwerk konnektivität bandbreite cache wecker genau erinnerungen bandwidth alarms browser web links extern</string>
     <string name="settings_search_keywords_controls">steuerung eingabe gamepad controller tastatur haptik vibration</string>
     <string name="settings_search_keywords_diagnostics">entwickler diagnose fehler bericht protokolle absturz leistung überwachung</string>
     <string name="settings_search_keywords_display_accessibility">anzeige barrierefreiheit dichte kompakt große schrift schwebende fenster desktop bewegung reduzieren schriftgröße</string>
@@ -1386,6 +1405,9 @@
     <string name="shell_bug_report_crash_announcement">Absturz aus vorheriger Sitzung erkannt: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">Absturz erkannt — Fehlerbericht senden</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Benutzerdefinierte .mat Shader kompilieren nativ auf dem Gerät in mobile OpenGL ES .filamat Binärdateien und bleiben im Cache bestehen.</string>
+    <string name="shell_bug_report_delete_confirm_action">Löschen</string>
+    <string name="shell_bug_report_delete_confirm_message">\"%1$s\" dauerhaft von diesem Gerät löschen? Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="shell_bug_report_delete_confirm_title">Gespeicherten Fehlerbericht löschen?</string>
     <string name="shell_bug_report_delete_report_cd">Bericht löschen</string>
     <string name="shell_bug_report_detail_3d_scene_report">3D-Szenenbericht</string>
     <string name="shell_bug_report_detail_stack_trace">Stacktrace</string>
@@ -1546,6 +1568,7 @@ Region: %4$s · Design: %5$s/%6$s · Materialien: %7$d</string>
     <string name="shell_help_hypergrid_passport_pin_cd">%1$s anheften</string>
     <string name="shell_help_hypergrid_passport_pinned_badge">Angeheftet</string>
     <string name="shell_help_hypergrid_passport_remove_cd">%1$s entfernen</string>
+    <string name="shell_help_hypergrid_passport_removed_undo">%1$s aus dem Hypergrid-Pass entfernt</string>
     <string name="shell_help_hypergrid_passport_reset">Reisepass zurücksetzen</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_action">Zurücksetzen</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_message">Alle gespeicherten Hypergrid-Reisepassstempel für dieses Konto entfernen?</string>
@@ -1622,6 +1645,7 @@ Region: %4$s · Design: %5$s/%6$s · Materialien: %7$d</string>
     <string name="shell_login_handoff_banner_local">Handoff bereit — bei der Anmeldung wird dein anderes Gerät in diesem WLAN zuerst um eine saubere Abmeldung gebeten.</string>
     <string name="shell_login_handoff_banner_region">Handoff wird in %1$s fortgesetzt (Tab %2$s).</string>
     <string name="shell_login_handoff_banner_tab">Handoff wird fortgesetzt (Tab %1$s).</string>
+    <string name="shell_login_hide_options">Anmeldeoptionen ausblenden</string>
     <string name="shell_login_hide_password_cd">Passwort ausblenden</string>
     <string name="shell_login_idle_status_last_session">Zuletzt: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Gib eine gültige http://- oder https://-Anmelde-URI ein</string>
@@ -1641,6 +1665,7 @@ Region: %4$s · Design: %5$s/%6$s · Materialien: %7$d</string>
     <string name="shell_login_mfa_required_label">Authentifizierungscode (erforderlich)</string>
     <string name="shell_login_mfa_wait_next_code">Warte auf den nächsten 6-stelligen Code in deiner Authentifizierungs-App und versuche es erneut.</string>
     <string name="shell_login_mode_grid">Grid-Anmeldung</string>
+    <string name="shell_login_more_options">Weitere Anmeldeoptionen</string>
     <string name="shell_login_need_help_logging_in">Benötigen Sie Hilfe beim Einloggen?</string>
     <string name="shell_login_offline_build_studio">Offline-Baustudio</string>
     <string name="shell_login_password_not_saved_disclosure">Passwörter werden nur an den Anmeldedienst des Grids gesendet und nicht auf diesem Gerät gespeichert.</string>

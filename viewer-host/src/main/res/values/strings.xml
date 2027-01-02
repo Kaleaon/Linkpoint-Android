@@ -422,6 +422,8 @@
     <string name="shell_subview_search_events_short">EVT</string>
     <string name="shell_subview_search_people_short">PPL</string>
     <string name="shell_subview_search_places_short">PLC</string>
+    <string name="shell_subview_search_web">Web</string>
+    <string name="shell_subview_search_web_short">WEB</string>
     <string name="shell_subview_settings_prefs">Prefs</string>
     <string name="shell_subview_transactions_payments">Payments</string>
     <string name="shell_subview_transactions_receipts">Receipts</string>

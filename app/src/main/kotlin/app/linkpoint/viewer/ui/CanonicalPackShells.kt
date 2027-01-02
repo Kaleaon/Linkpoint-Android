@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -216,7 +217,10 @@ internal fun SwissGridShell(
                             bottom = if (isCompressed) 0.dp else swissSpacing.wordmarkBottomSpacing,
                         )
                         .testTag("shell_swiss_wordmark"),
-                    foregroundColor = cs.onSurface,
+                    foregroundColor = resolveSwissGridWordmarkColor(
+                        colorScheme = cs,
+                        textFloor = state.look.textFloor,
+                    ),
                     surfaceColor = cs.surfaceContainerLow,
                 )
                 state.navLayout.wideItems.forEach { dest ->
@@ -285,14 +289,14 @@ internal fun SwissGridShell(
                     modifier = Modifier.background(cs.surface),
                 ) {
                     ShellHeaderWithBottomRule(
-                        overlayRule = collapseHeader,
+                        overlayRule = false,
                         rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth) },
                     ) {
                         ShellHeaderRow(
                             state = state,
                             modifier = Modifier.padding(
                                 horizontal = swissSpacing.headerHorizontalPadding,
-                                vertical = if (collapseHeader) 0.dp else swissSpacing.headerVerticalPadding,
+                                vertical = if (collapseHeader) 2.dp else swissSpacing.headerVerticalPadding,
                             ),
                             titleStyle = MaterialTheme.typography.titleLarge,
                             titleColor = cs.onSurface,
@@ -326,6 +330,7 @@ internal fun SwissGridShell(
                             modifier = itemModifier
                                 .then(if (isScrollable) Modifier.width(IntrinsicSize.Max) else Modifier)
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                                .heightIn(min = 52.dp)
                                 .clip(navShape)
                                 .background(tabColors.container)
                                 .shellTabSelectable(

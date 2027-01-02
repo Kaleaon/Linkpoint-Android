@@ -50,6 +50,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -61,6 +63,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsPropertyKey
@@ -80,6 +83,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.BackHandlerWithSoftKey
+import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.SoftKeyPriority
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -137,8 +141,11 @@ fun NonModalPanelFocusEffect(
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
     panelHasFocus: () -> Boolean = { false },
+    restoreInputModeManager: InputModeManager? = null,
 ) {
     val currentPanelHasFocus by rememberUpdatedState(panelHasFocus)
+    val inputModeManager = LocalInputModeManager.current
+    val effectiveRestoreInputModeManager = restoreInputModeManager ?: inputModeManager
     LaunchedEffect(focusKey) {
         // Sheet/modal containers can attach a few frames after this effect first runs; a single
         // request can be silently lost in that window. Retry across a short bounded window only
@@ -146,6 +153,7 @@ fun NonModalPanelFocusEffect(
         // descendant receives focus.
         repeat(NON_MODAL_PANEL_FOCUS_MAX_ATTEMPTS) {
             if (currentPanelHasFocus()) return@LaunchedEffect
+            val _ = inputModeManager.requestInputMode(InputMode.Keyboard)
             val focusGranted = panelFocusRequester.requestFocusSafely(FocusDirection.Enter)
             if (focusGranted || currentPanelHasFocus()) return@LaunchedEffect
             withFrameNanos { }
@@ -154,6 +162,7 @@ fun NonModalPanelFocusEffect(
     DisposableEffect(restoreFocusRequester) {
         onDispose {
             restoreFocusRequester?.let { requester ->
+                val _ = effectiveRestoreInputModeManager.requestInputMode(InputMode.Keyboard)
                 val _ = requester.requestFocusSafely()
             }
         }
@@ -541,6 +550,21 @@ class DpadCaptureCoordinator {
 val LocalDpadCaptureCoordinator = staticCompositionLocalOf<DpadCaptureCoordinator?> { null }
 
 /**
+ * Controller allowing a host composable to exit an active [linkpointDpadCapture] session
+ * programmatically (for example when a captured key opens a detail sheet or callout).
+ */
+class DpadCaptureController {
+    internal var onExitCapture: ((Boolean) -> Unit)? = null
+
+    fun exitCapture(emitAudio: Boolean = false) {
+        onExitCapture?.invoke(emitAudio)
+    }
+}
+
+@Composable
+fun rememberDpadCaptureController(): DpadCaptureController = remember { DpadCaptureController() }
+
+/**
  * Shared D-pad focus and capture-mode modifier for 2D interactive controls (joysticks, viewports,
  * minimaps, parcel grids, HUD drag handles, and crop overlays) preventing 4-way D-pad focus traps
  * (WCAG 2.2 SC 2.1.2, SC 2.4.7, SC 1.4.11).
@@ -550,6 +574,9 @@ val LocalDpadCaptureCoordinator = staticCompositionLocalOf<DpadCaptureCoordinato
  *   `Key.Spacebar`.
  * - Exits capture mode on `Key.Back`, `Key.Escape`, or focus loss, invoking [onExitCapture] and
  *   intercepting `Key.Back` before Android system back or modal overlay dismissal.
+ * - Forwards non-exit keys (including `Key.Menu` and `Key.SoftLeft`) to [onCapturedKeyEvent] while
+ *   captured and registers optional [softKeyLeft], [softKeyCenter], and [softKeyRightLabel] hints
+ *   at [SoftKeyPriority.MODAL] via [BackHandlerWithSoftKey].
  * - Draws a contrasting capture-mode outline in `drawWithContent` (zero layout shift on 320x533dp
  *   viewports) and exposes capture state through TalkBack semantics.
  */
@@ -560,6 +587,10 @@ fun Modifier.linkpointDpadCapture(
     interactionSource: MutableInteractionSource? = null,
     baseStateDescription: String? = null,
     captureEnabled: Boolean = true,
+    controller: DpadCaptureController? = null,
+    softKeyLeft: SoftKeyAction? = null,
+    softKeyCenter: SoftKeyAction? = null,
+    softKeyRightLabel: String? = null,
     onCaptureChanged: ((Boolean) -> Unit)? = null,
     onExitCapture: (() -> Unit)? = null,
     onNavigationKeyEvent: ((KeyEvent) -> Boolean)? = null,
@@ -602,6 +633,19 @@ fun Modifier.linkpointDpadCapture(
         }
     }
 
+    DisposableEffect(controller, exitCapture) {
+        if (controller != null) {
+            controller.onExitCapture = exitCapture
+            onDispose {
+                if (controller.onExitCapture === exitCapture) {
+                    controller.onExitCapture = null
+                }
+            }
+        } else {
+            onDispose {}
+        }
+    }
+
     DisposableEffect(coordinator, captured) {
         if (coordinator != null && captured) {
             coordinator.register(exitCaptureWithAudio)
@@ -613,6 +657,9 @@ fun Modifier.linkpointDpadCapture(
 
     BackHandlerWithSoftKey(
         enabled = captured,
+        softKeyLeft = softKeyLeft,
+        softKeyCenter = softKeyCenter,
+        softKeyRightLabel = softKeyRightLabel,
         softKeyRightSound = null,
         priority = SoftKeyPriority.MODAL,
         onBack = exitCaptureWithAudio,

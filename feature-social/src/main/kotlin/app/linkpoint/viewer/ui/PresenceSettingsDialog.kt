@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.feature.social.R as FeatureSocialR
 
@@ -227,12 +228,20 @@ fun PresenceSettingsDialog(
                 .compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
+            val presenceBannerResident = activeResidentName.trim().ifBlank { "Resident" }
+            val presenceBannerGrid = activeGrid.label.trim().ifBlank { "Second Life" }
             AccountScopeBanner(
                 residentName = activeResidentName,
                 gridLabel = activeGrid.label,
                 onResetForAccount = { host.resetPresenceSettingsForActiveAccount() },
                 modifier = Modifier.testTag("presence_account_scope_banner"),
                 resetButtonTestTag = "presence_account_scope_reset",
+                confirmResetTitle = stringResource(FeatureSocialR.string.social_presence_reset_confirm_title),
+                confirmResetMessage = stringResource(
+                    FeatureSocialR.string.social_presence_reset_confirm_message,
+                    presenceBannerResident,
+                    presenceBannerGrid,
+                ),
             )
             ThemedSectionTitle(stringResource(FeatureSocialR.string.social_presence_away_busy_rules_section))
             Text(
@@ -270,7 +279,10 @@ fun PresenceSettingsDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
-                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                            ),
                             vertical = LocalLinkpointDensity.current.rowVerticalPadding,
                         ),
                     verticalAlignment = Alignment.CenterVertically,

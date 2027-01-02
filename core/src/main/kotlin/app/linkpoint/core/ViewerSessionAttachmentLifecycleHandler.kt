@@ -47,6 +47,7 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
     attachmentPt: Int = Messages.ATTACHMENT_ADD_FLAG,
     add: Boolean = (attachmentPt and Messages.ATTACHMENT_ADD_FLAG) != 0,
     sourceItemId: UUID = item.id,
+    syncCof: Boolean = true,
 ): OutfitActionResult {
     if (!isConnectedForOutfitAction()) {
         _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
@@ -94,6 +95,7 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
                                     attachmentPt = attachmentPt,
                                     add = add,
                                     sourceItemId = sourceItemId,
+                                    syncCof = syncCof,
                                 )
                             }
 
@@ -156,7 +158,12 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
             inv = inv,
             actionVerb = if (add) "add" else "attach",
         ) { copiedItem ->
-            attachInventoryItemResultInternal(copiedItem, attachmentPt = attachmentPt, add = add)
+            attachInventoryItemResultInternal(
+                copiedItem,
+                attachmentPt = attachmentPt,
+                add = add,
+                syncCof = syncCof,
+            )
         }
     }
     val wirePt = if (add) (basePt or Messages.ATTACHMENT_ADD_FLAG) else basePt
@@ -221,22 +228,24 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
         itemIds = setOf(targetId, item.id, sourceItemId),
         attachmentPt = if (basePt > 0) basePt else effectiveReplacePt,
         replacedIds = replacedIds,
-        optimisticCofAddItemId = targetId,
-        recordReplacedOptimisticCofRemoval = true,
+        optimisticCofAddItemId = if (syncCof) targetId else null,
+        recordReplacedOptimisticCofRemoval = syncCof,
     )
-    appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-        try {
-            val earlyDetachedIds = attachmentStateReconciler.consumeDetachedDuringPendingOptimisticCofAdds(listOf(targetId))
-            val effectiveItemsToLink = if (targetId in earlyDetachedIds) emptyList() else listOf(resolved)
-            val effectiveReplacedIds = if (earlyDetachedIds.isEmpty()) replacedIds else replacedIds + earlyDetachedIds
-            if (effectiveItemsToLink.isNotEmpty() || effectiveReplacedIds.isNotEmpty()) {
-                val _ = cofCoordinator.syncAddItems(
-                    itemsToLink = effectiveItemsToLink,
-                    replacedItemIds = effectiveReplacedIds,
-                )
+    if (syncCof) {
+        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+            try {
+                val earlyDetachedIds = attachmentStateReconciler.consumeDetachedDuringPendingOptimisticCofAdds(listOf(targetId))
+                val effectiveItemsToLink = if (targetId in earlyDetachedIds) emptyList() else listOf(resolved)
+                val effectiveReplacedIds = if (earlyDetachedIds.isEmpty()) replacedIds else replacedIds + earlyDetachedIds
+                if (effectiveItemsToLink.isNotEmpty() || effectiveReplacedIds.isNotEmpty()) {
+                    val _ = cofCoordinator.syncAddItems(
+                        itemsToLink = effectiveItemsToLink,
+                        replacedItemIds = effectiveReplacedIds,
+                    )
+                }
+            } finally {
+                attachmentStateReconciler.clearPendingOptimisticCofAdd(targetId)
             }
-        } finally {
-            attachmentStateReconciler.clearPendingOptimisticCofAdd(targetId)
         }
     }
     val attachReason = SystemChatReason.AttachingItem(resolved.name, add = add)
@@ -1496,13 +1505,10 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                     attachmentStateReconciler.markPendingOptimisticCofAdd(attachItemId)
                     appearanceBakeCoordinator.enqueueConditionalCofMutationAndSync {
                         try {
-                            var mutated = false
-                            val _ = cofCoordinator.syncAddItems(
+                            cofCoordinator.syncAddItems(
                                 itemsToLink = listOf(itemToLink),
                                 replacedItemIds = fallbackReplacedIds,
-                                onCofMutated = { mutated = true },
-                            )
-                            mutated
+                            ).serverStateChanged
                         } finally {
                             attachmentStateReconciler.clearPendingOptimisticCofAdd(attachItemId)
                         }

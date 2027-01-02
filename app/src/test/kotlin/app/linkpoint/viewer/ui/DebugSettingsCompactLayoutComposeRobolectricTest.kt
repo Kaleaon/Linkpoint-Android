@@ -51,6 +51,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DebugSettingsCompactLayoutComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -248,7 +249,6 @@ class DebugSettingsCompactLayoutComposeRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w1024dp-h768dp-land")
     @Test
     fun debugSettingsToolbarDividerUsesResolvedColorUnderTerminal() {
@@ -259,7 +259,6 @@ class DebugSettingsCompactLayoutComposeRobolectricTest {
         )
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w1024dp-h768dp-land")
     @Test
     fun debugSettingsToolbarDividerUsesResolvedColorInHighContrast() {

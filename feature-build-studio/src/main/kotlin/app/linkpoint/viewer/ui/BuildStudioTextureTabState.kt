@@ -53,6 +53,7 @@ internal class BuildStudioTextureTabState(
     private val faceIdxState: MutableIntState,
     private val textureModeState: MutableState<TextureEditMode>,
     private val legacyChannelState: MutableState<LegacyMaterialChannel>,
+    private val syncMaterialsState: MutableState<Boolean>,
     private val legacyMaterialInFlightState: MutableState<Boolean>,
     private val texUuidStrState: MutableState<String>,
     private val pickedLegacyTexNameState: MutableState<String?>,
@@ -124,7 +125,11 @@ internal class BuildStudioTextureTabState(
     var faceIdx by faceIdxState
     var textureMode by textureModeState
     var legacyChannel by legacyChannelState
+    var syncMaterials by syncMaterialsState
     var legacyMaterialInFlight by legacyMaterialInFlightState
+
+    val isMaterialUvSyncActive: Boolean
+        get() = syncMaterials && canEditTexture && canEditLegacyMaterial
     var texUuidStr by texUuidStrState
     var pickedLegacyTexName by pickedLegacyTexNameState
     var showLegacyManualUuid by showLegacyManualUuidState
@@ -210,6 +215,208 @@ internal class BuildStudioTextureTabState(
         texGen = pasted.texGen
         shininess = pasted.shininess
         bumpiness = pasted.bumpiness
+        if (isMaterialUvSyncActive) {
+            syncNormalUvWithDiffuse()
+            syncSpecularUvWithDiffuse()
+        }
+    }
+
+    fun setSyncMaterialsEnabled(enabled: Boolean) {
+        val next = enabled && canEditTexture && canEditLegacyMaterial
+        syncMaterials = next
+        if (next) {
+            syncNormalUvWithDiffuse()
+            syncSpecularUvWithDiffuse()
+        }
+    }
+
+    fun updateDiffuseRepU(value: String) {
+        repU = value
+        repUError = null
+        if (isMaterialUvSyncActive) {
+            normRepU = value
+            normRepUError = null
+            specRepU = value
+            specRepUError = null
+        }
+    }
+
+    fun updateDiffuseRepV(value: String) {
+        repV = value
+        repVError = null
+        if (isMaterialUvSyncActive) {
+            normRepV = value
+            normRepVError = null
+            specRepV = value
+            specRepVError = null
+        }
+    }
+
+    fun updateDiffuseRepeats(repeatU: String, repeatV: String) {
+        repU = repeatU
+        repV = repeatV
+        repUError = null
+        repVError = null
+        if (isMaterialUvSyncActive) {
+            normRepU = repeatU
+            normRepV = repeatV
+            normRepUError = null
+            normRepVError = null
+            specRepU = repeatU
+            specRepV = repeatV
+            specRepUError = null
+            specRepVError = null
+        }
+    }
+
+    fun updateDiffuseOffU(value: Float) {
+        offU = value
+        if (isMaterialUvSyncActive) {
+            normOffU = value
+            specOffU = value
+        }
+    }
+
+    fun updateDiffuseOffV(value: Float) {
+        offV = value
+        if (isMaterialUvSyncActive) {
+            normOffV = value
+            specOffV = value
+        }
+    }
+
+    fun updateDiffuseRotationDeg(value: Float) {
+        rotationDeg = value
+        if (isMaterialUvSyncActive) {
+            normRotDeg = value
+            specRotDeg = value
+        }
+    }
+
+    fun updateDiffuseUvTransform(
+        repeatU: String,
+        repeatV: String,
+        offsetU: Float,
+        offsetV: Float,
+        rotationDeg: Float,
+    ) {
+        repU = repeatU
+        repV = repeatV
+        repUError = null
+        repVError = null
+        offU = offsetU
+        offV = offsetV
+        this.rotationDeg = rotationDeg
+        if (isMaterialUvSyncActive) {
+            syncNormalUvWithDiffuse()
+            syncSpecularUvWithDiffuse()
+        }
+    }
+
+    fun updateNormalRepU(value: String) {
+        if (isMaterialUvSyncActive) {
+            updateDiffuseRepU(value)
+        } else {
+            normRepU = value
+            normRepUError = null
+        }
+    }
+
+    fun updateNormalRepV(value: String) {
+        if (isMaterialUvSyncActive) {
+            updateDiffuseRepV(value)
+        } else {
+            normRepV = value
+            normRepVError = null
+        }
+    }
+
+    fun updateNormalRepeats(repeatU: String, repeatV: String) {
+        if (isMaterialUvSyncActive) {
+            updateDiffuseRepeats(repeatU, repeatV)
+        } else {
+            normRepU = repeatU
+            normRepV = repeatV
+            normRepUError = null
+            normRepVError = null
+        }
+    }
+
+    fun updateNormalOffU(value: Float) {
+        if (isMaterialUvSyncActive) {
+            updateDiffuseOffU(value)
+        } else {
+            normOffU = value
+        }
+    }
+
+    fun updateNormalOffV(value: Float) {
+        if (isMaterialUvSyncActive) {
+            updateDiffuseOffV(value)
+        } else {
+            normOffV = value
+        }
+    }
+
+    fun updateNormalRotationDeg(value: Float) {
+        if (isMaterialUvSyncActive) {
+            updateDiffuseRotationDeg(value)
+        } else {
+            normRotDeg = value
+        }
+    }
+
+    fun updateSpecularRepU(value: String) {
+        if (isMaterialUvSyncActive) {
+            updateDiffuseRepU(value)
+        } else {
+            specRepU = value
+            specRepUError = null
+        }
+    }
+
+    fun updateSpecularRepV(value: String) {
+        if (isMaterialUvSyncActive) {
+            updateDiffuseRepV(value)
+        } else {
+            specRepV = value
+            specRepVError = null
+        }
+    }
+
+    fun updateSpecularRepeats(repeatU: String, repeatV: String) {
+        if (isMaterialUvSyncActive) {
+            updateDiffuseRepeats(repeatU, repeatV)
+        } else {
+            specRepU = repeatU
+            specRepV = repeatV
+            specRepUError = null
+            specRepVError = null
+        }
+    }
+
+    fun updateSpecularOffU(value: Float) {
+        if (isMaterialUvSyncActive) {
+            updateDiffuseOffU(value)
+        } else {
+            specOffU = value
+        }
+    }
+
+    fun updateSpecularOffV(value: Float) {
+        if (isMaterialUvSyncActive) {
+            updateDiffuseOffV(value)
+        } else {
+            specOffV = value
+        }
+    }
+
+    fun updateSpecularRotationDeg(value: Float) {
+        if (isMaterialUvSyncActive) {
+            updateDiffuseRotationDeg(value)
+        } else {
+            specRotDeg = value
+        }
     }
 
     fun syncNormalUvWithDiffuse() {
@@ -338,6 +545,7 @@ internal fun rememberBuildStudioTextureTabState(
     }
     val textureModeState = remember(liveObject.localId) { mutableStateOf(TextureEditMode.LEGACY) }
     val legacyChannelState = remember(liveObject.localId) { mutableStateOf(LegacyMaterialChannel.DIFFUSE) }
+    val syncMaterialsState = rememberSaveable(liveObject.localId) { mutableStateOf(false) }
     val legacyMaterialInFlightState = remember(liveObject.localId) { mutableStateOf(false) }
     val curFace =
         remember(liveObject.localId, faceIdxState.intValue, te) {
@@ -565,6 +773,7 @@ internal fun rememberBuildStudioTextureTabState(
         faceIdxState,
         textureModeState,
         legacyChannelState,
+        syncMaterialsState,
         legacyMaterialInFlightState,
         texUuidStrState,
         pickedLegacyTexNameState,
@@ -650,6 +859,7 @@ internal fun rememberBuildStudioTextureTabState(
             faceIdxState = faceIdxState,
             textureModeState = textureModeState,
             legacyChannelState = legacyChannelState,
+            syncMaterialsState = syncMaterialsState,
             legacyMaterialInFlightState = legacyMaterialInFlightState,
             texUuidStrState = texUuidStrState,
             pickedLegacyTexNameState = pickedLegacyTexNameState,

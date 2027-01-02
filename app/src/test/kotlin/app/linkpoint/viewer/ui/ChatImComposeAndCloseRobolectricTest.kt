@@ -95,6 +95,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ChatImComposeAndCloseRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -581,7 +582,6 @@ class ChatImComposeAndCloseRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun imComposeResidentCardRespectsMetroTileGeometryAndRoundedPackShapes() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -1485,7 +1485,6 @@ class ChatImComposeAndCloseRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun radarFriendMarkerRendersSolidDiamondWhenOnlineAndHollowStrokedDiamondWhenOffline() {
         lateinit var rootView: View
         composeRule.setContent {

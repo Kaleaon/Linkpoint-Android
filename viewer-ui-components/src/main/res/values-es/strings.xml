@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">Control capturado. Usa las flechas para ajustar y Atrás para salir.</string>
     <string name="account_scope_grid_subtitle">%1$s · Los cambios solo se aplican a esta cuenta</string>
     <string name="account_scope_reset_action">Restablecer para esta cuenta</string>
+    <string name="account_scope_reset_confirm_action">Restablecer</string>
+    <string name="account_scope_reset_confirm_message">¿Restablecer estos ajustes a los valores predeterminados para %1$s en %2$s? Las demás cuentas de este dispositivo no se verán afectadas.</string>
+    <string name="account_scope_reset_confirm_title">¿Restablecer ajustes de la cuenta?</string>
     <string name="account_scope_saved_for">Guardado para %1$s</string>
     <string name="alpha_body_map_action_next_zone">Siguiente zona corporal</string>
     <string name="alpha_body_map_action_previous_zone">Zona corporal anterior</string>
@@ -549,6 +552,9 @@
     <string name="buy_linden_configure_billing">Configurar facturación</string>
     <string name="buy_linden_confirm_cta">Comprar %1$s ahora</string>
     <string name="buy_linden_current_balance_label">Saldo actual</string>
+    <string name="buy_linden_error_purchase_failed">Error al comprar moneda.</string>
+    <string name="buy_linden_error_quote_failed">No se pudo obtener una cotización en vivo.</string>
+    <string name="buy_linden_error_service_unavailable">El servicio de moneda no está disponible.</string>
     <string name="buy_linden_estimated_cost_label">Coste estimado</string>
     <string name="buy_linden_exact_chip">Exacto (%1$s)</string>
     <string name="buy_linden_fetching_quote">Obteniendo cotización…</string>
@@ -1153,6 +1159,7 @@
     <string name="core_notice_rlva_flying_restricted">Restricción de RLVa activa: volar está desactivado</string>
     <string name="core_notice_rlva_gesture_restricted">Reproducir gestos está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sentarse en el suelo está bloqueado por restricciones de RLVa.</string>
+    <string name="core_notice_rlva_location_restricted">Restricción de RLVa activa: las acciones de ubicación están bloqueadas</string>
     <string name="core_notice_rlva_outfit_restricted">Cambiar de atuendo está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">Restricción de RLVa activa: el chat público está bloqueado</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Reordenar las capas de %1$s está bloqueado por restricciones de RLVa.</string>
@@ -2630,6 +2637,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA y MSAA se detuvo mientras que el guardabosques está activo</string>
     <string name="settings_graphics_aa_summary_constrained">TAA y MSAA 4x están desactivados en dispositivos limitados; Ninguno y FXAA siguen disponibles</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES admite FXAA y 4x MSAA (ES 2.0 admite 4x MSAA); TAA requiere Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">OpenGL ES 3.0 usa FXAA en lugar de 4x MSAA mientras SSAO, SSR o la profundidad de campo están activados</string>
     <string name="settings_graphics_aa_summary_governor_conserve">TAA y MSAA en pausa mientras el regulador de fotogramas está en modo Ahorro</string>
     <string name="settings_graphics_aa_summary_thermal">TAA y MSAA en pausa mientras la protección térmica está activa</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">En pausa mientras el ahorro de batería está activo para proteger la batería</string>
@@ -2639,6 +2647,11 @@
     <string name="settings_graphics_adaptive_exposure_summary_off">Desactivado — mantiene la exposición de la cámara fija al entorno actual</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Adapta suavemente la exposición de la cámara entre exteriores luminosos e interiores en sombra</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">En pausa mientras la protección térmica está activa para reducir el calor de la GPU</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">En pausa mientras el ahorro de batería está activo para reducir el ancho de banda de la GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">Desactivado en dispositivos limitados para mantenerse dentro del ancho de banda de memoria de la GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">En pausa mientras el regulador de fotogramas está en modo Conservación para proteger el ritmo de fotogramas.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">En pausa mientras la protección térmica está activa para reducir el calor de la GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">Limitado a 4x durante la reducción térmica para mantener estable la temperatura de la GPU.</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Igualar mundo</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Limita la distancia de avatares remotos y sus adjuntos sin reducir la distancia de dibujo del mundo. Tu propio avatar siempre permanece visible.</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">La distancia de dibujado del mundo, el regulador de fotogramas o RLVa limitan actualmente la distancia activa de avatares remotos.</string>
@@ -2675,6 +2688,7 @@
     <string name="settings_graphics_badge_high_end_tier">Nivel de gama alta</string>
     <string name="settings_graphics_badge_low_battery">Batería baja</string>
     <string name="settings_graphics_badge_thermal_limit">Límite térmico</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">Reducción térmica</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Gestionado por el modo de juego de Android (Batería)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Gestionado por el ahorro de energía del sistema</string>
     <string name="settings_graphics_bloom_strength_summary_on">Ajusta la intensidad del resplandor en OpenGL ES y Filament</string>
@@ -2683,6 +2697,7 @@
     <string name="settings_graphics_dynamic_res_summary_off">Desactivado — siempre renderiza a la resolución nativa</string>
     <string name="settings_graphics_dynamic_res_summary_on">Ajusta automáticamente la escala de renderizado de GPU en escenas pesadas para mantener FPS estables</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Gestionado por la protección térmica — escala de renderizado 3D reducida para mantener seguras las temperaturas del dispositivo</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">Activado automáticamente durante la reducción térmica (limitado al %1$d%% de escala) para mantener temperaturas estables</string>
     <plurals name="settings_graphics_effects_budget_summary_battery_saver">
         <item quantity="one">Limitado a %1$s (%2$d luz local) mientras el ahorro de batería está activo. Se conserva la preferencia guardada.</item>
         <item quantity="many">Limitado a %1$s (%2$d luces locales) mientras el ahorro de batería está activo. Se conserva la preferencia guardada.</item>
@@ -3331,6 +3346,8 @@
     <string name="social_profile_display_name_empty_error">El nombre de la pantalla no puede estar vacío.</string>
     <string name="social_profile_display_name_input_label">Nombre de la pantalla (%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">El nombre de la pantalla no puede contener roturas de línea o caracteres de control.</string>
+    <string name="social_profile_display_name_reset">Restablecer</string>
+    <string name="social_profile_display_name_resetting">Restableciendo…</string>
     <string name="social_profile_display_name_save">Nombre de actualización</string>
     <string name="social_profile_display_name_saving">Actualizando…</string>
     <string name="social_profile_display_name_too_long_error">El nombre de la pantalla debe ser de 31 caracteres o menos.</string>
@@ -3576,6 +3593,8 @@
     <string name="social_rlva_hub_title">Centro de seguridad RLVa</string>
     <string name="social_rlva_last_blocked_preview">Último bloqueado: %1$s de %2$s</string>
     <string name="social_rlva_log_clear">Limpiar registro</string>
+    <string name="social_rlva_log_clear_confirm_message">Esto elimina de forma permanente todas las entradas del registro de auditoría de comandos RLVa de esta sesión.</string>
+    <string name="social_rlva_log_clear_confirm_title">¿Borrar registro de comandos RLVa?</string>
     <string name="social_rlva_log_empty">Aún no se han registrado comandos RLVa en esta sesión.</string>
     <string name="social_rlva_log_owner_trusted">Propietario de confianza</string>
     <string name="social_rlva_log_status_applied">Aplicado</string>

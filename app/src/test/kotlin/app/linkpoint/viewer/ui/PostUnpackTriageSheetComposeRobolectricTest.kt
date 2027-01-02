@@ -52,9 +52,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PostUnpackTriageSheetComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -464,6 +466,255 @@ class PostUnpackTriageSheetComposeRobolectricTest {
 
         assertEquals(null, host.tryOnHandoff.value)
         assertTrue(host.inventoryUndoCoordinator.state.value.undoStack.isEmpty())
+    }
+
+    @Test
+    fun tryOnActionCompletedUndoDismissesOnlyOnCleanAppliedAndSurfacesErrorOnPartialFailure() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val secondFolderId = UUID.fromString("10000000-0000-4000-8000-000000000101")
+        val twoFolderInv = baseInventory().let { inv ->
+            inv.copy(
+                folders = inv.folders + (secondFolderId to InventoryFolder(secondFolderId, receivedId, "Cyber Boots Demo", -1, 1)),
+            )
+        }
+        setInventory(host.session, twoFolderInv)
+
+        // 1. Partial failure (1 succeeded, 1 failed) keeps handoff open and surfaces try_on_handoff_error.
+        host.inventoryUndoCoordinator.clear()
+        val partialCommand = InventoryUndoCommand.Move(
+            entries = listOf(
+                InventoryUndoCommand.MovedEntry(unpackedFolderId, isFolder = true, name = "Cyber Jacket Demo", previousParentId = receivedId),
+                InventoryUndoCommand.MovedEntry(secondFolderId, isFolder = true, name = "Cyber Boots Demo", previousParentId = receivedId),
+            ),
+            destinationFolderId = clothingId,
+            destinationName = "Clothing",
+        )
+        host.inventoryUndoCoordinator.record(partialCommand)
+        setTryOnHandoff(
+            host,
+            TryOnPostSessionHandoff.ActionCompleted(
+                demoName = "Cyber Jacket Demo",
+                folderIds = listOf(unpackedFolderId, secondFolderId),
+                summary = UiText.DynamicString("Filed 2 folders to Clothing"),
+                undoCommand = partialCommand,
+            ),
+        )
+
+        val partialBulkResult = BulkInventoryResult(succeeded = 1, failed = 1, errors = listOf("Permission denied"))
+        val executor = object : NoOpUndoExecutor({ host.session.inventory.value }) {
+            override suspend fun moveBulk(
+                folderIds: List<UUID>,
+                itemIds: List<UUID>,
+                destinationFolderId: UUID,
+            ): BulkInventoryResult = partialBulkResult
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                TryOnSandboxBannerHost(host = host, undoExecutor = executor)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("try_on_handoff_undo_button").performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull("Partial undo failure must keep ActionCompleted handoff open", host.tryOnHandoff.value)
+        val _ = composeRule.onNodeWithTag("try_on_handoff_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("try_on_handoff_error").assertIsDisplayed()
+
+        // 2. Clean undo (0 failures, 0 missing) dismisses the handoff bar.
+        host.inventoryUndoCoordinator.clear()
+        val cleanCommand = InventoryUndoCommand.Move(
+            entries = listOf(
+                InventoryUndoCommand.MovedEntry(unpackedFolderId, isFolder = true, name = "Cyber Jacket Demo", previousParentId = receivedId),
+            ),
+            destinationFolderId = clothingId,
+            destinationName = "Clothing",
+        )
+        host.inventoryUndoCoordinator.record(cleanCommand)
+        setTryOnHandoff(
+            host,
+            TryOnPostSessionHandoff.ActionCompleted(
+                demoName = "Cyber Jacket Demo",
+                folderIds = listOf(unpackedFolderId),
+                summary = UiText.DynamicString("Filed 1 folder to Clothing"),
+                undoCommand = cleanCommand,
+            ),
+        )
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("try_on_handoff_undo_button").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(null, host.tryOnHandoff.value)
+        composeRule.onNodeWithTag("try_on_handoff_bar").assertDoesNotExist()
+    }
+
+    @Test
+    fun tryOnActionCompletedUndoSurfacesErrorsForStaleTargetFailedAndThrownException() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var throwOnCurrentInventory = false
+        var throwOnMoveFolder = false
+        val executor = object : NoOpUndoExecutor({ host.session.inventory.value }) {
+            override fun currentInventory(): InventoryState {
+                if (throwOnCurrentInventory) throw IllegalStateException("Inventory snapshot timed out")
+                return super.currentInventory()
+            }
+
+            override suspend fun moveFolder(folderId: UUID, destinationFolderId: UUID) {
+                if (throwOnMoveFolder) throw IllegalStateException("Move RPC failed")
+            }
+        }
+
+        // 1. StaleTarget (missing folder) keeps handoff open and shows try_on_handoff_error.
+        val missingFolderId = UUID.fromString("10000000-0000-4000-8000-000000000999")
+        setInventory(host.session, baseInventory())
+        host.inventoryUndoCoordinator.clear()
+        val staleCommand = InventoryUndoCommand.Move(
+            entries = listOf(
+                InventoryUndoCommand.MovedEntry(missingFolderId, isFolder = true, name = "Deleted Demo", previousParentId = receivedId),
+            ),
+            destinationFolderId = clothingId,
+            destinationName = "Clothing",
+        )
+        host.inventoryUndoCoordinator.record(staleCommand)
+        setTryOnHandoff(
+            host,
+            TryOnPostSessionHandoff.ActionCompleted(
+                demoName = "Deleted Demo",
+                folderIds = listOf(missingFolderId),
+                summary = UiText.DynamicString("Filed 1 folder to Clothing"),
+                undoCommand = staleCommand,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                TryOnSandboxBannerHost(host = host, undoExecutor = executor)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("try_on_handoff_undo_button").performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull("StaleTarget undo must keep ActionCompleted handoff open", host.tryOnHandoff.value)
+        val _ = composeRule.onNodeWithTag("try_on_handoff_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("try_on_handoff_error").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.inventory_undo_target_missing), substring = true).assertIsDisplayed()
+
+        // 2. InventoryUndoOutcome.Failed keeps handoff open and shows try_on_handoff_error.
+        throwOnMoveFolder = true
+        host.inventoryUndoCoordinator.clear()
+        val failingCommand = InventoryUndoCommand.Move(
+            entries = listOf(
+                InventoryUndoCommand.MovedEntry(unpackedFolderId, isFolder = true, name = "Cyber Jacket Demo", previousParentId = receivedId),
+            ),
+            destinationFolderId = clothingId,
+            destinationName = "Clothing",
+        )
+        host.inventoryUndoCoordinator.record(failingCommand)
+        setTryOnHandoff(
+            host,
+            TryOnPostSessionHandoff.ActionCompleted(
+                demoName = "Cyber Jacket Demo",
+                folderIds = listOf(unpackedFolderId),
+                summary = UiText.DynamicString("Filed 1 folder to Clothing"),
+                undoCommand = failingCommand,
+            ),
+        )
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("try_on_handoff_undo_button").performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull("Failed undo must keep ActionCompleted handoff open", host.tryOnHandoff.value)
+        val _ = composeRule.onNodeWithTag("try_on_handoff_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("try_on_handoff_error").assertIsDisplayed()
+
+        // 3. Unexpected exception escaping undo() keeps handoff open and shows try_on_handoff_error.
+        throwOnMoveFolder = false
+        throwOnCurrentInventory = true
+        host.inventoryUndoCoordinator.clear()
+        val throwingCommand = InventoryUndoCommand.Move(
+            entries = listOf(
+                InventoryUndoCommand.MovedEntry(unpackedFolderId, isFolder = true, name = "Cyber Jacket Demo", previousParentId = receivedId),
+            ),
+            destinationFolderId = clothingId,
+            destinationName = "Clothing",
+        )
+        host.inventoryUndoCoordinator.record(throwingCommand)
+        setTryOnHandoff(
+            host,
+            TryOnPostSessionHandoff.ActionCompleted(
+                demoName = "Cyber Jacket Demo",
+                folderIds = listOf(unpackedFolderId),
+                summary = UiText.DynamicString("Filed 1 folder to Clothing"),
+                undoCommand = throwingCommand,
+            ),
+        )
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("try_on_handoff_undo_button").performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull("Thrown exception during undo must keep ActionCompleted handoff open", host.tryOnHandoff.value)
+        val _ = composeRule.onNodeWithTag("try_on_handoff_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("try_on_handoff_error").assertIsDisplayed()
+
+        host.dismissTryOnHandoff()
+    }
+
+    @Test
+    fun tryOnActionCompletedUndoSkipsReportingAndDismissalWhenScopeChanges() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setInventory(host.session, baseInventory())
+        host.inventoryUndoCoordinator.clear()
+        val command = InventoryUndoCommand.Move(
+            entries = listOf(
+                InventoryUndoCommand.MovedEntry(unpackedFolderId, isFolder = true, name = "Cyber Jacket Demo", previousParentId = receivedId),
+            ),
+            destinationFolderId = clothingId,
+            destinationName = "Clothing",
+        )
+        host.inventoryUndoCoordinator.record(command)
+        val replacementHandoff = TryOnPostSessionHandoff.RevertTrashPrompt(
+            demoName = "New Session Demo",
+            folderIds = listOf(unpackedFolderId),
+        )
+        setTryOnHandoff(
+            host,
+            TryOnPostSessionHandoff.ActionCompleted(
+                demoName = "Cyber Jacket Demo",
+                folderIds = listOf(unpackedFolderId),
+                summary = UiText.DynamicString("Filed 1 folder to Clothing"),
+                undoCommand = command,
+            ),
+        )
+
+        val switchingExecutor = object : NoOpUndoExecutor({ host.session.inventory.value }) {
+            override suspend fun moveFolder(folderId: UUID, destinationFolderId: UUID) {
+                host.inventoryUndoCoordinator.clear()
+                setTryOnHandoff(host, replacementHandoff)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                TryOnSandboxBannerHost(host = host, undoExecutor = switchingExecutor)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("try_on_handoff_undo_button").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(replacementHandoff, host.tryOnHandoff.value)
+        host.dismissTryOnHandoff()
     }
 
     @Test

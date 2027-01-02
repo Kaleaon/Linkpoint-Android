@@ -269,14 +269,19 @@ internal fun ViewerHost.setHudInlineCamGfxOverlayVisibleImpl(visible: Boolean) {
 }
 
 internal fun ViewerHost.setPerformanceOverlaysVisibleImpl(enabled: Boolean) {
+    val current = _hudClusterVisibility.value
     if (enabled) {
-        if (!_hudClusterVisibility.value.showPerformanceOverlays) {
+        if (!current.performanceOverlaysMasterVisible) {
+            prefs.hudShowPerformanceOverlays = true
+            _hudClusterVisibility.update { it.copy(performanceOverlaysMasterVisible = true) }
+        }
+        val updated = _hudClusterVisibility.value
+        if (!updated.performanceMonitorEnabled && !updated.showRenderStats && !updated.showLagMeter) {
             setShowRenderStats(true)
         }
-    } else {
-        if (performanceMonitorEnabled.value) setPerformanceMonitorEnabled(false)
-        if (showRenderStats.value) setShowRenderStats(false)
-        if (showLagMeter.value) setShowLagMeter(false)
+    } else if (current.performanceOverlaysMasterVisible) {
+        prefs.hudShowPerformanceOverlays = false
+        _hudClusterVisibility.update { it.copy(performanceOverlaysMasterVisible = false) }
     }
 }
 

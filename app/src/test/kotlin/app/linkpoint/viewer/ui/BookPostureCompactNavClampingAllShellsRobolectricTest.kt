@@ -60,6 +60,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Contract tests verifying that compact navigation chrome (bottom bars, taskbars, and top pivot
@@ -67,6 +68,7 @@ import org.robolectric.annotation.Config
  * across all affected Linkpoint layout shells in LTR and RTL directions.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w720dp-h900dp-port")
 class BookPostureCompactNavClampingAllShellsRobolectricTest {
     @get:Rule

@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +70,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointAutofill
+import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.requestFocusSafely
@@ -90,6 +92,7 @@ fun ColumnScope.LoginGridSelectorField(
     onDeleteCustomGrid: (String) -> Unit,
     onRequestAddCustomGrid: () -> Unit,
     onRefreshGridHealth: () -> Unit = {},
+    showAddCustomGridAction: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -237,10 +240,38 @@ fun ColumnScope.LoginGridSelectorField(
             scrollable = true,
             compact = true,
         )
-        LoginAddCustomGridAction(
-            enabled = !working,
-            onClick = onRequestAddCustomGrid,
+        if (showAddCustomGridAction) {
+            LoginAddCustomGridAction(
+                enabled = !working,
+                onClick = onRequestAddCustomGrid,
+            )
+        }
+    }
+}
+
+@Composable
+fun LoginUseSavedCredentialButton(
+    working: Boolean,
+    credentialManagerLoading: Boolean,
+    onRequestCredentialManager: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ThemedButton(
+        onClick = { onRequestCredentialManager(false) },
+        enabled = !working && !credentialManagerLoading,
+        variant = ThemedButtonVariant.OUTLINED,
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("login_use_saved_credential_button"),
+    ) {
+        Icon(
+            imageVector = LinkpointIcons.System.AuthKey,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
         )
+        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+        Text(stringResource(FeatureSettingsR.string.shell_login_use_saved_login))
     }
 }
 
@@ -275,6 +306,7 @@ fun ColumnScope.LoginCredentialsFieldsSection(
     nameFocusRequester: FocusRequester = remember { FocusRequester() },
     mfaFocusRequester: FocusRequester = remember { FocusRequester() },
     onFieldFocusChanged: ((LoginCredentialFocusField, Boolean) -> Unit)? = null,
+    showUseSavedCredentialButton: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -387,22 +419,12 @@ fun ColumnScope.LoginCredentialsFieldsSection(
             .linkpointAutofill(ContentType.Password)
             .testTag("login_password_input"),
     )
-    ThemedButton(
-        onClick = { onRequestCredentialManager(false) },
-        enabled = !working && !credentialManagerLoading,
-        variant = ThemedButtonVariant.OUTLINED,
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("login_use_saved_credential_button"),
-    ) {
-        Icon(
-            imageVector = LinkpointIcons.System.AuthKey,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
+    if (showUseSavedCredentialButton) {
+        LoginUseSavedCredentialButton(
+            working = working,
+            credentialManagerLoading = credentialManagerLoading,
+            onRequestCredentialManager = onRequestCredentialManager,
         )
-        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-        Text(stringResource(FeatureSettingsR.string.shell_login_use_saved_login))
     }
     val savedPasswordLocked =
         hasSavedPasswordForAccount &&
@@ -544,6 +566,8 @@ fun ColumnScope.LoginStartLocationSection(
     canSubmit: Boolean = false,
     onSubmitLogin: () -> Unit = {},
     onCustomStartFocusChanged: (Boolean) -> Unit = {},
+    externalQrScanNotice: String? = null,
+    onQrScanNoticeChange: ((String?) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val startLabel = LoginStartSelectorLogic.resolveStartLabel(
@@ -808,17 +832,25 @@ fun ColumnScope.LoginStartLocationSection(
     }
     val qrContext = LocalContext.current
     var pendingScannedLocalRegion by remember { mutableStateOf<PairingPayload.LocalRegion?>(null) }
-    var qrScanNotice by remember { mutableStateOf<String?>(null) }
+    var localQrScanNotice by remember { mutableStateOf<String?>(null) }
+    val qrScanNotice = if (onQrScanNoticeChange != null) externalQrScanNotice else localQrScanNotice
+    val updateQrScanNotice: (String?) -> Unit = { value ->
+        if (onQrScanNoticeChange != null) {
+            onQrScanNoticeChange(value)
+        } else {
+            localQrScanNotice = value
+        }
+    }
 
     val launchLoginQrScanner = FeatureSettingsHostBridge.host.rememberQrScannerLauncher(
         onPayloadScanned = { payload ->
-            qrScanNotice = null
+            updateQrScanNotice(null)
             when (payload) {
                 is PairingPayload.Slurl -> {
                     val dest = payload.destination ?: SlurlParser.parseUrl(payload.rawUrl)
                     onApplyScannedSlurl(dest, payload.rawUrl)
                     if (dest != null) {
-                        qrScanNotice = qrContext.getString(FeatureSettingsR.string.shell_login_qr_destination_set, dest.toDisplayLabel())
+                        updateQrScanNotice(qrContext.getString(FeatureSettingsR.string.shell_login_qr_destination_set, dest.toDisplayLabel()))
                     }
                 }
 
@@ -827,11 +859,11 @@ fun ColumnScope.LoginStartLocationSection(
                 }
 
                 is PairingPayload.McpClient -> {
-                    qrScanNotice = qrContext.getString(FeatureSettingsR.string.shell_login_qr_mcp_hint)
+                    updateQrScanNotice(qrContext.getString(FeatureSettingsR.string.shell_login_qr_mcp_hint))
                 }
 
                 is PairingPayload.RoutineTrigger -> {
-                    qrScanNotice = qrContext.getString(FeatureSettingsR.string.shell_login_qr_routine_hint)
+                    updateQrScanNotice(qrContext.getString(FeatureSettingsR.string.shell_login_qr_routine_hint))
                 }
 
                 is PairingPayload.HopTour -> {
@@ -841,34 +873,38 @@ fun ColumnScope.LoginStartLocationSection(
                     } else {
                         FeatureSettingsR.string.hop_itinerary_imported_status
                     }
-                    qrScanNotice = qrContext.getString(
-                        noticeRes,
-                        result.itinerary.name,
-                        result.itinerary.stops.size,
+                    updateQrScanNotice(
+                        qrContext.getString(
+                            noticeRes,
+                            result.itinerary.name,
+                            result.itinerary.stops.size,
+                        ),
                     )
                 }
 
                 is PairingPayload.ResidentPass -> {
                     host.pendingDisconnectedPassPayload.value = payload
-                    qrScanNotice = qrContext.getString(FeatureSettingsR.string.shell_login_qr_pass_signin_hint)
+                    updateQrScanNotice(qrContext.getString(FeatureSettingsR.string.shell_login_qr_pass_signin_hint))
                 }
 
                 is PairingPayload.GroupInvite -> {
                     host.pendingDisconnectedPassPayload.value = payload
-                    qrScanNotice = qrContext.getString(FeatureSettingsR.string.shell_login_qr_group_signin_hint)
+                    updateQrScanNotice(qrContext.getString(FeatureSettingsR.string.shell_login_qr_group_signin_hint))
                 }
 
                 is PairingPayload.PaymentRequest -> {
                     host.pendingDisconnectedPassPayload.value = payload
-                    qrScanNotice = qrContext.getString(
-                        FeatureSettingsR.string.shell_login_qr_pay_signin_hint,
-                        payload.amountLinden,
+                    updateQrScanNotice(
+                        qrContext.getString(
+                            FeatureSettingsR.string.shell_login_qr_pay_signin_hint,
+                            payload.amountLinden,
+                        ),
                     )
                 }
             }
         },
         onScanError = { message ->
-            qrScanNotice = message
+            updateQrScanNotice(message)
         },
     )
 
@@ -876,17 +912,19 @@ fun ColumnScope.LoginStartLocationSection(
     LaunchedEffect(pendingDisconnectedPass) {
         when (val pending = pendingDisconnectedPass) {
             is PairingPayload.ResidentPass -> {
-                qrScanNotice = qrContext.getString(FeatureSettingsR.string.shell_login_qr_pass_signin_hint)
+                updateQrScanNotice(qrContext.getString(FeatureSettingsR.string.shell_login_qr_pass_signin_hint))
             }
 
             is PairingPayload.GroupInvite -> {
-                qrScanNotice = qrContext.getString(FeatureSettingsR.string.shell_login_qr_group_signin_hint)
+                updateQrScanNotice(qrContext.getString(FeatureSettingsR.string.shell_login_qr_group_signin_hint))
             }
 
             is PairingPayload.PaymentRequest -> {
-                qrScanNotice = qrContext.getString(
-                    FeatureSettingsR.string.shell_login_qr_pay_signin_hint,
-                    pending.amountLinden,
+                updateQrScanNotice(
+                    qrContext.getString(
+                        FeatureSettingsR.string.shell_login_qr_pay_signin_hint,
+                        pending.amountLinden,
+                    ),
                 )
             }
 
@@ -996,8 +1034,7 @@ fun ColumnScope.LoginStartLocationSection(
 }
 
 @Composable
-fun ColumnScope.LoginRememberAndTosSection(
-    grid: Grid,
+fun ColumnScope.LoginRememberOptionsSection(
     working: Boolean,
     rememberMe: Boolean,
     onRememberMeChange: (Boolean) -> Unit,
@@ -1005,13 +1042,7 @@ fun ColumnScope.LoginRememberAndTosSection(
     onSavePasswordChange: (Boolean) -> Unit,
     hasSavedPasswordForAccount: Boolean,
     onClearSavedPassword: () -> Unit,
-    requiresTos: Boolean,
-    tosAccepted: Boolean,
-    onTosAcceptedChange: (Boolean) -> Unit,
-    localGridStatus: LocalGridStatus,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val uriHandler = LocalUriHandler.current
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
         ThemedCheckboxRow(
             title = stringResource(FeatureSettingsR.string.shell_login_remember_name),
@@ -1047,6 +1078,19 @@ fun ColumnScope.LoginRememberAndTosSection(
             }
         }
     }
+}
+
+@Composable
+fun ColumnScope.LoginTermsAndLocalStatusSection(
+    grid: Grid,
+    working: Boolean,
+    requiresTos: Boolean,
+    tosAccepted: Boolean,
+    onTosAcceptedChange: (Boolean) -> Unit,
+    localGridStatus: LocalGridStatus,
+) {
+    val cs = MaterialTheme.colorScheme
+    val uriHandler = LocalUriHandler.current
     if (requiresTos) {
         // Terms of Service presentation + explicit acceptance (TPV compliance).
         // Login stays blocked until the user accepts THIS grid's terms; acceptance
@@ -1137,55 +1181,49 @@ fun ColumnScope.LoginRememberAndTosSection(
 }
 
 @Composable
-fun ColumnScope.LoginSubmitAndFooterSection(
-    host: ViewerHost,
+fun ColumnScope.LoginRememberAndTosSection(
     grid: Grid,
-    ui: LoginUi,
-    needsMfa: LoginUi.NeedsMfa?,
     working: Boolean,
-    canSubmit: Boolean,
-    submitBlocker: LoginSubmitBlocker?,
-    hasOfflineData: Boolean,
+    rememberMe: Boolean,
+    onRememberMeChange: (Boolean) -> Unit,
     savePassword: Boolean,
-    savedAccounts: List<SavedAccountProfile>,
-    allCustomGrids: List<Grid>,
-    hostRecentTeleports: List<TeleportHistoryEntry>,
-    biometricAccountUnlockEnabled: Boolean,
+    onSavePasswordChange: (Boolean) -> Unit,
+    hasSavedPasswordForAccount: Boolean,
+    onClearSavedPassword: () -> Unit,
+    requiresTos: Boolean,
+    tosAccepted: Boolean,
+    onTosAcceptedChange: (Boolean) -> Unit,
+    localGridStatus: LocalGridStatus,
+) {
+    LoginRememberOptionsSection(
+        working = working,
+        rememberMe = rememberMe,
+        onRememberMeChange = onRememberMeChange,
+        savePassword = savePassword,
+        onSavePasswordChange = onSavePasswordChange,
+        hasSavedPasswordForAccount = hasSavedPasswordForAccount,
+        onClearSavedPassword = onClearSavedPassword,
+    )
+    LoginTermsAndLocalStatusSection(
+        grid = grid,
+        working = working,
+        requiresTos = requiresTos,
+        tosAccepted = tosAccepted,
+        onTosAcceptedChange = onTosAcceptedChange,
+        localGridStatus = localGridStatus,
+    )
+}
+
+@Composable
+fun ColumnScope.LoginSaveProfileSection(
+    working: Boolean,
     saveProfileFeedbackMessage: String?,
     saveProfileFeedbackIsError: Boolean,
     saveProfileFeedbackToken: Long,
     onSaveProfile: () -> Unit,
-    onSubmitLogin: () -> Unit,
-    onOpenOfflineHub: () -> Unit,
-    onOpenOfflineBuildStudio: () -> Unit,
-    onRequestCreateAccount: () -> Unit = {},
-    createAccountFocusRequester: FocusRequester = remember { FocusRequester() },
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
-    val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
-    LoginHandoffBanner(host = host)
-    val registerUrl = remember(grid) { LoginRecoveryUiLogic.registerUrl(grid) }
-    val passwordUrl = remember(grid) { LoginRecoveryUiLogic.passwordUrl(grid) }
-    val helpUrl = remember(grid) { LoginRecoveryUiLogic.helpUrl(grid) }
-    when (val u = ui) {
-        is LoginUi.Failed -> {
-            LoginFailedErrorCard(
-                failed = u,
-                grid = grid,
-                host = host,
-                passwordUrl = passwordUrl,
-                helpUrl = helpUrl,
-                working = working,
-                canSubmit = canSubmit,
-                onRetry = onSubmitLogin,
-                onOpenUri = { url -> val _ = runCatching { uriHandler.openUri(url) } },
-            )
-        }
-
-        else -> Unit
-    }
     ThemedButton(
         onClick = onSaveProfile,
         enabled = !working,
@@ -1234,6 +1272,119 @@ fun ColumnScope.LoginSubmitAndFooterSection(
                 )
             }
         }
+    }
+}
+
+@Composable
+fun ColumnScope.LoginSecondaryOptionsDisclosure(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    needsAttention: Boolean,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val isRevealed = expanded || needsAttention
+
+    LaunchedEffect(needsAttention) {
+        if (needsAttention && !expanded) {
+            onExpandedChange(true)
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+    ) {
+        ThemedButton(
+            onClick = { onExpandedChange(!isRevealed) },
+            variant = ThemedButtonVariant.TEXT,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .linkpointExpandableSemantics(
+                    expanded = isRevealed,
+                    role = Role.Button,
+                )
+                .testTag("login_secondary_options_toggle"),
+        ) {
+            Icon(
+                imageVector = if (isRevealed) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(densityTokens.compactSpacing))
+            Text(
+                stringResource(
+                    if (isRevealed) {
+                        FeatureSettingsR.string.shell_login_hide_options
+                    } else {
+                        FeatureSettingsR.string.shell_login_more_options
+                    },
+                ),
+            )
+        }
+        if (isRevealed) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("login_secondary_options_content"),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                content = content,
+            )
+        }
+    }
+}
+
+@Composable
+fun ColumnScope.LoginSubmitAndFooterSection(
+    host: ViewerHost,
+    grid: Grid,
+    ui: LoginUi,
+    needsMfa: LoginUi.NeedsMfa?,
+    working: Boolean,
+    canSubmit: Boolean,
+    submitBlocker: LoginSubmitBlocker?,
+    hasOfflineData: Boolean,
+    savePassword: Boolean,
+    savedAccounts: List<SavedAccountProfile>,
+    allCustomGrids: List<Grid>,
+    hostRecentTeleports: List<TeleportHistoryEntry>,
+    biometricAccountUnlockEnabled: Boolean,
+    saveProfileFeedbackMessage: String?,
+    saveProfileFeedbackIsError: Boolean,
+    saveProfileFeedbackToken: Long,
+    onSaveProfile: () -> Unit,
+    onSubmitLogin: () -> Unit,
+    onOpenOfflineHub: () -> Unit,
+    onRequestCreateAccount: () -> Unit = {},
+    createAccountFocusRequester: FocusRequester = remember { FocusRequester() },
+    showSaveProfile: Boolean = true,
+    secondaryOptionsSlot: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    LoginHandoffBanner(host = host)
+    val registerUrl = remember(grid) { LoginRecoveryUiLogic.registerUrl(grid) }
+    val passwordUrl = remember(grid) { LoginRecoveryUiLogic.passwordUrl(grid) }
+    val helpUrl = remember(grid) { LoginRecoveryUiLogic.helpUrl(grid) }
+    when (val u = ui) {
+        is LoginUi.Failed -> {
+            LoginFailedErrorCard(
+                failed = u,
+                grid = grid,
+                host = host,
+                passwordUrl = passwordUrl,
+                helpUrl = helpUrl,
+                working = working,
+                canSubmit = canSubmit,
+                onRetry = onSubmitLogin,
+                onOpenUri = { url -> val _ = runCatching { uriHandler.openUri(url) } },
+            )
+        }
+
+        else -> Unit
     }
     if (working) {
         AdaptiveActionButtonGroup(
@@ -1313,6 +1464,17 @@ fun ColumnScope.LoginSubmitAndFooterSection(
             }
         }
     }
+    if (secondaryOptionsSlot != null) {
+        secondaryOptionsSlot()
+    } else if (showSaveProfile) {
+        LoginSaveProfileSection(
+            working = working,
+            saveProfileFeedbackMessage = saveProfileFeedbackMessage,
+            saveProfileFeedbackIsError = saveProfileFeedbackIsError,
+            saveProfileFeedbackToken = saveProfileFeedbackToken,
+            onSaveProfile = onSaveProfile,
+        )
+    }
     if (hasOfflineData) {
         ThemedButton(
             onClick = onOpenOfflineHub,
@@ -1331,23 +1493,6 @@ fun ColumnScope.LoginSubmitAndFooterSection(
             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(FeatureSettingsR.string.shell_login_browse_offline))
         }
-    }
-    ThemedButton(
-        onClick = onOpenOfflineBuildStudio,
-        enabled = !working,
-        variant = ThemedButtonVariant.OUTLINED,
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .testTag("login_offline_build_studio_button"),
-    ) {
-        Icon(
-            imageVector = LinkpointIcons.World.BuildTools,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-        Text(stringResource(FeatureSettingsR.string.shell_login_offline_build_studio))
     }
     val showCreateAccount = remember(grid) { LoginRecoveryUiLogic.shouldShowCreateAccount(grid) }
     val showInlineForgotPassword = remember(grid) { LoginRecoveryUiLogic.shouldShowInlineForgotPassword(grid) }

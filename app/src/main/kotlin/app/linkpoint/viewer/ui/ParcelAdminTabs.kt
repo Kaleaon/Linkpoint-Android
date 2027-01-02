@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +29,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.ParcelAccessEntry
@@ -57,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -68,7 +67,6 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
@@ -121,7 +119,10 @@ internal fun ParcelAdminScreenState.ParcelExperiencesTabContent(
             if (ok) {
                 Result.success(Unit)
             } else {
-                Result.failure(IllegalStateException(ctx.getString(R.string.settings_land_experiences_read_only_notice)))
+                val msg = host.session.rlvaLandEditBlockReason(rlvaEnabled = host.rlvaEnabled.value)
+                    ?.formatLocalized(ctx)
+                    ?: ctx.getString(R.string.settings_land_experiences_read_only_notice)
+                Result.failure(IllegalStateException(msg))
             }
         },
         onRemoveExperience = { category, expId ->
@@ -136,7 +137,10 @@ internal fun ParcelAdminScreenState.ParcelExperiencesTabContent(
             if (ok) {
                 Result.success(Unit)
             } else {
-                Result.failure(IllegalStateException(ctx.getString(R.string.settings_land_experiences_read_only_notice)))
+                val msg = host.session.rlvaLandEditBlockReason(rlvaEnabled = host.rlvaEnabled.value)
+                    ?.formatLocalized(ctx)
+                    ?: ctx.getString(R.string.settings_land_experiences_read_only_notice)
+                Result.failure(IllegalStateException(msg))
             }
         },
         onRefresh = {
@@ -194,8 +198,7 @@ internal fun ParcelAdminScreenState.MediaTabContent(
             p.media != null ||
             audioState.media != null
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         shape = look.cardShape,
         containerColor = look.cardSurface,
         border = look.cardBorder,
@@ -208,8 +211,7 @@ internal fun ParcelAdminScreenState.MediaTabContent(
         Column(
             modifier =
             Modifier
-                .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedFlowActionRow(
@@ -355,7 +357,6 @@ internal fun ParcelAdminScreenState.MediaTabContent(
                 modifier =
                 Modifier
                     .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
                     .testTag("parcel_music_url_input"),
             )
         }
@@ -417,15 +418,7 @@ internal fun ParcelAdminScreenState.MediaTabContent(
                         validatedExternalParcelMediaUrl(activeDraft.mediaUrl)
                     }
                 if (safeUrl != null) {
-                    val _ =
-                        runCatching {
-                            ctx.startActivity(
-                                Intent(
-                                    Intent.ACTION_VIEW,
-                                    safeUrl.toUri(),
-                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            )
-                        }
+                    val _ = ExternalWebLinkDispatcher.openUrl(ctx, safeUrl, host)
                 }
             },
         )
@@ -891,7 +884,6 @@ internal fun ParcelAdminScreenState.AccessTabContent(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
                         .linkpointFieldError(passPriceErrorText)
                         .testTag("parcel_pass_price_input"),
                 )
@@ -911,7 +903,6 @@ internal fun ParcelAdminScreenState.AccessTabContent(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
                         .linkpointFieldError(passHoursErrorText)
                         .testTag("parcel_pass_hours_input"),
                 )
@@ -1015,7 +1006,6 @@ internal fun ParcelAdminScreenState.AccessTabContent(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .worldTextInputFocus(host.worldInput)
                 .linkpointFieldError(residentSearchError)
                 .testTag("parcel_resident_search_input"),
         )
@@ -1113,7 +1103,6 @@ internal fun ParcelAdminScreenState.AccessTabContent(
                 modifier =
                 Modifier
                     .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
                     .linkpointFieldError(addUuidError)
                     .testTag("parcel_resident_uuid_input"),
             )
@@ -1161,7 +1150,7 @@ internal fun ParcelAdminScreenState.AccessTabContent(
                             retryAction = null
                             actionFeedback =
                                 AsyncActionFeedback.Error(
-                                    ctx.getString(R.string.settings_parcel_admin_not_authorized),
+                                    parcelMutationErrorMessage(),
                                 )
                         }
                     }
@@ -1229,13 +1218,17 @@ internal fun ParcelAdminScreenState.AccessTabContent(
                     icon = LinkpointIcons.Action.Trash,
                     enabled = canManage,
                     onClick = {
-                        host.session.updateParcelAccessList(
-                            false,
-                            allowedList.filterNot {
-                                it.agentId ==
-                                    entry.agentId
-                            },
-                        )
+                        if (!host.session.updateParcelAccessList(
+                                false,
+                                allowedList.filterNot {
+                                    it.agentId ==
+                                        entry.agentId
+                                },
+                            )
+                        ) {
+                            retryAction = null
+                            actionFeedback = AsyncActionFeedback.Error(parcelMutationErrorMessage())
+                        }
                     },
                 )
             }
@@ -1273,13 +1266,17 @@ internal fun ParcelAdminScreenState.AccessTabContent(
                     icon = LinkpointIcons.Action.Trash,
                     enabled = canManage,
                     onClick = {
-                        host.session.updateParcelAccessList(
-                            true,
-                            bannedList.filterNot {
-                                it.agentId ==
-                                    entry.agentId
-                            },
-                        )
+                        if (!host.session.updateParcelAccessList(
+                                true,
+                                bannedList.filterNot {
+                                    it.agentId ==
+                                        entry.agentId
+                                },
+                            )
+                        ) {
+                            retryAction = null
+                            actionFeedback = AsyncActionFeedback.Error(parcelMutationErrorMessage())
+                        }
                     },
                 )
             }
@@ -1383,7 +1380,7 @@ internal fun ParcelAdminScreenState.TerraformTabContent(
                 valueRange = 2f..12f,
                 unit = SliderValueUnit.METERS,
             )
-            val canTerraform = host.session.canTerraformCurrentParcel(parcel = p, region = region)
+            val canTerraform = rlvaLandEditBlockReason == null && host.session.canTerraformCurrentParcel(parcel = p, region = region)
             val terraformActionLabel = stringResource(terraformAction.labelRes())
             ThemedButton(
                 onClick = {
@@ -1398,8 +1395,10 @@ internal fun ParcelAdminScreenState.TerraformTabContent(
                             "Applied $terraformActionLabel brush around avatar.",
                         )
                     } else {
+                        val rlvaBlockMsg = host.session.rlvaLandEditBlockReason(rlvaEnabled = host.rlvaEnabled.value)
+                            ?.formatLocalized(ctx)
                         AsyncActionFeedback.Error(
-                            ctx.getString(
+                            rlvaBlockMsg ?: ctx.getString(
                                 if (region?.blockTerraform == true) {
                                     R.string.world_terrain_sculpt_blocked_region
                                 } else {
@@ -1422,20 +1421,25 @@ internal fun ParcelAdminScreenState.TerraformTabContent(
             ThemedButton(
                 onClick = {
                     retryAction = null
-                    actionFeedback = runCatching {
-                        host.session.undoTerraform()
-                    }.fold(
-                        onSuccess = {
-                            AsyncActionFeedback.Success(
-                                ctx.getString(R.string.settings_parcel_admin_undo_terrain_requested),
-                            )
-                        },
-                        onFailure = {
-                            AsyncActionFeedback.Error(
-                                ctx.getString(R.string.shell_reconnecting_action_unavailable),
-                            )
-                        },
-                    )
+                    val rlvaBlock = host.session.rlvaLandEditBlockReason(rlvaEnabled = host.rlvaEnabled.value)
+                    actionFeedback = if (rlvaBlock != null) {
+                        AsyncActionFeedback.Error(rlvaBlock.formatLocalized(ctx))
+                    } else {
+                        runCatching {
+                            host.session.undoTerraform()
+                        }.fold(
+                            onSuccess = {
+                                AsyncActionFeedback.Success(
+                                    ctx.getString(R.string.settings_parcel_admin_undo_terrain_requested),
+                                )
+                            },
+                            onFailure = {
+                                AsyncActionFeedback.Error(
+                                    ctx.getString(R.string.shell_reconnecting_action_unavailable),
+                                )
+                            },
+                        )
+                    }
                 },
                 variant = ThemedButtonVariant.OUTLINED,
                 enabled = canTerraform && isConnected,

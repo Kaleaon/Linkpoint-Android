@@ -467,6 +467,13 @@
     <string name="experiences_unsupported_title">Expériences non prises en charge sur cette grille</string>
     <string name="experiences_view_allowed">Afficher les autorisées</string>
     <string name="experiences_view_blocked">Afficher les bloquées</string>
+    <string name="grid_search_web_category_all">Tout</string>
+    <string name="grid_search_web_category_land">Terrains</string>
+    <string name="grid_search_web_empty_body">%1$s ne publie pas d\'URL de recherche Web. Passez à Lieux pour rechercher dans l\'annuaire de la grille.</string>
+    <string name="grid_search_web_empty_title">Aucune recherche Web</string>
+    <string name="grid_search_web_input_placeholder">Rechercher sur %1$s…</string>
+    <string name="grid_search_web_reload_cd">Recharger la recherche Web</string>
+    <string name="grid_search_web_webview_cd">Recherche Web %1$s</string>
     <string name="hop_itinerary_cross_grid_body">%1$s cible %2$s, qui diffère de votre grille active (%3$s). Téléporter quand même ?</string>
     <string name="hop_itinerary_cross_grid_confirm">Téléporter quand même</string>
     <string name="hop_itinerary_cross_grid_title">Avertissement d\'étape inter-grille</string>
@@ -867,6 +874,7 @@
     <string name="phototools_scene_preset_skip_battery">Économiseur de batterie</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Caméra indisponible</string>
     <string name="phototools_scene_preset_skip_gles2">Limite GLES 2</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">Mode Économie</string>
     <string name="phototools_scene_preset_skip_inventory">Ressource EEP indisponible</string>
     <string name="phototools_scene_preset_skip_not_saved">Non enregistré</string>
     <string name="phototools_scene_preset_skip_rlva">Verrouillé par RLVa</string>

@@ -9,12 +9,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,12 +46,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.audio.SoundChunkPlan
-import app.linkpoint.core.audio.SplitSoundChunk
+import app.linkpoint.core.audio.StagedWavSoundChunk
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -63,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import java.util.Locale
 import kotlin.math.roundToInt
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
@@ -73,7 +76,7 @@ import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
  */
 data class SoundStudioMultiChunkExport(
     val baseName: String,
-    val chunks: List<SplitSoundChunk>,
+    val chunks: List<StagedWavSoundChunk>,
     val includeLslScript: Boolean,
     val lslScriptSource: String,
     val lslScriptName: String,
@@ -205,9 +208,14 @@ internal fun SoundStudioWaveformScrubber(
                         preferredTintWeight = 0.35f,
                         highContrast = highContrast,
                     )
-                    val selectionFillColor = surfaceCs.primary.copy(alpha = 0.08f)
+                    val selectionFillColor = surfaceCs.themedSurfaceTint(tint = surfaceCs.primary, alpha = 0.08f)
                     val dividerColor = surfaceCs.secondary
                     val playheadColor = surfaceCs.inverseSurface
+                    val chunkDividerStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.5.dp)
+                    val playheadStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.dp)
+                    val chunkDividerDashEffect = remember {
+                        PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                    }
 
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val width = size.width
@@ -242,7 +250,7 @@ internal fun SoundStudioWaveformScrubber(
                         }
 
                         if (chunkPlans.size > 1) {
-                            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                            val chunkDividerStrokePx = chunkDividerStrokeWidth.toPx()
                             val selWidth = (selRight - selLeft).coerceAtLeast(0f)
                             for (idx in 1 until chunkPlans.size) {
                                 val boundaryFrac = idx.toFloat() / chunkPlans.size.toFloat()
@@ -251,8 +259,8 @@ internal fun SoundStudioWaveformScrubber(
                                     color = dividerColor,
                                     start = Offset(x, 0f),
                                     end = Offset(x, height),
-                                    strokeWidth = 1.5.dp.toPx(),
-                                    pathEffect = dashEffect,
+                                    strokeWidth = chunkDividerStrokePx,
+                                    pathEffect = chunkDividerDashEffect,
                                 )
                             }
                         }
@@ -263,7 +271,7 @@ internal fun SoundStudioWaveformScrubber(
                                 color = playheadColor,
                                 start = Offset(playX, 0f),
                                 end = Offset(playX, height),
-                                strokeWidth = 2.dp.toPx(),
+                                strokeWidth = playheadStrokeWidth.toPx(),
                             )
                             drawCircle(
                                 color = playheadColor,
@@ -276,99 +284,101 @@ internal fun SoundStudioWaveformScrubber(
                     val startHandleDesc = stringResource(FeatureWorldToolsR.string.upload_mic_studio_trim_start_a11y)
                     val endHandleDesc = stringResource(FeatureWorldToolsR.string.upload_mic_studio_trim_end_a11y)
 
-                    var startDragFraction by remember(trimStartFraction) { mutableFloatStateOf(trimStartFraction) }
-                    val startOffsetX = ((trackWidthPx * trimStartFraction) - handleTouchWidthPx / 2f)
-                        .roundToInt()
-                        .coerceIn(0, (trackWidthPx - handleTouchWidthPx).roundToInt().coerceAtLeast(0))
-                    Box(
-                        modifier = Modifier
-                            .offset { IntOffset(startOffsetX, 0) }
-                            .width(48.dp)
-                            .fillMaxHeight()
-                            .semantics { contentDescription = startHandleDesc }
-                            .pointerInput(enabled, trackWidthPx, minSpanFraction) {
-                                if (!enabled) return@pointerInput
-                                detectHorizontalDragGestures(
-                                    onDragStart = { startDragFraction = latestStart },
-                                    onHorizontalDrag = { change, dragAmount ->
-                                        change.consume()
-                                        val delta = dragAmount / trackWidthPx
-                                        startDragFraction = (startDragFraction + delta)
-                                            .coerceIn(0f, (latestEnd - minSpanFraction).coerceAtLeast(0f))
-                                        latestOnStart(startDragFraction)
-                                    },
-                                )
-                            }
-                            .testTag("mic_studio_trim_start_handle"),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    PhysicalCanvasOverlayBox(modifier = Modifier.fillMaxSize()) {
+                        var startDragFraction by remember(trimStartFraction) { mutableFloatStateOf(trimStartFraction) }
+                        val startOffsetX = ((trackWidthPx * trimStartFraction) - handleTouchWidthPx / 2f)
+                            .roundToInt()
+                            .coerceIn(0, (trackWidthPx - handleTouchWidthPx).roundToInt().coerceAtLeast(0))
                         Box(
                             modifier = Modifier
-                                .width(3.dp)
+                                .absoluteOffset { IntOffset(startOffsetX, 0) }
+                                .width(48.dp)
                                 .fillMaxHeight()
-                                .background(surfaceCs.primary),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(width = 14.dp, height = 32.dp)
-                                .clip(look.badgeShape)
-                                .background(surfaceCs.primary),
+                                .semantics { contentDescription = startHandleDesc }
+                                .pointerInput(enabled, trackWidthPx, minSpanFraction) {
+                                    if (!enabled) return@pointerInput
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { startDragFraction = latestStart },
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            val delta = dragAmount / trackWidthPx
+                                            startDragFraction = (startDragFraction + delta)
+                                                .coerceIn(0f, (latestEnd - minSpanFraction).coerceAtLeast(0f))
+                                            latestOnStart(startDragFraction)
+                                        },
+                                    )
+                                }
+                                .testTag("mic_studio_trim_start_handle"),
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(width = 2.dp, height = 14.dp)
-                                    .clip(look.badgeShape)
-                                    .background(surfaceCs.onPrimary),
+                                    .width(3.dp)
+                                    .fillMaxHeight()
+                                    .background(surfaceCs.primary),
                             )
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 14.dp, height = 32.dp)
+                                    .clip(look.badgeShape)
+                                    .background(surfaceCs.primary),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 2.dp, height = 14.dp)
+                                        .clip(look.badgeShape)
+                                        .background(surfaceCs.onPrimary),
+                                )
+                            }
                         }
-                    }
 
-                    var endDragFraction by remember(trimEndFraction) { mutableFloatStateOf(trimEndFraction) }
-                    val endOffsetX = ((trackWidthPx * trimEndFraction) - handleTouchWidthPx / 2f)
-                        .roundToInt()
-                        .coerceIn(0, (trackWidthPx - handleTouchWidthPx).roundToInt().coerceAtLeast(0))
-                    Box(
-                        modifier = Modifier
-                            .offset { IntOffset(endOffsetX, 0) }
-                            .width(48.dp)
-                            .fillMaxHeight()
-                            .semantics { contentDescription = endHandleDesc }
-                            .pointerInput(enabled, trackWidthPx, minSpanFraction) {
-                                if (!enabled) return@pointerInput
-                                detectHorizontalDragGestures(
-                                    onDragStart = { endDragFraction = latestEnd },
-                                    onHorizontalDrag = { change, dragAmount ->
-                                        change.consume()
-                                        val delta = dragAmount / trackWidthPx
-                                        endDragFraction = (endDragFraction + delta)
-                                            .coerceIn((latestStart + minSpanFraction).coerceAtMost(1f), 1f)
-                                        latestOnEnd(endDragFraction)
-                                    },
-                                )
-                            }
-                            .testTag("mic_studio_trim_end_handle"),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                        var endDragFraction by remember(trimEndFraction) { mutableFloatStateOf(trimEndFraction) }
+                        val endOffsetX = ((trackWidthPx * trimEndFraction) - handleTouchWidthPx / 2f)
+                            .roundToInt()
+                            .coerceIn(0, (trackWidthPx - handleTouchWidthPx).roundToInt().coerceAtLeast(0))
                         Box(
                             modifier = Modifier
-                                .width(3.dp)
+                                .absoluteOffset { IntOffset(endOffsetX, 0) }
+                                .width(48.dp)
                                 .fillMaxHeight()
-                                .background(surfaceCs.primary),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(width = 14.dp, height = 32.dp)
-                                .clip(look.badgeShape)
-                                .background(surfaceCs.primary),
+                                .semantics { contentDescription = endHandleDesc }
+                                .pointerInput(enabled, trackWidthPx, minSpanFraction) {
+                                    if (!enabled) return@pointerInput
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { endDragFraction = latestEnd },
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            val delta = dragAmount / trackWidthPx
+                                            endDragFraction = (endDragFraction + delta)
+                                                .coerceIn((latestStart + minSpanFraction).coerceAtMost(1f), 1f)
+                                            latestOnEnd(endDragFraction)
+                                        },
+                                    )
+                                }
+                                .testTag("mic_studio_trim_end_handle"),
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(width = 2.dp, height = 14.dp)
-                                    .clip(look.badgeShape)
-                                    .background(surfaceCs.onPrimary),
+                                    .width(3.dp)
+                                    .fillMaxHeight()
+                                    .background(surfaceCs.primary),
                             )
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 14.dp, height = 32.dp)
+                                    .clip(look.badgeShape)
+                                    .background(surfaceCs.primary),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 2.dp, height = 14.dp)
+                                        .clip(look.badgeShape)
+                                        .background(surfaceCs.onPrimary),
+                                )
+                            }
                         }
                     }
                 }
@@ -479,7 +489,13 @@ internal fun SoundStudioAutoSplitCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(density.cardPadding),
+                .padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.cardPadding,
+                    ),
+                    vertical = density.cardPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
@@ -571,6 +587,8 @@ fun SoundStudioLslPreviewDialog(
         title = stringResource(FeatureWorldToolsR.string.upload_mic_studio_lsl_preview_title),
         onDismissRequest = onDismiss,
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        scrollableBody = false,
+        compactBodyHeaderReserve = 0.dp,
         dismissButton = {
             ThemedButton(
                 onClick = onCopy,
@@ -610,7 +628,13 @@ fun SoundStudioLslPreviewDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(density.cardPadding),
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = density.cardPadding,
+                        ),
+                        vertical = density.cardPadding,
+                    ),
             ) {
                 Text(
                     text = scriptSource,

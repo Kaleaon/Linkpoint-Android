@@ -122,7 +122,7 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      class-level @GraphicsMode(GraphicsMode.Mode.NATIVE) and must not override
      @GraphicsMode to LEGACY unless listed in the file-path-only legacy allowlist
      at tools/ci/robolectric_native_graphics_allowlist.txt (zero numeric count
-     ceilings; stale allowlist entries emit informational notices only).
+     ceilings; stale allowlist entries fail CI).
  29. Untyped system chat string literals under core/src/main/kotlin/:
      rejects system("..."), onSystemMessage("..."), and logSystem("...") calls
      so all :core system chat emissions use typed SystemChatReason values.
@@ -131,6 +131,11 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      resets LocalFrostedBackdropHost provides false must also reset
      LocalAeroGlossHost provides false so standalone popups, dialogs, sheets,
      and previews do not inherit nested Aero gloss suppression.
+ 31. Filament sun shadowFar tier-ceiling wiring:
+     WorldRendererEnvironmentDelegate.syncSunShadows and
+     WorldRendererSceneSyncFrameUpdate.collectSecondaryPassVisibilityVolumes
+     must resolve sun shadowFar via WorldRenderOptimization.resolveFilamentSunShadowFar
+     instead of calling resolveSunShadowFar with hardcoded SHADOW_MAX_CASTER_DISTANCE.
 """
 
 from __future__ import annotations
@@ -2636,19 +2641,21 @@ def check_repo(
                 legacy_allowlist=effective_native_graphics_allowlist,
             )
         )
-    if stale_notices is not None and effective_native_graphics_allowlist:
-        stale_notices.extend(
-            find_stale_robolectric_native_graphics_allowlist_notices(
-                repo_root,
-                test_sources,
-                effective_native_graphics_allowlist,
-            )
+    if effective_native_graphics_allowlist:
+        stale_allowlist_violations = find_stale_robolectric_native_graphics_allowlist_notices(
+            repo_root,
+            test_sources,
+            effective_native_graphics_allowlist,
         )
+        violations.extend(stale_allowlist_violations)
+        if stale_notices is not None:
+            stale_notices.extend(stale_allowlist_violations)
 
     violations.extend(
         find_compose_stability_config_violations(repo_root, main_sources=main_sources)
     )
     violations.extend(find_filament_effective_draw_distance_violations(main_sources))
+    violations.extend(find_filament_sun_shadow_far_tier_ceiling_violations(main_sources))
     violations.extend(find_creative_studio_sheet_spec_usage_violations(main_sources))
     violations.extend(find_branded_loading_state_violations(main_sources))
     violations.extend(
@@ -2687,11 +2694,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     repo_root = args.repo_root.resolve()
 
-    stale_notices: list[str] = []
-    violations, ui_count, main_count = check_repo(repo_root, stale_notices=stale_notices)
-    if stale_notices:
-        for notice in stale_notices:
-            print(f"[check_kotlin_source_invariants] info: {notice}")
+    violations, ui_count, main_count = check_repo(repo_root)
     if violations:
         for err in violations:
             sys.stderr.write(f"check_kotlin_source_invariants error: {err}\n")
@@ -2947,7 +2950,7 @@ def find_stale_robolectric_native_graphics_allowlist_notices(
     test_sources: Mapping[str, str],
     allowlist: Collection[str],
 ) -> list[str]:
-    """Return informational notices for allowlisted files that were migrated or deleted."""
+    """Return violations for allowlisted files that were migrated or deleted."""
     notices: list[str] = []
     allowlist_rel = ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH.as_posix()
     for rel_path in sorted(set(allowlist)):
@@ -3556,6 +3559,74 @@ def find_wear_non_voice_live_token_violations(
             f"{rel_repo}:{line_no}: non-voice Wear surface must not reference `{token}` "
             "(use semantic `positive`/`confirm`/`active` palette roles instead)"
         )
+    return violations
+
+
+_FILAMENT_SUN_SHADOW_FAR_CALL_SPECS: tuple[tuple[str, str], ...] = (
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererEnvironmentDelegate.kt",
+        "syncSunShadows",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncFrameUpdate.kt",
+        "collectSecondaryPassVisibilityVolumes",
+    ),
+)
+
+_FILAMENT_TIER_SHADOW_FAR_CALL_RE = re.compile(
+    r"\bWorldRenderOptimization\.resolveFilamentSunShadowFar\s*\("
+)
+_RAW_SUN_SHADOW_FAR_CALL_RE = re.compile(r"\bresolveSunShadowFar\s*\(")
+
+
+def find_filament_sun_shadow_far_tier_ceiling_violations(
+    main_sources: Mapping[str, str],
+) -> list[str]:
+    """Verify Filament sun shadowFar call sites use tier-aware resolveFilamentSunShadowFar."""
+    violations: list[str] = []
+    for rel_path, fun_name in _FILAMENT_SUN_SHADOW_FAR_CALL_SPECS:
+        source = main_sources.get(rel_path)
+        if source is None:
+            continue
+        masked = mask_kotlin_strings_and_comments(source)
+        # Match the overload with parameters (e.g. syncSunShadows(activeWidth, activeHeight)
+        # or collectSecondaryPassVisibilityVolumes(...)) by inspecting all bodies of fun_name.
+        fun_re = re.compile(rf"\bfun\s+(?:[A-Za-z0-9_.]+\.)?{re.escape(fun_name)}\s*\(")
+        bodies: list[tuple[int, str]] = []
+        for match in fun_re.finditer(masked):
+            paren_end = _skip_balanced_parens(masked, match.end() - 1)
+            if paren_end < 0:
+                continue
+            pos = paren_end
+            while pos < len(masked) and masked[pos].isspace():
+                pos += 1
+            if pos < len(masked) and masked[pos] == "{":
+                brace_end = _skip_balanced_braces(masked, pos)
+                if brace_end >= 0:
+                    bodies.append((match.start(), masked[pos:brace_end]))
+        if not bodies:
+            violations.append(
+                f"{rel_path}: expected function {fun_name}(...) calling "
+                "WorldRenderOptimization.resolveFilamentSunShadowFar(...)"
+            )
+            continue
+        has_tier_helper = any(
+            _FILAMENT_TIER_SHADOW_FAR_CALL_RE.search(body) is not None for _, body in bodies
+        )
+        if not has_tier_helper:
+            line = source.count("\n", 0, bodies[0][0]) + 1
+            violations.append(
+                f"{rel_path}:{line}: {fun_name}(...) must call "
+                "WorldRenderOptimization.resolveFilamentSunShadowFar(...) instead of "
+                "hardcoding SHADOW_MAX_CASTER_DISTANCE"
+            )
+        for body_start, body in bodies:
+            for raw_match in _RAW_SUN_SHADOW_FAR_CALL_RE.finditer(body):
+                line = source.count("\n", 0, body_start + raw_match.start()) + 1
+                violations.append(
+                    f"{rel_path}:{line}: {fun_name}(...) must not call resolveSunShadowFar(...) "
+                    "directly; use WorldRenderOptimization.resolveFilamentSunShadowFar(...)"
+                )
     return violations
 
 

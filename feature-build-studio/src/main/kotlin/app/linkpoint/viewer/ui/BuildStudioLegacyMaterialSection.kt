@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedSingleSelectChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
@@ -191,7 +192,13 @@ fun BuildStudioLegacyMapCard(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth().padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = density.cardPadding,
+                ),
+                vertical = density.cardPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             AdaptiveCompactEntityHeader(
@@ -421,6 +428,7 @@ fun BuildStudioLegacyUvCard(
     onOffVChange: (Float) -> Unit,
     onRotDegChange: (Float) -> Unit,
     onSyncWithDiffuse: () -> Unit,
+    syncMaterials: Boolean = false,
     textureId: UUID? = null,
     materialEnv: BuildMaterialEnvironment = BuildMaterialEnvironment.Offline(),
     initialRepeatsPerMeter: Float = BuildStudioTextureLogic.DEFAULT_UV_REPEAT,
@@ -470,7 +478,13 @@ fun BuildStudioLegacyUvCard(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth().padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = density.cardPadding,
+                ),
+                vertical = density.cardPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             AdaptiveCompactEntityHeader(
@@ -487,7 +501,7 @@ fun BuildStudioLegacyUvCard(
                 trailing = {
                     ThemedButton(
                         onClick = onSyncWithDiffuse,
-                        enabled = enabled,
+                        enabled = enabled && !syncMaterials,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -656,7 +670,13 @@ fun BuildStudioLegacyReflectanceCard(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth().padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = density.cardPadding,
+                ),
+                vertical = density.cardPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(

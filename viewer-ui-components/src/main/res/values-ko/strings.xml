@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">컨트롤이 캡처되었습니다. 방향키로 조정하고 뒤로 가기로 종료하세요.</string>
     <string name="account_scope_grid_subtitle">%1$s · 변경 사항은 이 계정에만 적용됩니다</string>
     <string name="account_scope_reset_action">이 계정 초기화</string>
+    <string name="account_scope_reset_confirm_action">초기화</string>
+    <string name="account_scope_reset_confirm_message">%2$s의 %1$s 설정을 기본값으로 초기화할까요? 이 기기의 다른 계정에는 영향을 주지 않습니다.</string>
+    <string name="account_scope_reset_confirm_title">계정 설정을 초기화할까요?</string>
     <string name="account_scope_saved_for">%1$s 계정에 저장됨</string>
     <string name="alpha_body_map_action_next_zone">다음 신체 부위</string>
     <string name="alpha_body_map_action_previous_zone">이전 신체 부위</string>
@@ -537,6 +540,9 @@
     <string name="buy_linden_configure_billing">결제 정보 설정</string>
     <string name="buy_linden_confirm_cta">지금 %1$s 구매</string>
     <string name="buy_linden_current_balance_label">현재 잔액</string>
+    <string name="buy_linden_error_purchase_failed">화폐 구매에 실패했습니다.</string>
+    <string name="buy_linden_error_quote_failed">실시간 견적을 가져올 수 없습니다.</string>
+    <string name="buy_linden_error_service_unavailable">화폐 서비스를 사용할 수 없습니다.</string>
     <string name="buy_linden_estimated_cost_label">예상 비용</string>
     <string name="buy_linden_exact_chip">부족분 정확히 (%1$s)</string>
     <string name="buy_linden_fetching_quote">견적 불러오는 중…</string>
@@ -1119,6 +1125,7 @@
     <string name="core_notice_rlva_flying_restricted">RLVa 제한 활성화됨: 비행이 비활성화되었습니다</string>
     <string name="core_notice_rlva_gesture_restricted">제스처 재생이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">바닥에 앉기가 RLVa 제한으로 차단되었습니다.</string>
+    <string name="core_notice_rlva_location_restricted">RLVa 제한 활성화됨: 위치 작업이 차단되었습니다</string>
     <string name="core_notice_rlva_outfit_restricted">의상 변경이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa 제한 활성화됨: 공개 채팅이 차단되었습니다</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">%1$s 레이어 순서 변경이 RLVa 제한으로 차단되었습니다.</string>
@@ -2438,6 +2445,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA 및 MSAA는 배터리 세이스터가 활성화 된 동안 일시 중지</string>
     <string name="settings_graphics_aa_summary_constrained">제한 기기에서는 TAA와 4x MSAA가 비활성화되며 없음 및 FXAA는 계속 사용할 수 있습니다</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES는 FXAA 및 4x MSAA를 지원합니다(ES 2.0은 4x MSAA 지원). TAA는 Filament PBR이 필요합니다</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">OpenGL ES 3.0에서는 SSAO, SSR 또는 피사계 심도가 활성화된 동안 4x MSAA 대신 FXAA를 사용합니다</string>
     <string name="settings_graphics_aa_summary_governor_conserve">프레임 거버너가 절약 모드인 동안 TAA 및 MSAA가 일시 중지됨</string>
     <string name="settings_graphics_aa_summary_thermal">발열 보호가 활성화된 동안 TAA 및 MSAA가 일시 중지됩니다</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">배터리 절약 모드가 활성화된 동안 배터리 보호를 위해 일시 중지됩니다</string>
@@ -2447,6 +2455,11 @@
     <string name="settings_graphics_adaptive_exposure_summary_off">꺼짐 — 카메라 노출을 현재 환경에 고정합니다</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">밝은 야외와 그늘진 실내 사이에서 카메라 노출을 부드럽게 조절합니다</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">발열 보호가 활성화된 동안 GPU 발열을 줄이기 위해 일시 중지됩니다</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">배터리 절약 모드가 활성화된 동안 GPU 대역폭을 줄이기 위해 일시 중지됩니다.</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">제한된 기기에서는 GPU 메모리 대역폭을 유지하기 위해 비활성화됩니다.</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">프레임 거버너가 절약 모드인 동안 프레임 페이싱을 보호하기 위해 일시 중지됩니다.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">발열 보호가 활성화된 동안 GPU 발열을 줄이기 위해 일시 중지됩니다.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">발열 단계적 완화 중 GPU 온도를 안정적으로 유지하기 위해 4x로 제한됩니다.</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">월드 설정과 동일</string>
     <string name="settings_graphics_avatar_draw_distance_summary">월드 가시거리를 줄이지 않고 원격 아바타와 부착물의 표시 거리를 제한합니다. 내 아바타는 항상 표시됩니다.</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">월드 렌더링 거리, 프레임 거버너 또는 RLVa가 현재 원격 아바타의 활성 표시 거리를 제한하고 있습니다.</string>
@@ -2483,6 +2496,7 @@
     <string name="settings_graphics_badge_high_end_tier">고성능 등급</string>
     <string name="settings_graphics_badge_low_battery">배터리 부족</string>
     <string name="settings_graphics_badge_thermal_limit">발열 제한</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">발열 단계적 완화</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Android 게임 모드(배터리)에서 관리됨</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">시스템 절전 모드에서 관리됨</string>
     <string name="settings_graphics_bloom_strength_summary_on">OpenGL ES 및 Filament 전반의 블룸 강도를 조절합니다</string>
@@ -2491,6 +2505,7 @@
     <string name="settings_graphics_dynamic_res_summary_off">꺼짐 — 항상 기본 뷰포트 해상도로 렌더링합니다</string>
     <string name="settings_graphics_dynamic_res_summary_on">무거운 장면에서 GPU 렌더 스케일을 자동 조절해 부드러운 FPS를 유지합니다</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">발열 보호에서 관리됨 — 기기 온도를 안전하게 유지하기 위해 3D 렌더 스케일이 축소되었습니다</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">발열 단계적 완화 중 온도를 안정적으로 유지하기 위해 자동 활성화됩니다(최대 %1$d%% 스케일)</string>
     <plurals name="settings_graphics_effects_budget_summary_battery_saver">
         <item quantity="other">배터리 절약 모드가 활성화된 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</item>
     </plurals>
@@ -3077,6 +3092,8 @@
     <string name="social_profile_display_name_empty_error">표시 이름은 비어있을 수 없습니다.</string>
     <string name="social_profile_display_name_input_label">전시 이름 (%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">표시 이름은 줄 파손 또는 제어 문자를 포함 할 수 없습니다.</string>
+    <string name="social_profile_display_name_reset">초기화</string>
+    <string name="social_profile_display_name_resetting">초기화 중…</string>
     <string name="social_profile_display_name_save">업데이트 이름</string>
     <string name="social_profile_display_name_saving">관련 기사</string>
     <string name="social_profile_display_name_too_long_error">표시 이름은 31자 또는 몇몇이어야 합니다.</string>
@@ -3312,6 +3329,8 @@
     <string name="social_rlva_hub_title">RLVa 안전 허브</string>
     <string name="social_rlva_last_blocked_preview">최근 차단됨: %2$s의 %1$s</string>
     <string name="social_rlva_log_clear">로그 지우기</string>
+    <string name="social_rlva_log_clear_confirm_message">이 세션에 기록된 모든 RLVa 명령 감사 항목이 영구적으로 삭제됩니다.</string>
+    <string name="social_rlva_log_clear_confirm_title">RLVa 명령 로그를 지울까요?</string>
     <string name="social_rlva_log_empty">이 세션에 기록된 RLVa 명령이 아직 없습니다.</string>
     <string name="social_rlva_log_owner_trusted">신뢰된 소유자</string>
     <string name="social_rlva_log_status_applied">적용됨</string>

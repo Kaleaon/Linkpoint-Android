@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.audio.MicPcmCaptureBuffer
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.net.DisplayNameCache
 import app.linkpoint.core.scene.AvatarComplexity
@@ -180,6 +181,13 @@ data class DeviceTierDefaults(
     val scriptRevisionMaxRevisionsPerScript: Int = DEFAULT_SCRIPT_REVISION_MAX_REVISIONS_PER_SCRIPT,
     val scriptRevisionMaxBytes: Long = DEFAULT_SCRIPT_REVISION_MAX_BYTES,
     val merchantReplyTemplateMaxBytes: Long = DEFAULT_MERCHANT_REPLY_TEMPLATE_MAX_BYTES,
+    val incidentEvidenceLockerMaxDossiersPerAccount: Int = DEFAULT_INCIDENT_EVIDENCE_LOCKER_MAX_DOSSIERS_PER_ACCOUNT,
+    val incidentEvidenceLockerMaxBytes: Long = DEFAULT_INCIDENT_EVIDENCE_LOCKER_MAX_BYTES,
+    val explorationPassportMaxEntriesPerAccount: Int = DEFAULT_EXPLORATION_PASSPORT_MAX_ENTRIES_PER_ACCOUNT,
+    val explorationPassportMaxBytes: Long = DEFAULT_EXPLORATION_PASSPORT_MAX_BYTES,
+    val groupTitleRegionRulesMaxBytes: Long = DEFAULT_GROUP_TITLE_REGION_RULES_MAX_BYTES,
+    val imInboxTriageMaxBookmarksPerAccount: Int = DEFAULT_IM_INBOX_TRIAGE_MAX_BOOKMARKS_PER_ACCOUNT,
+    val imInboxTriageMaxBytes: Long = DEFAULT_IM_INBOX_TRIAGE_MAX_BYTES,
     val safPendingActionMaxBytes: Long = DEFAULT_SAF_PENDING_ACTION_MAX_BYTES,
     val offlineOutboxMaxCachedPeersPerAccount: Int = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
     val offlineOutboxMaxBytes: Long = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
@@ -220,6 +228,7 @@ data class DeviceTierDefaults(
     val maxCompanionSessions: Int = STANDARD_MAX_COMPANION_SESSIONS,
     val maxActiveNeighborRegions: Int = STANDARD_MAX_ACTIVE_NEIGHBOR_REGIONS,
     val maxNeighborObjectsPerRegion: Int = STANDARD_MAX_NEIGHBOR_OBJECTS_PER_REGION,
+    val soundStudioMaxDurationSec: Float = DEFAULT_SOUND_STUDIO_MAX_DURATION_SEC,
 ) {
     /**
      * Resolve effective neighbor world storage limits for this device tier, applying Battery Saver
@@ -399,6 +408,20 @@ data class DeviceTierDefaults(
         const val DEFAULT_SCRIPT_REVISION_MAX_BYTES: Long = 16L * 1024L * 1024L
         const val CONSTRAINED_MERCHANT_REPLY_TEMPLATE_MAX_BYTES: Long = 256L * 1024L
         const val DEFAULT_MERCHANT_REPLY_TEMPLATE_MAX_BYTES: Long = 1L * 1024L * 1024L
+        const val CONSTRAINED_INCIDENT_EVIDENCE_LOCKER_MAX_DOSSIERS_PER_ACCOUNT: Int = 8
+        const val DEFAULT_INCIDENT_EVIDENCE_LOCKER_MAX_DOSSIERS_PER_ACCOUNT: Int = 20
+        const val CONSTRAINED_INCIDENT_EVIDENCE_LOCKER_MAX_BYTES: Long = 4L * 1024L * 1024L
+        const val DEFAULT_INCIDENT_EVIDENCE_LOCKER_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val CONSTRAINED_EXPLORATION_PASSPORT_MAX_ENTRIES_PER_ACCOUNT: Int = 500
+        const val DEFAULT_EXPLORATION_PASSPORT_MAX_ENTRIES_PER_ACCOUNT: Int = 2_000
+        const val CONSTRAINED_EXPLORATION_PASSPORT_MAX_BYTES: Long = 512L * 1024L
+        const val DEFAULT_EXPLORATION_PASSPORT_MAX_BYTES: Long = 2L * 1024L * 1024L
+        const val CONSTRAINED_GROUP_TITLE_REGION_RULES_MAX_BYTES: Long = 512L * 1024L
+        const val DEFAULT_GROUP_TITLE_REGION_RULES_MAX_BYTES: Long = 2L * 1024L * 1024L
+        const val CONSTRAINED_IM_INBOX_TRIAGE_MAX_BOOKMARKS_PER_ACCOUNT: Int = 150
+        const val DEFAULT_IM_INBOX_TRIAGE_MAX_BOOKMARKS_PER_ACCOUNT: Int = 500
+        const val CONSTRAINED_IM_INBOX_TRIAGE_MAX_BYTES: Long = 512L * 1024L
+        const val DEFAULT_IM_INBOX_TRIAGE_MAX_BYTES: Long = 2L * 1024L * 1024L
         const val CONSTRAINED_SAF_PENDING_ACTION_MAX_BYTES: Long = 8L * 1024L * 1024L
         const val DEFAULT_SAF_PENDING_ACTION_MAX_BYTES: Long = 32L * 1024L * 1024L
         const val CONSTRAINED_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT: Int = 64
@@ -550,6 +573,8 @@ data class DeviceTierDefaults(
         const val HIGH_END_MAX_NEIGHBOR_OBJECTS_PER_REGION: Int = 320
         const val MIN_NEIGHBOR_OBJECTS_PER_REGION: Int = 16
         const val BATTERY_SAVER_NEIGHBOR_OBJECT_SCALE: Float = 0.5f
+        const val CONSTRAINED_SOUND_STUDIO_MAX_DURATION_SEC: Float = 60.0f
+        const val DEFAULT_SOUND_STUDIO_MAX_DURATION_SEC: Float = MicPcmCaptureBuffer.EXTENDED_MAX_DURATION_SEC
         val CONSTRAINED_PFS_READ_LIMITS: PfsReadLimits = PfsReadLimits(
             maxEntries = 2_048,
             maxEntryBytes = 4L * 1024L * 1024L,
@@ -783,6 +808,13 @@ data class DeviceTierDefaults(
             scriptRevisionMaxRevisionsPerScript = CONSTRAINED_SCRIPT_REVISION_MAX_REVISIONS_PER_SCRIPT,
             scriptRevisionMaxBytes = CONSTRAINED_SCRIPT_REVISION_MAX_BYTES,
             merchantReplyTemplateMaxBytes = CONSTRAINED_MERCHANT_REPLY_TEMPLATE_MAX_BYTES,
+            incidentEvidenceLockerMaxDossiersPerAccount = CONSTRAINED_INCIDENT_EVIDENCE_LOCKER_MAX_DOSSIERS_PER_ACCOUNT,
+            incidentEvidenceLockerMaxBytes = CONSTRAINED_INCIDENT_EVIDENCE_LOCKER_MAX_BYTES,
+            explorationPassportMaxEntriesPerAccount = CONSTRAINED_EXPLORATION_PASSPORT_MAX_ENTRIES_PER_ACCOUNT,
+            explorationPassportMaxBytes = CONSTRAINED_EXPLORATION_PASSPORT_MAX_BYTES,
+            groupTitleRegionRulesMaxBytes = CONSTRAINED_GROUP_TITLE_REGION_RULES_MAX_BYTES,
+            imInboxTriageMaxBookmarksPerAccount = CONSTRAINED_IM_INBOX_TRIAGE_MAX_BOOKMARKS_PER_ACCOUNT,
+            imInboxTriageMaxBytes = CONSTRAINED_IM_INBOX_TRIAGE_MAX_BYTES,
             safPendingActionMaxBytes = CONSTRAINED_SAF_PENDING_ACTION_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = CONSTRAINED_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = CONSTRAINED_OFFLINE_OUTBOX_MAX_BYTES,
@@ -823,6 +855,7 @@ data class DeviceTierDefaults(
             maxCompanionSessions = CONSTRAINED_MAX_COMPANION_SESSIONS,
             maxActiveNeighborRegions = CONSTRAINED_MAX_ACTIVE_NEIGHBOR_REGIONS,
             maxNeighborObjectsPerRegion = CONSTRAINED_MAX_NEIGHBOR_OBJECTS_PER_REGION,
+            soundStudioMaxDurationSec = CONSTRAINED_SOUND_STUDIO_MAX_DURATION_SEC,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -943,6 +976,13 @@ data class DeviceTierDefaults(
             scriptRevisionMaxRevisionsPerScript = DEFAULT_SCRIPT_REVISION_MAX_REVISIONS_PER_SCRIPT,
             scriptRevisionMaxBytes = DEFAULT_SCRIPT_REVISION_MAX_BYTES,
             merchantReplyTemplateMaxBytes = DEFAULT_MERCHANT_REPLY_TEMPLATE_MAX_BYTES,
+            incidentEvidenceLockerMaxDossiersPerAccount = DEFAULT_INCIDENT_EVIDENCE_LOCKER_MAX_DOSSIERS_PER_ACCOUNT,
+            incidentEvidenceLockerMaxBytes = DEFAULT_INCIDENT_EVIDENCE_LOCKER_MAX_BYTES,
+            explorationPassportMaxEntriesPerAccount = DEFAULT_EXPLORATION_PASSPORT_MAX_ENTRIES_PER_ACCOUNT,
+            explorationPassportMaxBytes = DEFAULT_EXPLORATION_PASSPORT_MAX_BYTES,
+            groupTitleRegionRulesMaxBytes = DEFAULT_GROUP_TITLE_REGION_RULES_MAX_BYTES,
+            imInboxTriageMaxBookmarksPerAccount = DEFAULT_IM_INBOX_TRIAGE_MAX_BOOKMARKS_PER_ACCOUNT,
+            imInboxTriageMaxBytes = DEFAULT_IM_INBOX_TRIAGE_MAX_BYTES,
             safPendingActionMaxBytes = DEFAULT_SAF_PENDING_ACTION_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
@@ -983,6 +1023,7 @@ data class DeviceTierDefaults(
             maxCompanionSessions = STANDARD_MAX_COMPANION_SESSIONS,
             maxActiveNeighborRegions = STANDARD_MAX_ACTIVE_NEIGHBOR_REGIONS,
             maxNeighborObjectsPerRegion = STANDARD_MAX_NEIGHBOR_OBJECTS_PER_REGION,
+            soundStudioMaxDurationSec = DEFAULT_SOUND_STUDIO_MAX_DURATION_SEC,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -1103,6 +1144,13 @@ data class DeviceTierDefaults(
             scriptRevisionMaxRevisionsPerScript = DEFAULT_SCRIPT_REVISION_MAX_REVISIONS_PER_SCRIPT,
             scriptRevisionMaxBytes = DEFAULT_SCRIPT_REVISION_MAX_BYTES,
             merchantReplyTemplateMaxBytes = DEFAULT_MERCHANT_REPLY_TEMPLATE_MAX_BYTES,
+            incidentEvidenceLockerMaxDossiersPerAccount = DEFAULT_INCIDENT_EVIDENCE_LOCKER_MAX_DOSSIERS_PER_ACCOUNT,
+            incidentEvidenceLockerMaxBytes = DEFAULT_INCIDENT_EVIDENCE_LOCKER_MAX_BYTES,
+            explorationPassportMaxEntriesPerAccount = DEFAULT_EXPLORATION_PASSPORT_MAX_ENTRIES_PER_ACCOUNT,
+            explorationPassportMaxBytes = DEFAULT_EXPLORATION_PASSPORT_MAX_BYTES,
+            groupTitleRegionRulesMaxBytes = DEFAULT_GROUP_TITLE_REGION_RULES_MAX_BYTES,
+            imInboxTriageMaxBookmarksPerAccount = DEFAULT_IM_INBOX_TRIAGE_MAX_BOOKMARKS_PER_ACCOUNT,
+            imInboxTriageMaxBytes = DEFAULT_IM_INBOX_TRIAGE_MAX_BYTES,
             safPendingActionMaxBytes = DEFAULT_SAF_PENDING_ACTION_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
@@ -1143,6 +1191,7 @@ data class DeviceTierDefaults(
             maxCompanionSessions = HIGH_END_MAX_COMPANION_SESSIONS,
             maxActiveNeighborRegions = HIGH_END_MAX_ACTIVE_NEIGHBOR_REGIONS,
             maxNeighborObjectsPerRegion = HIGH_END_MAX_NEIGHBOR_OBJECTS_PER_REGION,
+            soundStudioMaxDurationSec = DEFAULT_SOUND_STUDIO_MAX_DURATION_SEC,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {
