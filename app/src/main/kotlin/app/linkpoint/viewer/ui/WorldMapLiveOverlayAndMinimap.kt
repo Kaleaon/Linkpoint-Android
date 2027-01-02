@@ -499,35 +499,37 @@ internal fun WorldMapLiveOverlayContent(
     }
 
     // "YOU" badge anchored below current avatar reticle; reads agentPosState in layout phase only
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        modifier = Modifier
-            .offset {
-                val badgeSelfPos = agentPosState.value
-                val selfGridX = region.gridX + (badgeSelfPos?.x?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
-                val selfGridY = region.gridY + (badgeSelfPos?.y?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
-                val selfScreen = viewport.gridToScreen(
-                    selfGridX,
-                    selfGridY,
-                    canvasSize.width.toFloat().coerceAtLeast(1f),
-                    canvasSize.height.toFloat().coerceAtLeast(1f),
-                )
-                IntOffset((selfScreen.x - 18f).roundToInt(), (selfScreen.y + 18f).roundToInt())
-            }
-            .testTag("map_center_badge"),
-        shape = look.chipShape,
-        containerColor = mapPalette.badgeBackground,
-        contentColor = mapPalette.badgeForeground,
-        borderColor = mapPalette.badgeForeground,
-    ) {
-        Text(
-            text = stringResource(R.string.world_map_center_badge_you),
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            softWrap = false,
-        )
+    PhysicalCanvasOverlayBox(modifier = Modifier.fillMaxSize()) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
+            modifier = Modifier
+                .absoluteOffset {
+                    val badgeSelfPos = agentPosState.value
+                    val selfGridX = region.gridX + (badgeSelfPos?.x?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
+                    val selfGridY = region.gridY + (badgeSelfPos?.y?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
+                    val selfScreen = viewport.gridToScreen(
+                        selfGridX,
+                        selfGridY,
+                        canvasSize.width.toFloat().coerceAtLeast(1f),
+                        canvasSize.height.toFloat().coerceAtLeast(1f),
+                    )
+                    IntOffset((selfScreen.x - 18f).roundToInt(), (selfScreen.y + 18f).roundToInt())
+                }
+                .testTag("map_center_badge"),
+            shape = look.chipShape,
+            containerColor = mapPalette.badgeBackground,
+            contentColor = mapPalette.badgeForeground,
+            borderColor = mapPalette.badgeForeground,
+        ) {
+            Text(
+                text = stringResource(R.string.world_map_center_badge_you),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+            )
+        }
     }
 }
 

@@ -10,11 +10,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1410,7 +1410,7 @@ fun ProjectedScriptErrorOverlay(
     val halfTouchPx = touchSizePx * 0.5f
     val edgeInsetPx = with(density) { 8.dp.toPx() }
 
-    Box(
+    PhysicalCanvasOverlayBox(
         modifier = modifier
             .fillMaxSize()
             .onSizeChanged { containerSizeState.value = it }
@@ -1427,7 +1427,7 @@ fun ProjectedScriptErrorOverlay(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .offset {
+                        .absoluteOffset {
                             val containerSize = containerSizeState.value
                             val maxWidthPx = containerSize.width.toFloat()
                             val maxHeightPx = containerSize.height.toFloat()
