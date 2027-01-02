@@ -16,6 +16,12 @@
     <string name="calendar_tab_events">イベント</string>
     <string name="calendar_tab_land_watchdog">土地監視</string>
     <string name="calendar_tab_land_watchdog_short">監視</string>
+    <string name="companion_window_close_cd">%1$sウィンドウを閉じる</string>
+    <string name="companion_window_disconnected">セッションが切断されました。</string>
+    <string name="companion_window_dock_back_cd">%1$sをメインウィンドウに戻す</string>
+    <string name="companion_window_open_in_app">Linkpointを開く</string>
+    <string name="companion_window_pop_out_cd">%1$sを別ウィンドウで開く</string>
+    <string name="companion_window_unavailable">このコンパニオンウィンドウを使用するにはLinkpointで接続してください。</string>
     <string name="custom_grid_accounts_intact_note">保存済みのアカウントとキャッシュは保持されます。</string>
     <string name="custom_grid_allow_cleartext_detail">OpenSim グリッドではログインやケイパビリティの URL が平文 http:// で提供されることがよくあります。信頼できるグリッドでのみ有効にしてください。Second Life は常に HTTPS のままです。</string>
     <string name="custom_grid_allow_cleartext_title">このグリッドで平文 http:// を許可</string>

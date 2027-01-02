@@ -19,6 +19,12 @@
     <string name="calendar_tab_events">События</string>
     <string name="calendar_tab_land_watchdog">Контроль земли</string>
     <string name="calendar_tab_land_watchdog_short">Контроль</string>
+    <string name="companion_window_close_cd">Закрыть окно «%1$s»</string>
+    <string name="companion_window_disconnected">Сессия отключена.</string>
+    <string name="companion_window_dock_back_cd">Вернуть «%1$s» в главное окно</string>
+    <string name="companion_window_open_in_app">Открыть Linkpoint</string>
+    <string name="companion_window_pop_out_cd">Вынести «%1$s» в отдельное окно</string>
+    <string name="companion_window_unavailable">Подключитесь в Linkpoint, чтобы использовать это вспомогательное окно.</string>
     <string name="custom_grid_accounts_intact_note">Сохранённые аккаунты и кэш останутся без изменений.</string>
     <string name="custom_grid_allow_cleartext_detail">Сети OpenSim часто отдают URL входа и возможностей по обычному http://. Включайте только для сети, которой доверяете; Second Life всегда остаётся на HTTPS.</string>
     <string name="custom_grid_allow_cleartext_title">Разрешить открытый http:// для этой сети</string>
