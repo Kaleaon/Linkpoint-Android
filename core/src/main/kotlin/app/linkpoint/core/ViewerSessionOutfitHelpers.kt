@@ -92,6 +92,7 @@ internal suspend fun ViewerSession.remediateCopiedAttachmentInPlace(
             item = copiedItem,
             attachmentPt = originalPointId,
             add = true,
+            syncCof = false,
         )
         if (!attachResult.isSuccess) {
             try {
@@ -99,6 +100,7 @@ internal suspend fun ViewerSession.remediateCopiedAttachmentInPlace(
                     item = finding.resolvedItem,
                     attachmentPt = originalPointId,
                     add = true,
+                    syncCof = false,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -119,6 +121,7 @@ internal suspend fun ViewerSession.remediateCopiedAttachmentInPlace(
             item = copiedItem,
             attachmentPt = originalPointId,
             add = true,
+            syncCof = false,
         )
         if (!attachResult.isSuccess) {
             return HypergridSuitcaseRemediationItemResult(
@@ -136,6 +139,17 @@ internal suspend fun ViewerSession.remediateCopiedAttachmentInPlace(
             syncCof = false,
         )
         if (!detachResult.isSuccess) {
+            try {
+                val _ = detachInventoryItemInternal(
+                    itemId = copiedItem.id,
+                    attachmentPointName = originalPointName,
+                    syncCof = false,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort rollback; preserve the primary detach failure below.
+            }
             return HypergridSuitcaseRemediationItemResult(
                 sourceItemId = oldItemId,
                 displayName = finding.displayName,
@@ -150,7 +164,7 @@ internal suspend fun ViewerSession.remediateCopiedAttachmentInPlace(
         cofCoordinator.syncAddItems(
             itemsToLink = listOf(copiedItem),
             replacedItemIds = setOf(oldItemId, finding.cofEntry.id),
-        )
+        ).succeeded
     }
     if (!cofSynced) {
         return HypergridSuitcaseRemediationItemResult(

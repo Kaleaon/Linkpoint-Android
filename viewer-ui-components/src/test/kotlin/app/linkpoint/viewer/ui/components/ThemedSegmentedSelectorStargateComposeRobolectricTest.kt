@@ -52,6 +52,7 @@ import java.io.FileOutputStream
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThemedSegmentedSelectorStargateComposeRobolectricTest {
 
     @get:Rule
@@ -143,7 +144,6 @@ class ThemedSegmentedSelectorStargateComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun stargateSegmentedSelectorRendersTacticalFrameLockBarsAndPreservesTouchTargets() {
         var palette by mutableStateOf(stargatePalettes.first())
         var layout by mutableStateOf(LayoutPacks.STARGATE)

@@ -560,7 +560,8 @@ internal class GlesHudPass(
             val _ = textures.drainPriorityQueueAndCollectUploaded(maxItems = 6)
         }
 
-        val plan = GlesHudDrawPlanner.plan(
+        val planTextureDirtyGen = syncGate.textureDirtyGeneration
+        var plan = GlesHudDrawPlanner.plan(
             candidates = scratchCandidates,
             whiteTextureId = textures.whiteTextureId,
             resolveTexture = { texId ->
@@ -574,7 +575,25 @@ internal class GlesHudPass(
             nowNanos = nowNanos,
             uvScratch = texAnimUvScratch,
         )
-        cachedPlan = plan
+        if (syncGate.textureDirtyGeneration != planTextureDirtyGen) {
+            plan = GlesHudDrawPlanner.plan(
+                candidates = scratchCandidates,
+                whiteTextureId = textures.whiteTextureId,
+                resolveTexture = { texId ->
+                    if (texId in scratchSyntheticMediaIds) {
+                        textures.getResidentMedia(texId)
+                    } else {
+                        textures.peekResident(texId)
+                    }
+                },
+                elapsedSeconds = elapsedSeconds,
+                nowNanos = nowNanos,
+                uvScratch = texAnimUvScratch,
+            )
+            cachedPlan = null
+        } else {
+            cachedPlan = plan
+        }
         planBuildCount++
         clearScratchLists()
 
@@ -589,6 +608,7 @@ internal class GlesHudPass(
             aspect = aspect,
             visibleIds = visibleSnapshot,
             anyPendingHudAssets = anyPendingHudAssets,
+            observedTextureDirtyGeneration = planTextureDirtyGen,
         )
         if (plan.opaque.isNotEmpty() || plan.blended.isNotEmpty()) {
             executeDrawPlan(program, plan, drawOps, counters)
