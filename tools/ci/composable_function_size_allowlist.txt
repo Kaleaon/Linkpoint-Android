@@ -34,7 +34,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyConsoleShell.kt::PipBoyConsole
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryInspectorPane.kt::PipBoyInventoryInspectorPane 595
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt::PipBoyInventoryTerminalBody 731
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt::PlanetScreen 794
-app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt::ProfileScreen 711
+app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt::ProfileScreen 707
 app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt::QuickPrefsDrawer 768
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt::Main 796
 app/src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt::OrbitalHudShell 694
@@ -44,7 +44,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceControlsSheet.kt::VoiceControls
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldDockedToolHost.kt::WorldDockedToolContent 516
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudBottomControlsOverlay.kt::WorldHudBottomControlsOverlay 760
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldInputHandlerEffects.kt::WorldInputHandlerEffects 703
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRendererPickEffects.kt::WorldRendererPickEffects 596
+app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRendererPickEffects.kt::WorldRendererPickEffects 591
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolAndSessionEffects.kt::WorldToolAndSessionEffects 684
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTouchCockpitTrackpad.kt::CameraTrackpadPane 508
 app/src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt::TeleportModalSheetContent 552

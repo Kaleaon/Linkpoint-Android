@@ -727,6 +727,13 @@
     <string name="settings_connection_open_cache_manager">Открыть расширенный менеджер кэша</string>
     <string name="settings_connection_subtitle_reconnect_off">Автопереподключение выкл.</string>
     <string name="settings_connection_subtitle_reconnect_on">Автопереподключение вкл.</string>
+    <string name="settings_connection_web_browser_in_app_all">В приложении (все ссылки)</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">В приложении (ссылки SL)</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">Открывает веб-ссылки во встроенной вкладке, чтобы 3D-просмотр оставался активным.</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">Открывает ссылки Second Life и грида во встроенной вкладке; остальные ссылки открываются во внешнем браузере.</string>
+    <string name="settings_connection_web_browser_summary_system">Открывает все веб-ссылки во внешнем браузере по умолчанию.</string>
+    <string name="settings_connection_web_browser_system">Внешний браузер</string>
+    <string name="settings_connection_web_browser_title">Веб-браузер</string>
     <string name="settings_controller_action_short_crouch_fly_down">Присесть / Вниз</string>
     <string name="settings_controller_action_short_focus_chat">Локальный чат</string>
     <string name="settings_controller_action_short_interact_reticle">Взаимодействие</string>
@@ -1274,7 +1281,7 @@
     <string name="settings_search_keywords_chat_ai">чат ии сводка быстрые ответы aicore локально</string>
     <string name="settings_search_keywords_chat_behavior">чат поведение ввод диктовка набор печать анимация индикатор облака пузыри над головой автозамена команда поза ooc цвета цвета текста время антиспам colors text colors</string>
     <string name="settings_search_keywords_chat_translation">чат перевод перевести офлайн языковой пакет</string>
-    <string name="settings_search_keywords_connection">подключение переподключение вайфай батарея фон сеть пропускная способность кэш будильники bandwidth cache alarms</string>
+    <string name="settings_search_keywords_connection">подключение переподключение вайфай батарея фон сеть пропускная способность кэш будильники bandwidth cache alarms браузер веб ссылки внешний</string>
     <string name="settings_search_keywords_controls">управление ввод геймпад контроллер клавиатура тактильный отклик вибрация</string>
     <string name="settings_search_keywords_diagnostics">разработчик диагностика ошибка отчёт журналы сбой производительность монитор</string>
     <string name="settings_search_keywords_display_accessibility">экран доступность спецвозможности плотность компактный крупный шрифт плавающие окна рабочий стол уменьшение движения размер текста</string>

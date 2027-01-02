@@ -28,6 +28,30 @@ enum class TelemetryVerbosity(val storageKey: String) {
     }
 }
 
+/**
+ * Controls how user-triggered external web links are opened from viewer UI surfaces:
+ * in-app Custom Tabs for all web links ([IN_APP_ALL]), in-app Custom Tabs for Second Life and
+ * active grid links only ([IN_APP_SECOND_LIFE_ONLY]), or always in the default system browser
+ * ([SYSTEM_BROWSER]).
+ */
+enum class PreferredBrowserBehavior(val storageKey: String) {
+    IN_APP_ALL("in_app_all"),
+    IN_APP_SECOND_LIFE_ONLY("in_app_sl_only"),
+    SYSTEM_BROWSER("system_browser"),
+    ;
+
+    companion object {
+        val DEFAULT: PreferredBrowserBehavior = IN_APP_ALL
+
+        fun fromKey(raw: String?): PreferredBrowserBehavior = when (raw?.trim()?.lowercase()) {
+            IN_APP_ALL.storageKey -> IN_APP_ALL
+            IN_APP_SECOND_LIFE_ONLY.storageKey -> IN_APP_SECOND_LIFE_ONLY
+            SYSTEM_BROWSER.storageKey -> SYSTEM_BROWSER
+            else -> DEFAULT
+        }
+    }
+}
+
 /** Small on-device settings store. Saved passwords & MFA device hashes are encrypted via Android Keystore AES-GCM. */
 class Prefs private constructor(
     private val host: DefaultPrefsStorageHost,
@@ -218,6 +242,7 @@ class Prefs private constructor(
         internal const val MCP_RELAY_TOKEN = "mcp_relay_token"
         internal const val EXTERNAL_ROUTINE_TRIGGER_TOKEN = "external_routine_trigger_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
+        const val KEY_PREFERRED_BROWSER_BEHAVIOR = "preferred_browser_behavior"
         const val KEY_ANDROID_HANDOFF_ENABLED = "android_handoff_enabled"
         const val KEY_LOCAL_HANDOFF_RELEASE_ENABLED = "local_handoff_release_enabled"
         const val KEY_CELLULAR_DATA_SAVER_MODE = "cellular_data_saver_mode"

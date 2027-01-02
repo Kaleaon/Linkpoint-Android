@@ -718,6 +718,13 @@
     <string name="settings_connection_open_cache_manager">高度なキャッシュマネージャーを開く</string>
     <string name="settings_connection_subtitle_reconnect_off">自動再接続オフ</string>
     <string name="settings_connection_subtitle_reconnect_on">自動再接続</string>
+    <string name="settings_connection_web_browser_in_app_all">アプリ内（すべてのリンク）</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">アプリ内（SLリンク）</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">3Dビューアーを維持したまま、アプリ内タブでウェブリンクを開きます。</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">Second Lifeとグリッドのリンクはアプリ内タブで開き、その他のリンクは外部ブラウザーを使用します。</string>
+    <string name="settings_connection_web_browser_summary_system">すべてのウェブリンクを既定の外部ブラウザーアプリで開きます。</string>
+    <string name="settings_connection_web_browser_system">外部ブラウザー</string>
+    <string name="settings_connection_web_browser_title">ウェブブラウザー</string>
     <string name="settings_controller_action_short_crouch_fly_down">しゃがむ / 下降</string>
     <string name="settings_controller_action_short_focus_chat">ローカルチャット</string>
     <string name="settings_controller_action_short_interact_reticle">インタラクト</string>
@@ -1265,7 +1272,7 @@
     <string name="settings_search_keywords_chat_ai">チャット ai 要約 スマートリプライ aicore 端末内</string>
     <string name="settings_search_keywords_chat_behavior">チャット 動作 入力 音声入力 タイピング アニメーション インジケーター 吹き出し 頭上 自動置換 コマンド ポーズ ooc 色 テキストカラー タイムスタンプ スパム対策 colors text colors</string>
     <string name="settings_search_keywords_chat_translation">チャット 翻訳 オフライン 言語パック</string>
-    <string name="settings_search_keywords_connection">接続 再接続 バッテリー バックグラウンド ネットワーク 無線 帯域幅 キャッシュ アラーム bandwidth cache alarms</string>
+    <string name="settings_search_keywords_connection">接続 再接続 バッテリー バックグラウンド ネットワーク 無線 帯域幅 キャッシュ アラーム bandwidth cache alarms ブラウザー ウェブ リンク 外部</string>
     <string name="settings_search_keywords_controls">操作 入力 ゲームパッド コントローラー キーボード 触覚 振動</string>
     <string name="settings_search_keywords_diagnostics">開発者 診断 バグ 不具合 レポート ログ クラッシュ パフォーマンス モニター</string>
     <string name="settings_search_keywords_display_accessibility">表示 アクセシビリティ 密度 コンパクト 大きな文字 フローティング デスクトップ 視差効果 動きを減らす 文字サイズ</string>

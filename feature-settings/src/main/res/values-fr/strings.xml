@@ -724,6 +724,13 @@
     <string name="settings_connection_open_cache_manager">Ouvrir le gestionnaire de cache avancé</string>
     <string name="settings_connection_subtitle_reconnect_off">Reconnecter automatiquement</string>
     <string name="settings_connection_subtitle_reconnect_on">Reconnecter automatiquement</string>
+    <string name="settings_connection_web_browser_in_app_all">Intégré (tous les liens)</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">Intégré (liens SL)</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">Ouvre les liens web dans un onglet intégré afin que la visionneuse 3D reste active.</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">Ouvre les liens Second Life et de grille dans l’onglet intégré ; les autres liens utilisent votre navigateur externe.</string>
+    <string name="settings_connection_web_browser_summary_system">Ouvre tous les liens web dans votre navigateur externe par défaut.</string>
+    <string name="settings_connection_web_browser_system">Navigateur externe</string>
+    <string name="settings_connection_web_browser_title">Navigateur web</string>
     <string name="settings_controller_action_short_crouch_fly_down">S\'accroupir / Descendre</string>
     <string name="settings_controller_action_short_focus_chat">Chat local</string>
     <string name="settings_controller_action_short_interact_reticle">Interagir</string>
@@ -1271,7 +1278,7 @@
     <string name="settings_search_keywords_chat_ai">chat ia résumé réponses rapides aicore local</string>
     <string name="settings_search_keywords_chat_behavior">chat comportement saisie dictée frappe animation indicateur bulles flottantes remplacement automatique commande pose ooc couleurs couleurs du texte horodatages anti-spam colors</string>
     <string name="settings_search_keywords_chat_translation">discussion traduction traduire hors ligne pack langue</string>
-    <string name="settings_search_keywords_connection">connexion reconnexion wifi batterie arrière-plan réseau connectivité bande passante cache alarmes rappels bandwidth alarms</string>
+    <string name="settings_search_keywords_connection">connexion reconnexion wifi batterie arrière-plan réseau connectivité bande passante cache alarmes rappels bandwidth alarms navigateur web liens externe</string>
     <string name="settings_search_keywords_controls">commandes saisie manette contrôleur clavier haptique vibration</string>
     <string name="settings_search_keywords_diagnostics">développeur diagnostic bogue rapport journaux plantage performances moniteur</string>
     <string name="settings_search_keywords_display_accessibility">affichage accessibilité densité compact grand texte fenêtres flottantes bureau réduire animations taille police</string>

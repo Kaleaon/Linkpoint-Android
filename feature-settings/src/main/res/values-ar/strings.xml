@@ -733,6 +733,13 @@
     <string name="settings_connection_open_cache_manager">فتح مدير ذاكرة التخزين المؤقت المتقدم</string>
     <string name="settings_connection_subtitle_reconnect_off">اعادة الاتصال بالسيارات</string>
     <string name="settings_connection_subtitle_reconnect_on">ربط آلي</string>
+    <string name="settings_connection_web_browser_in_app_all">داخل التطبيق (كل الروابط)</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">داخل التطبيق (روابط SL)</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">يفتح روابط الويب في علامة تبويب داخل التطبيق ليبقى العارض ثلاثي الأبعاد نشطًا.</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">يفتح روابط Second Life والشبكة داخل التطبيق؛ وتُفتح الروابط الأخرى في المتصفح الخارجي.</string>
+    <string name="settings_connection_web_browser_summary_system">يفتح جميع روابط الويب في تطبيق المتصفح الخارجي الافتراضي.</string>
+    <string name="settings_connection_web_browser_system">متصفح خارجي</string>
+    <string name="settings_connection_web_browser_title">متصفح الويب</string>
     <string name="settings_controller_action_short_crouch_fly_down">انحناء / هبوط</string>
     <string name="settings_controller_action_short_focus_chat">المحادثة المحلية</string>
     <string name="settings_controller_action_short_interact_reticle">تفاعل</string>
@@ -1280,7 +1287,7 @@
     <string name="settings_search_keywords_chat_ai">دردشة ذكاء اصطناعي ملخص ردود ذكية aicore</string>
     <string name="settings_search_keywords_chat_behavior">دردشة سلوك الإدخال الإملاء كتابة حركة مؤشر فقاعات علوية الاستبدال التلقائي أمر الألوان ألوان النص الطوابع الزمنية colors text colors</string>
     <string name="settings_search_keywords_chat_translation">الدردشة الترجمة ترجمة دون اتصال حزمة اللغة</string>
-    <string name="settings_search_keywords_connection">الاتصال إعادة الاتصال واي فاي البطارية الخلفية الشبكة النطاق الترددي ذاكرة التخزين المؤقت المنبهات bandwidth cache alarms</string>
+    <string name="settings_search_keywords_connection">الاتصال إعادة الاتصال واي فاي البطارية الخلفية الشبكة النطاق الترددي ذاكرة التخزين المؤقت المنبهات bandwidth cache alarms متصفح ويب روابط خارجي</string>
     <string name="settings_search_keywords_controls">التحكم الإدخال ذراع التحكم لوحة المفاتيح الاهتزاز</string>
     <string name="settings_search_keywords_diagnostics">المطور التشخيص خطأ تقرير السجلات تعطل الأداء المراقبة</string>
     <string name="settings_search_keywords_display_accessibility">العرض إمكانية الوصول الكثافة مضغوط خط كبير نوافذ عائمة سطح المكتب تقليل الحركة حجم الخط</string>

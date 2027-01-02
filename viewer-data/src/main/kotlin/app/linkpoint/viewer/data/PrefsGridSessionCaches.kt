@@ -137,6 +137,9 @@ interface PrefsGridSessionCaches : PrefsGridScope {
     /** Hold a WiFi lock while connected (Lumiya's keep_wifi_on, default on). */
     var keepWifiOn: Boolean
 
+    /** Preferred web browser behavior for user-triggered http(s) links. */
+    var preferredBrowserBehavior: PreferredBrowserBehavior
+
     /** Android 17 Handoff (Continue On) support for transferring session navigation to nearby devices. */
     var androidHandoffEnabled: Boolean
 
@@ -445,6 +448,17 @@ internal class PrefsGridSessionCachesDelegate(
     override var keepWifiOn: Boolean
         get() = host.sp.getBoolean(Prefs.KEY_KEEP_WIFI_ON, true)
         set(v) = host.editPrefs { putBoolean(Prefs.KEY_KEEP_WIFI_ON, v) }
+
+    override var preferredBrowserBehavior: PreferredBrowserBehavior
+        get() = PreferredBrowserBehavior.fromKey(
+            host.sp.getString(
+                Prefs.KEY_PREFERRED_BROWSER_BEHAVIOR,
+                PreferredBrowserBehavior.DEFAULT.storageKey,
+            ),
+        )
+        set(v) = host.editPrefs {
+            putString(Prefs.KEY_PREFERRED_BROWSER_BEHAVIOR, v.storageKey)
+        }
 
     override var androidHandoffEnabled: Boolean
         get() = host.sp.getBoolean(Prefs.KEY_ANDROID_HANDOFF_ENABLED, true)
