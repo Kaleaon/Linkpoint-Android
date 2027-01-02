@@ -157,7 +157,6 @@ TESTS_ONLY_EXACT_FILES: frozenset[str] = frozenset(
         "tools/ci/strict_json.py",
         "tools/ci/thermal_stability_baseline.json",
         "tools/ci/thermal_stability_baseline_physical.json",
-        "tools/ci/ui_ratcheted_token_allowlists.json",
         "tools/ci/ui_token_exemption_manifest.json",
     }
 )
