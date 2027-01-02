@@ -377,4 +377,44 @@ class CompanionAlertFilterPolicy(
             }
         }
     }
+
+    /**
+     * Invalidates cached group mute and notification rules for [gridScope] (when non-blank) and
+     * evicts cached VIP friend sets, keyword matchers, and account-to-grid mappings for all
+     * [accountIdentities] plus any cached accounts mapped to [gridScope].
+     */
+    fun invalidateGrid(
+        gridScope: String?,
+        accountIdentities: Collection<String> = emptyList(),
+    ) {
+        val normalizedGrid = gridScope?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() }
+        synchronized(cacheLock) {
+            if (normalizedGrid != null) {
+                val _ = groupMuteRulesCache.remove(normalizedGrid)
+                val _ = groupNotificationRulesCache.remove(normalizedGrid)
+            }
+            val identitiesToEvict = LinkedHashSet<String>()
+            for (identity in accountIdentities) {
+                val trimmed = identity.trim()
+                if (trimmed.isNotEmpty()) {
+                    val _ = identitiesToEvict.add(trimmed)
+                }
+            }
+            if (normalizedGrid != null) {
+                for ((accountScope, cachedGrid) in accountGridScopeCache) {
+                    if (cachedGrid == normalizedGrid) {
+                        val _ = identitiesToEvict.add(accountScope)
+                    }
+                }
+            }
+            if (identitiesToEvict.isNotEmpty()) {
+                keywordMatcherGeneration++
+                for (identity in identitiesToEvict) {
+                    val _ = vipFriendIdsCache.remove(identity)
+                    val _ = keywordMatcherCache.remove(identity)
+                    val _ = accountGridScopeCache.remove(identity)
+                }
+            }
+        }
+    }
 }
