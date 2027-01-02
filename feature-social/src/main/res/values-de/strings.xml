@@ -710,6 +710,8 @@
     <string name="social_presence_non_friends_auto_reply_label">Auto-Antwort für Nicht-Freunde</string>
     <string name="social_presence_non_friends_auto_response_summary">Antwortet automatisch auf Live-IMs von Bewohnern außerhalb deiner Freundesliste</string>
     <string name="social_presence_non_friends_auto_response_title">Auto-Antwort an Nicht-Freunde</string>
+    <string name="social_presence_reset_confirm_message">Automatische Antworten für Abwesend und Beschäftigt sowie Anwesenheitsregeln für %1$s auf %2$s auf Standardwerte zurücksetzen?</string>
+    <string name="social_presence_reset_confirm_title">Anwesenheitseinstellungen zurücksetzen?</string>
     <string name="social_presence_standalone_auto_reply_label">Eigenständige Auto-Antwort</string>
     <string name="social_presence_standalone_auto_response_summary">Antwortet automatisch auf Live-IMs, während du Online bleibst</string>
     <string name="social_presence_status_chip_action">Präsenzstatus %1$s. Zum Ändern tippen.</string>
@@ -989,7 +991,9 @@
     </plurals>
     <string name="world_chat_toast_open_history_action">Letzten lokalen Chat öffnen</string>
     <string name="world_minimap_about_land">Land-Info</string>
+    <string name="world_minimap_action_inspect_crosshair">Parzelle am Fadenkreuz untersuchen</string>
     <string name="world_minimap_action_inspect_target">%1$s untersuchen</string>
+    <string name="world_minimap_action_open_pin">Pin %1$s öffnen</string>
     <string name="world_minimap_action_teleport_center">Zur Regionsmitte teleportieren</string>
     <string name="world_minimap_action_teleport_target">Zu %1$s teleportieren</string>
     <string name="world_minimap_action_walk_center">Zur Regionsmitte gehen</string>
@@ -1004,6 +1008,10 @@
     <string name="world_minimap_callout_walk">Gehen</string>
     <string name="world_minimap_chat_rings">Chat-Reichweitenringe</string>
     <string name="world_minimap_clear_all_marks">Alle Markierungen löschen</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="one">%1$d Avatar-Markierung gelöscht</item>
+        <item quantity="other">%1$d Avatar-Markierungen gelöscht</item>
+    </plurals>
     <string name="world_minimap_close_cd">Minikarte schließen</string>
     <string name="world_minimap_masked_resident_name">Ein Bewohner</string>
     <string name="world_minimap_menu_cd">Minikarten-Optionen</string>
@@ -1024,7 +1032,12 @@
     <string name="world_minimap_show_objects">Objekte anzeigen</string>
     <string name="world_minimap_show_parcels_for_sale">Parzellen zum Verkauf anzeigen</string>
     <string name="world_minimap_show_property_lines">Grundstücksgrenzen anzeigen</string>
+    <string name="world_minimap_soft_key_inspect">Prüfen</string>
+    <string name="world_minimap_soft_key_open_pin">Pin öffnen</string>
     <string name="world_minimap_state_camera_up">Kamera-oben</string>
+    <string name="world_minimap_state_crosshair_coords">Fadenkreuz %1$d, %2$d</string>
+    <string name="world_minimap_state_crosshair_hidden">Fadenkreuz-Position verborgen</string>
+    <string name="world_minimap_state_crosshair_pin">Markierung %1$s</string>
     <string name="world_minimap_state_north_up">Norden oben</string>
     <string name="world_minimap_state_with_waypoint">%1$s, Wegpunkt %2$s</string>
     <string name="world_minimap_state_with_waypoint_active">%1$s, Wegpunkt aktiv</string>

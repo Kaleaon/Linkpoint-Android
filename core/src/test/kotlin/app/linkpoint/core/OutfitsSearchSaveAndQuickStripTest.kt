@@ -2947,10 +2947,7 @@ class OutfitsSearchSaveAndQuickStripTest {
                     }
                 }
                 val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-                val notices = MutableStateFlow<List<ViewerNotice>>(emptyList())
-                val noticeCollector = scope.launch {
-                    session.notices.collect { notice -> notices.value = notices.value + notice }
-                }
+                val notices = session.notices.recordIn(scope)
                 val sessionId = UUID.randomUUID()
                 session.connect(testLogin(sim, sessionId = sessionId))
                 val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
@@ -3001,7 +2998,6 @@ class OutfitsSearchSaveAndQuickStripTest {
                         .firstOrNull { it.typedReason is SessionNoticeReason.UpdateOutfitLayerOrderFailed }
                 }
                 assertTrue(errorNotice.typedReason is SessionNoticeReason.UpdateOutfitLayerOrderFailed)
-                noticeCollector.cancel()
             } finally {
                 scope.cancel()
                 dispatcher.close()
@@ -3104,10 +3100,7 @@ class OutfitsSearchSaveAndQuickStripTest {
                     }
                 }
                 val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-                val notices = MutableStateFlow<List<ViewerNotice>>(emptyList())
-                val noticeCollector = scope.launch {
-                    session.notices.collect { notice -> notices.value = notices.value + notice }
-                }
+                val notices = session.notices.recordIn(scope)
                 val sessionId = UUID.randomUUID()
                 session.connect(testLogin(sim, sessionId = sessionId))
                 val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
@@ -3155,7 +3148,6 @@ class OutfitsSearchSaveAndQuickStripTest {
                 }
                 val reason = errorNotice.typedReason as SessionNoticeReason.RemoveStaleOutfitLinksFailed
                 assertEquals(failed.reason, reason.detail)
-                noticeCollector.cancel()
             } finally {
                 scope.cancel()
                 dispatcher.close()

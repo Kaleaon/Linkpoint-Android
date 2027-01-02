@@ -209,6 +209,94 @@ private fun <T> BoxScope.OverlayChip(value: T) {
             self.assertIn("OK:", out.getvalue())
             self.assertEqual(err.getvalue(), "")
 
+    def test_enforces_module_and_global_wave_ceilings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            app_rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/BigAppScreen.kt"
+            lib_rel = "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/BigLibScreen.kt"
+            # 28 body lines + fun header + closing brace = 30 lines
+            _write_file(root, app_rel, _make_composable_source("BigAppScreen", 28))
+            _write_file(root, lib_rel, _make_composable_source("BigLibScreen", 33))
+            _write_file(
+                root,
+                DEFAULT_ALLOWLIST_REL.as_posix(),
+                f"{app_rel}::BigAppScreen 30\n{lib_rel}::BigLibScreen 35\n",
+            )
+
+            # Passes when both entries are at or below their respective ceilings.
+            violations, _, _, _ = check_composable_function_sizes(
+                root,
+                max_lines=20,
+                max_allowlist_cap=35,
+                module_wave_ceilings={"app": 30},
+            )
+            self.assertEqual(violations, [])
+
+            # Fails when app entry exceeds its module wave ceiling (30 > 29).
+            violations, _, _, _ = check_composable_function_sizes(
+                root,
+                max_lines=20,
+                max_allowlist_cap=35,
+                module_wave_ceilings={"app": 29},
+            )
+            self.assertEqual(len(violations), 1)
+            self.assertIn("exceeding the wave ceiling of 29 lines for module `app`", violations[0])
+
+            # Fails when lib entry exceeds the global wave ceiling (35 > 34).
+            violations, _, _, _ = check_composable_function_sizes(
+                root,
+                max_lines=20,
+                max_allowlist_cap=34,
+                module_wave_ceilings={"app": 30},
+            )
+            self.assertEqual(len(violations), 1)
+            self.assertIn("exceeding the global wave ceiling of 34 lines", violations[0])
+
+    def test_cli_wave_ceiling_flags(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            app_rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/BigAppScreen.kt"
+            _write_file(root, app_rel, _make_composable_source("BigAppScreen", 28))
+            _write_file(
+                root,
+                DEFAULT_ALLOWLIST_REL.as_posix(),
+                f"{app_rel}::BigAppScreen 30\n",
+            )
+
+            out = io.StringIO()
+            err = io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = main(
+                    [
+                        "--repo-root",
+                        str(root),
+                        "--max-lines",
+                        "20",
+                        "--max-allowlist-cap",
+                        "40",
+                        "--module-wave-ceiling",
+                        "app=29",
+                    ]
+                )
+            self.assertEqual(code, 1)
+            self.assertIn("exceeding the wave ceiling of 29 lines for module `app`", err.getvalue())
+
+            out = io.StringIO()
+            err = io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = main(
+                    [
+                        "--repo-root",
+                        str(root),
+                        "--max-lines",
+                        "20",
+                        "--module-wave-ceiling",
+                        "badformat",
+                    ]
+                )
+            self.assertEqual(code, 2)
+            self.assertIn("Invalid --module-wave-ceiling", err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

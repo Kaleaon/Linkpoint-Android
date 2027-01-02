@@ -76,6 +76,19 @@ fun currentEffectiveFontScale(
     largeTypeEnabled = largeTypeEnabled,
 )
 
+/**
+ * Returns whether high-contrast rendering is active from either the ambient
+ * [LocalHighContrastEnabled] composition local or the resolved [look] token set.
+ */
+@Composable
+@ReadOnlyComposable
+fun rememberEffectiveHighContrast(
+    look: ResolvedLook = LocalLinkpointLook.current,
+): Boolean = resolveEffectiveHighContrast(
+    localHighContrast = LocalHighContrastEnabled.current,
+    look = look,
+)
+
 private fun findDialogWindow(view: View): Window? {
     if (view is DialogWindowProvider) return view.window
     var current: ViewParent? = view.parent

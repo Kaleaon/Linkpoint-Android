@@ -57,6 +57,7 @@ import kotlin.math.abs
  *   is under [SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP] (360.dp), even on wide windows.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FriendsHeaderAndSegmentedBarRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -356,7 +357,6 @@ class FriendsHeaderAndSegmentedBarRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun artDecoSegmentedSubViewBarHonorsWideTrackingAndScrollsWithoutEllipsizingOnWidePanel() {
         val entries = listOf(
             SubViewEntry(id = "all", label = "All Friends", shortLabel = "ALL"),
@@ -478,7 +478,6 @@ class FriendsHeaderAndSegmentedBarRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun winampSegmentedBarsOn360dpPhoneFillTrayWidthWithoutEllipsizing() {
         val galleryEntries = listOf(
             SubViewEntry(id = "eq", label = "EQ"),
