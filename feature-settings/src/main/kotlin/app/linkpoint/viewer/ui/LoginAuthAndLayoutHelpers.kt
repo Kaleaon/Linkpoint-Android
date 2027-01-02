@@ -406,7 +406,13 @@ fun LoginResponsiveLayout(
                 largeTypeEnabled = LocalLargeTypeEnabled.current,
             )
             val splitMode = loginWindowClass.splitMode
-            val wideLayout = loginWindowClass.allowLoginSplit && splitMode == SplitCockpitMode.WIDE_HORIZONTAL
+            val wideLayout = loginWindowClass.allowLoginSplit &&
+                (
+                    splitMode == SplitCockpitMode.WIDE_HORIZONTAL ||
+                        splitMode == SplitCockpitMode.PORTRAIT_STACKED ||
+                        splitMode == SplitCockpitMode.DESKTOP_FLOATERS
+                    )
+            val isCompactWideLogin = wideLayout && maxWidth.value < WIDE_SPLIT_MIN_WIDTH_DP
             val wrapTopBar = shouldWrapLoginTopBar(
                 containerWidth = maxWidth,
                 effectiveFontScale = effectiveScale,
@@ -548,10 +554,12 @@ fun LoginResponsiveLayout(
                                 // collapses the form pane to 0dp at tablet widths (CI36839:
                                 // 47 collapsed nodes x5 1024dp configs, login_name_input
                                 // zero-width, form below the 1024x768 viewport).
-                                Box(modifier = Modifier.weight(0.95f)) {
+                                val formPaneWeight = if (isCompactWideLogin) 1.0f else 0.95f
+                                val splashPaneWeight = if (isCompactWideLogin) 1.0f else 1.05f
+                                Box(modifier = Modifier.weight(formPaneWeight)) {
                                     movableLoginFormCard(Modifier.fillMaxWidth())
                                 }
-                                Box(modifier = Modifier.weight(1.05f)) {
+                                Box(modifier = Modifier.weight(splashPaneWeight)) {
                                     movableGridSplashPanel(Modifier.fillMaxWidth())
                                 }
                             }

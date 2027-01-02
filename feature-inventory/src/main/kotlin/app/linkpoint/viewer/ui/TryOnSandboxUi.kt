@@ -617,6 +617,7 @@ fun TryOnDiffBottomSheet(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("try_on_diff_close_button"),
+                    // ui-audio-quiet: closing try-on diff sheet emits modal close transition audio
                     playInteractionSound = false,
                 ) {
                     Icon(

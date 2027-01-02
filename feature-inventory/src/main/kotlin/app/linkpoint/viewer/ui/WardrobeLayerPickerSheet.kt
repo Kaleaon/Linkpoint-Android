@@ -234,6 +234,7 @@ fun WardrobeLayerPickerSheet(
                             onDismiss()
                         },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("bom_wardrobe_close"),
+                        // ui-audio-quiet: onClick emits modal close transition audio via emitModalCloseAudio
                         playInteractionSound = false,
                     ) {
                         Icon(LinkpointIcons.Action.Close, contentDescription = stringResource(FeatureInventoryR.string.bom_wardrobe_picker_close_cd))

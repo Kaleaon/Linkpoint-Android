@@ -205,6 +205,7 @@ fun ProtectedFoldersSheetContent(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("protected_folders_close"),
+                    // ui-audio-quiet: closing protected folders sheet emits modal close transition audio
                     playInteractionSound = false,
                 ) {
                     Icon(

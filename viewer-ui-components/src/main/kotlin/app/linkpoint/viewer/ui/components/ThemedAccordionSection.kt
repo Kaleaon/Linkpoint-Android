@@ -467,8 +467,9 @@ fun resolveThemedAccordionActiveBadgeColors(
 }
 
 /**
- * Shared accessible collapsible accordion section used across `WorldActionSheet`,
- * `WorldToolsMenuSheet`, `PhototoolsDrawer`, and `QuickPrefsDrawer`.
+ * Tokenized collapsible section header shared by [ThemedAccordionSection] and standalone
+ * `LazyVerticalGrid` header items (such as Appearance Diagnostics in `OutfitsWornSubView`) that
+ * cannot nest their expanded grid items inside a single [Column].
  *
  * Built on [ThemedExpandableRow] so TalkBack exposes programmatic heading semantics via
  * [Modifier.linkpointHeading] (WCAG 2.2 SC 1.3.1), announces localized expanded/collapsed states
@@ -478,12 +479,12 @@ fun resolveThemedAccordionActiveBadgeColors(
  * the `48.dp` minimum touch-target height requirement.
  */
 @Composable
-fun ThemedAccordionSection(
+fun ThemedAccordionHeader(
     title: String,
     expanded: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
-    containerModifier: Modifier = Modifier,
+    surfaceModifier: Modifier = Modifier,
     icon: ImageVector? = null,
     summary: String? = null,
     count: Int? = null,
@@ -506,12 +507,11 @@ fun ThemedAccordionSection(
     sound: UiInteractionSound? = if (!expanded) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF,
     headerAccessory: (@Composable RowScope.() -> Unit)? = null,
     interactionSource: MutableInteractionSource? = null,
-    content: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
-    val highContrast = LocalHighContrastEnabled.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val composeDensity = LocalDensity.current
     val effectiveMotion = rememberEffectiveLinkpointMotion()
     val animatedChevronRotation by animateFloatAsState(
@@ -618,7 +618,10 @@ fun ThemedAccordionSection(
                     measuredHeaderWidthDp!! < 280.dp ||
                         (
                             measuredHeaderWidthDp!! < 340.dp &&
-                                (headerAccessory != null || (showActiveBadge && showCountBadge))
+                                (
+                                    (headerAccessory != null && (showActiveBadge || showCountBadge)) ||
+                                        (showActiveBadge && showCountBadge)
+                                    )
                             )
                     )
                 )
@@ -687,111 +690,194 @@ fun ThemedAccordionSection(
         }
     }
 
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = headerBg,
+        shape = resolveThemedAccordionHeaderShape(
+            look = look,
+            fallbackShape = look.tileShape,
+        ),
+        borderColor = headerBorder,
+        enabled = enabled,
+        bevelRaised = headerBevelRaised,
+        modifier = surfaceModifier
+            .fillMaxWidth()
+            .onSizeChanged { size ->
+                measuredHeaderWidthDp = with(composeDensity) { size.width.toDp() }
+            },
+    ) {
+        ThemedExpandableRow(
+            expanded = expanded,
+            onClick = onToggle,
+            enabled = toggleEnabled,
+            role = Role.Button,
+            onClickLabel = onClickLabel,
+            contentDescription = headerContentDescription,
+            expandedStateLabel = expandedStateLabel,
+            collapsedStateLabel = collapsedStateLabel,
+            contentPadding = PaddingValues(horizontal = headerHorizontalPadding, vertical = rowVerticalPadding),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+            interactionSource = headerInteractionSource,
+            sound = sound,
+            modifier = headerModifier,
+        ) {
+            SectionTitleLeadingIndicatorChrome(
+                indicator = sectionChrome.leadingIndicator,
+                color = accentTint,
+                look = look,
+                testTag = leadingIndicatorTestTag,
+            )
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accentTint,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+            ) {
+                Text(
+                    text = titlePresentation.text,
+                    style = titlePresentation.textStyle,
+                    color = titleColor,
+                    softWrap = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .let { base ->
+                            if (isHeading) {
+                                base.linkpointHeading()
+                            } else {
+                                base
+                            }
+                        }
+                        .let { base ->
+                            if (titlePresentation.text != title) {
+                                base.semantics { contentDescription = title }
+                            } else {
+                                base
+                            }
+                        },
+                )
+                if (!summary.isNullOrBlank()) {
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = headerColors.summaryColor,
+                        softWrap = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (shouldStackMetadata) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        headerAccessory?.invoke(this)
+                        activeBadge()
+                        countBadge()
+                    }
+                }
+            }
+            if (!shouldStackMetadata) {
+                headerAccessory?.invoke(this)
+                activeBadge()
+                countBadge()
+            }
+            Icon(
+                imageVector = LinkpointIcons.Nav.ExpandMore,
+                contentDescription = null,
+                tint = headerColors.chevronTint,
+                modifier = Modifier
+                    .size(20.dp)
+                    .rotate(chevronRotation)
+                    .testTag("themed_accordion_chevron"),
+            )
+        }
+    }
+}
+
+/**
+ * Collapsible section header + indented body container used across world tools, settings, and
+ * inspector sheets.
+ *
+ * Built on [ThemedAccordionHeader] and [ThemedExpandableRow] so TalkBack exposes programmatic
+ * heading semantics via [Modifier.linkpointHeading] (WCAG 2.2 SC 1.3.1), announces localized
+ * expanded/collapsed states via `linkpointExpandableSemantics` and descriptive badge labels
+ * (WCAG 2.2 SC 4.1.2), wraps titles/summaries and reflows metadata badges cleanly up to 200% font
+ * scaling and `320.dp` viewports (WCAG 2.2 SC 1.4.4, SC 1.4.10), renders keyboard/D-pad focus
+ * rings cleanly, and meets the `48.dp` minimum touch-target height requirement.
+ */
+@Composable
+fun ThemedAccordionSection(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerModifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    summary: String? = null,
+    count: Int? = null,
+    activeCount: Int = 0,
+    hasActiveOverride: Boolean = false,
+    activeBadgeText: String? = null,
+    activeBadgeContentDescription: String? = null,
+    countBadgeContentDescription: String? = null,
+    activeBadgeTestTag: String? = null,
+    countBadgeTestTag: String? = null,
+    isHeading: Boolean = true,
+    isDanger: Boolean = false,
+    enabled: Boolean = true,
+    toggleEnabled: Boolean = true,
+    invertBevelWhenExpanded: Boolean = true,
+    onClickLabel: String? = null,
+    headerContentDescription: String? = null,
+    expandedStateLabel: String = viewerStringResource("a11y_state_expanded", "Expanded"),
+    collapsedStateLabel: String = viewerStringResource("a11y_state_collapsed", "Collapsed"),
+    sound: UiInteractionSound? = if (!expanded) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF,
+    headerAccessory: (@Composable RowScope.() -> Unit)? = null,
+    interactionSource: MutableInteractionSource? = null,
+    headerSurfaceModifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val effectiveMotion = rememberEffectiveLinkpointMotion()
     Column(
         modifier = containerModifier.fillMaxWidth(),
     ) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            containerColor = headerBg,
-            shape = resolveThemedAccordionHeaderShape(
-                look = look,
-                fallbackShape = look.tileShape,
-            ),
-            borderColor = headerBorder,
+        ThemedAccordionHeader(
+            title = title,
+            expanded = expanded,
+            onToggle = onToggle,
+            modifier = modifier,
+            surfaceModifier = headerSurfaceModifier,
+            icon = icon,
+            summary = summary,
+            count = count,
+            activeCount = activeCount,
+            hasActiveOverride = hasActiveOverride,
+            activeBadgeText = activeBadgeText,
+            activeBadgeContentDescription = activeBadgeContentDescription,
+            countBadgeContentDescription = countBadgeContentDescription,
+            activeBadgeTestTag = activeBadgeTestTag,
+            countBadgeTestTag = countBadgeTestTag,
+            isHeading = isHeading,
+            isDanger = isDanger,
             enabled = enabled,
-            bevelRaised = headerBevelRaised,
-            modifier = Modifier
-                .fillMaxWidth()
-                .onSizeChanged { size ->
-                    measuredHeaderWidthDp = with(composeDensity) { size.width.toDp() }
-                },
-        ) {
-            ThemedExpandableRow(
-                expanded = expanded,
-                onClick = onToggle,
-                enabled = toggleEnabled,
-                role = Role.Button,
-                onClickLabel = onClickLabel,
-                contentDescription = headerContentDescription,
-                expandedStateLabel = expandedStateLabel,
-                collapsedStateLabel = collapsedStateLabel,
-                contentPadding = PaddingValues(horizontal = headerHorizontalPadding, vertical = rowVerticalPadding),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                interactionSource = headerInteractionSource,
-                sound = sound,
-                modifier = headerModifier,
-            ) {
-                SectionTitleLeadingIndicatorChrome(
-                    indicator = sectionChrome.leadingIndicator,
-                    color = accentTint,
-                    look = look,
-                    testTag = leadingIndicatorTestTag,
-                )
-                if (icon != null) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = accentTint,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-                ) {
-                    Text(
-                        text = titlePresentation.text,
-                        style = titlePresentation.textStyle,
-                        color = titleColor,
-                        softWrap = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .let { base ->
-                                if (titlePresentation.text != title) {
-                                    base.semantics { contentDescription = title }
-                                } else {
-                                    base
-                                }
-                            },
-                    )
-                    if (!summary.isNullOrBlank()) {
-                        Text(
-                            text = summary,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = headerColors.summaryColor,
-                            softWrap = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    if (shouldStackMetadata) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            headerAccessory?.invoke(this)
-                            activeBadge()
-                            countBadge()
-                        }
-                    }
-                }
-                if (!shouldStackMetadata) {
-                    headerAccessory?.invoke(this)
-                    activeBadge()
-                    countBadge()
-                }
-                Icon(
-                    imageVector = LinkpointIcons.Nav.ExpandMore,
-                    contentDescription = null,
-                    tint = headerColors.chevronTint,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .rotate(chevronRotation)
-                        .testTag("themed_accordion_chevron"),
-                )
-            }
-        }
+            toggleEnabled = toggleEnabled,
+            invertBevelWhenExpanded = invertBevelWhenExpanded,
+            onClickLabel = onClickLabel,
+            headerContentDescription = headerContentDescription,
+            expandedStateLabel = expandedStateLabel,
+            collapsedStateLabel = collapsedStateLabel,
+            sound = sound,
+            headerAccessory = headerAccessory,
+            interactionSource = interactionSource,
+        )
         AnimatedVisibility(
             visible = expanded,
             enter = effectiveMotion.expandEnterTransition(),
