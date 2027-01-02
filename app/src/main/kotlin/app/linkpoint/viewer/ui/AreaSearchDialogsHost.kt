@@ -337,6 +337,19 @@ private fun AreaSearchObjectBuyHost(
             displayName = item.name,
             onDismiss = onDismiss,
             onPurchased = { message ->
+                val hopState = host.hopItineraryController.state.value
+                val activeItinerary = hopState.activeItinerary
+                val activeStop = hopState.activeDisplayStop
+                if (activeItinerary != null &&
+                    activeStop != null &&
+                    matchesActiveHuntStop(item.name, buyProps.salePrice, activeStop)
+                ) {
+                    host.hopItineraryController.markStopPrizeClaimed(
+                        itineraryId = activeItinerary.id,
+                        stopId = activeStop.id,
+                        claimed = true,
+                    )
+                }
                 onBulkActionStatus(message)
             },
         )

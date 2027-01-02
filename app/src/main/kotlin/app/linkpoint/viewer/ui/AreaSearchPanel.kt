@@ -35,6 +35,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
@@ -55,7 +56,6 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.pinVendorToWishlist
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -459,6 +459,7 @@ fun AreaSearchPanel(
     val context = LocalContext.current
     val resources = context.resources
     val activeBeacon by host.activeBeacon.collectAsStateWithLifecycle()
+    val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = if (actionCallbacks != null) {
         resolvedActions.isConnected()
@@ -550,6 +551,15 @@ fun AreaSearchPanel(
     val resetStructuredFilters: () -> Unit = {
         filterDraft = AreaSearchFilterDraft()
     }
+    val huntBannerState = rememberAreaSearchHuntBannerState(
+        host = host,
+        armedHuntSearch = hopItineraryState.armedHuntSearch,
+        currentQueryText = { queryText },
+        currentFilterDraft = { filterDraft },
+        onSetQueryText = { queryText = it },
+        onSetFilterDraft = { filterDraft = it },
+        onResetStructuredFilters = resetStructuredFilters,
+    )
 
     var selectMode by rememberSaveable { mutableStateOf(false) }
     var selectedLocalIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -977,50 +987,29 @@ fun AreaSearchPanel(
                     )
                 }
 
+                huntBannerState.preset?.let { huntBannerPreset ->
+                    item(key = "area_search_hunt_banner") {
+                        AreaSearchHuntArmedBanner(
+                            preset = huntBannerPreset,
+                            isApplied = huntBannerState.isApplied,
+                            onApply = huntBannerState.onApply,
+                            onReset = huntBannerState.onReset,
+                            modifier = Modifier.padding(bottom = controlExtraSpacing),
+                        )
+                    }
+                }
+
                 if (selectMode) {
                     item(key = "area_search_selection_controls") {
-                        AdaptiveContentActionRow(
-                            modifier = Modifier
-                                .padding(bottom = controlExtraSpacing)
-                                .testTag("area_search_selection_controls"),
-                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                            content = {
-                                Text(
-                                    text = pluralStringResource(
-                                        R.plurals.world_area_search_selected_count,
-                                        selectedItems.size,
-                                        selectedItems.size,
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = cs.primary,
-                                    modifier = Modifier.testTag("area_search_selected_count"),
-                                )
+                        AreaSearchSelectionControlsRow(
+                            selectedCount = selectedItems.size,
+                            canSelectAll = selectableDisplayedItems.isNotEmpty(),
+                            canClear = selectedLocalIds.isNotEmpty(),
+                            bottomPadding = controlExtraSpacing,
+                            onSelectAll = {
+                                selectedLocalIds = selectableDisplayedItems.mapTo(LinkedHashSet()) { it.localId }
                             },
-                            actions = {
-                                ThemedButton(
-                                    onClick = {
-                                        selectedLocalIds = selectableDisplayedItems.mapTo(LinkedHashSet()) { it.localId }
-                                    },
-                                    enabled = selectableDisplayedItems.isNotEmpty(),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("area_search_select_all"),
-                                ) {
-                                    Text(stringResource(R.string.inventory_multi_select_select_all))
-                                }
-                                ThemedButton(
-                                    onClick = { selectedLocalIds = emptySet() },
-                                    enabled = selectedLocalIds.isNotEmpty(),
-                                    variant = ThemedButtonVariant.TEXT,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("area_search_clear_selection"),
-                                ) {
-                                    Text(stringResource(R.string.world_build_studio_clear_selection))
-                                }
-                            },
+                            onClear = { selectedLocalIds = emptySet() },
                         )
                     }
                 }
@@ -1138,6 +1127,7 @@ fun AreaSearchPanel(
                                 onlyLights = false
                                 selectedRange = AreaSearchRange.REGION
                                 resetStructuredFilters()
+                                huntBannerState.clearPreset()
                             },
                             onRefresh = { sceneVersionTick++ },
                         )
@@ -1237,15 +1227,7 @@ fun AreaSearchPanel(
                             buyDisabledState = commerceRlva.buyBlockedMessage,
                             onPinWishlist = if (isSelectableObject && item.isForSale) {
                                 {
-                                    val _ = host.pinVendorToWishlist(
-                                        title = displayName,
-                                        creatorName = item.creatorName ?: item.ownerName.orEmpty(),
-                                        priceLinden = item.salePrice,
-                                        worldX = item.worldPos.x,
-                                        worldY = item.worldPos.y,
-                                        worldZ = item.worldPos.z,
-                                        vendorObjectId = item.fullId?.toString(),
-                                    )
+                                    pinAreaSearchObjectToWishlist(host, hopItineraryState, displayName, item)
                                     sitStandStatus = context.getString(
                                         R.string.commerce_wishlist_pinned_feedback,
                                         displayName,
@@ -1418,6 +1400,7 @@ fun AreaSearchPanel(
             freezeOrder = false
             selectedRange = AreaSearchRange.REGION
             resetStructuredFilters()
+            huntBannerState.clearPreset()
         },
         onDismissFilterSheet = { showFilterSheet = false },
         onClearPendingBulkAction = { pendingBulkAction = null },
@@ -1425,6 +1408,59 @@ fun AreaSearchPanel(
         onBulkActionStatus = { bulkActionStatus = it },
         onEditStudioLocalIdsChange = { editStudioLocalIds = it },
         onDismissDetailsHit = { detailsHit = null },
+    )
+}
+
+@Composable
+private fun AreaSearchSelectionControlsRow(
+    selectedCount: Int,
+    canSelectAll: Boolean,
+    canClear: Boolean,
+    bottomPadding: Dp,
+    onSelectAll: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    AdaptiveContentActionRow(
+        modifier = Modifier
+            .padding(bottom = bottomPadding)
+            .testTag("area_search_selection_controls"),
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        content = {
+            Text(
+                text = pluralStringResource(
+                    R.plurals.world_area_search_selected_count,
+                    selectedCount,
+                    selectedCount,
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.primary,
+                modifier = Modifier.testTag("area_search_selected_count"),
+            )
+        },
+        actions = {
+            ThemedButton(
+                onClick = onSelectAll,
+                enabled = canSelectAll,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("area_search_select_all"),
+            ) {
+                Text(stringResource(R.string.inventory_multi_select_select_all))
+            }
+            ThemedButton(
+                onClick = onClear,
+                enabled = canClear,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("area_search_clear_selection"),
+            ) {
+                Text(stringResource(R.string.world_build_studio_clear_selection))
+            }
+        },
     )
 }
 

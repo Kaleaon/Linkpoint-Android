@@ -2134,6 +2134,12 @@
     <string name="voice_vip_missed_channel">مكالمات صوتية فائتة من أصدقاء VIP</string>
     <string name="world_ao_load_animations_failed">تعذر تحميل مجلد الحركات من المخزون.</string>
     <string name="world_ao_load_notecards_failed">تعذر تحميل مجلد البطاقات النصية من المخزون.</string>
+    <string name="world_area_search_hunt_apply_action">تطبيق مرشح الصيد</string>
+    <string name="world_area_search_hunt_armed_title">تم تفعيل مرشح الصيد: %1$s</string>
+    <string name="world_area_search_hunt_max_price_chip">الحد الأقصى %1$s</string>
+    <string name="world_area_search_hunt_pending_title">محطة الصيد جاهزة: %1$s</string>
+    <string name="world_area_search_hunt_prize_claimed_feedback">تم تأكيد استلام جائزة الصيد لـ %1$s</string>
+    <string name="world_area_search_hunt_reset_action">إعادة ضبط</string>
     <string name="world_build_studio_copy_folder_create_failed">تعذر إنشاء مجلد في المخزون لـ \"%1$s\".</string>
     <string name="world_build_studio_copy_folder_refresh_failed">تم نسخ المحتويات إلى \"%1$s\"، ولكن تعذر تحديث المجلد لارتداء العناصر.</string>
     <string name="world_build_studio_copy_wear_failed">تم نسخ المحتويات إلى \"%1$s\"، ولكن تعذر ارتداء عناصر الزي.</string>

@@ -1890,6 +1890,12 @@
     <string name="voice_vip_missed_channel">Verpasste VIP-Sprachanrufe</string>
     <string name="world_ao_load_animations_failed">Der Ordner „Animationen“ konnte nicht aus dem Inventar geladen werden.</string>
     <string name="world_ao_load_notecards_failed">Der Ordner „Notizkarten“ konnte nicht aus dem Inventar geladen werden.</string>
+    <string name="world_area_search_hunt_apply_action">Jagdfilter anwenden</string>
+    <string name="world_area_search_hunt_armed_title">Jagdfilter aktiv: %1$s</string>
+    <string name="world_area_search_hunt_max_price_chip">Bis %1$s</string>
+    <string name="world_area_search_hunt_pending_title">Jagdstopp bereit: %1$s</string>
+    <string name="world_area_search_hunt_prize_claimed_feedback">Jagdpreis für %1$s als erhalten markiert</string>
+    <string name="world_area_search_hunt_reset_action">Zurücksetzen</string>
     <string name="world_build_studio_copy_folder_create_failed">Es konnte kein Inventarordner für \"%1$s\" erstellt werden.</string>
     <string name="world_build_studio_copy_folder_refresh_failed">Inhalte wurden nach \"%1$s\" kopiert, aber der Ordner konnte zum Anziehen nicht aktualisiert werden.</string>
     <string name="world_build_studio_copy_wear_failed">Inhalte wurden nach \"%1$s\" kopiert, aber die Outfit-Elemente konnten nicht angezogen werden.</string>

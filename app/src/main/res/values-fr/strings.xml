@@ -1951,6 +1951,12 @@
     <string name="voice_vip_missed_channel">Appels vocaux manqués d\'amis VIP</string>
     <string name="world_ao_load_animations_failed">Impossible de charger le dossier Animations depuis l\'inventaire.</string>
     <string name="world_ao_load_notecards_failed">Impossible de charger le dossier Notes depuis l\'inventaire.</string>
+    <string name="world_area_search_hunt_apply_action">Appliquer le filtre</string>
+    <string name="world_area_search_hunt_armed_title">Filtre de chasse armé : %1$s</string>
+    <string name="world_area_search_hunt_max_price_chip">Plafond %1$s</string>
+    <string name="world_area_search_hunt_pending_title">Étape de chasse prête : %1$s</string>
+    <string name="world_area_search_hunt_prize_claimed_feedback">Lot de chasse validé pour %1$s</string>
+    <string name="world_area_search_hunt_reset_action">Réinitialiser</string>
     <string name="world_build_studio_copy_folder_create_failed">Impossible de créer un dossier dans l\'inventaire pour \"%1$s\".</string>
     <string name="world_build_studio_copy_folder_refresh_failed">Contenu copié dans \"%1$s\", mais impossible d\'actualiser le dossier pour porter les objets.</string>
     <string name="world_build_studio_copy_wear_failed">Contenu copié dans \"%1$s\", mais impossible de porter les éléments de la tenue.</string>

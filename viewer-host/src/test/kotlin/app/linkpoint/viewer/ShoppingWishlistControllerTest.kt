@@ -1234,4 +1234,192 @@ class ShoppingWishlistControllerTest {
             Locale.setDefault(previous)
         }
     }
+
+    @Test
+    fun `confirmMarkPurchased marks linked hunt stop prize claimed`() {
+        val (wishlistController, hopController) = createControllers()
+        val tour = hopController.createItinerary("Weekend Hunt")
+        val _ = hopController.addStop(
+            tour.id,
+            app.linkpoint.core.tools.HopItineraryStop(
+                id = "hunt-stop-42",
+                title = "Crystal Lantern Booth",
+                regionName = "Moonlit",
+                x = 128,
+                y = 128,
+                z = 25,
+                primSearchKeyword = "Lantern #42",
+                maxPriceLinden = 1,
+            ),
+        )
+        hopController.startItinerary(tour.id)
+
+        val item = wishlistController.pinVendor(
+            title = "Lantern #42 Prize",
+            creatorName = "Moonlit Shop",
+            priceLinden = 1,
+            storeSlurl = "secondlife://Moonlit/128/128/25",
+            regionName = "Moonlit",
+            vendorObjectId = "vendor-lantern-42",
+            linkedHuntStopId = "hunt-stop-42",
+        )
+        val matched = wishlistController.onVendorPurchased("vendor-lantern-42", "Lantern #42 Prize", 1)
+        assertNotNull(matched)
+
+        wishlistController.confirmMarkPurchased(item.id)
+        val stop = hopController.state.value.activeItinerary!!.stops.single()
+        assertTrue(stop.prizeClaimed)
+        assertEquals(1, hopController.state.value.activeItinerary!!.claimedPrizeCount)
+    }
+
+    @Test
+    fun `post-shopping demo cleanup matches purchased and hunt demos while respecting isLockedFromTrash`() {
+        val (wishlistController, hopController) = createControllers()
+
+        val rootId = UUID.randomUUID()
+        val libraryRootId = UUID.randomUUID()
+        val trashId = UUID.randomUUID()
+        val currentOutfitId = UUID.randomUUID()
+        val purchasedSafeDemoId = UUID.randomUUID()
+        val purchasedWornDemoId = UUID.randomUUID()
+        val wornItemId = UUID.randomUUID()
+        val huntDemoFolderId = UUID.randomUUID()
+        val unrelatedDemoFolderId = UUID.randomUUID()
+
+        val inventoryState = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1),
+                libraryRootId to InventoryFolder(libraryRootId, null, "Library", typeDefault = 8, version = 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", typeDefault = 14, version = 1),
+                currentOutfitId to InventoryFolder(currentOutfitId, rootId, "Current Outfit", typeDefault = 46, version = 1),
+                purchasedSafeDemoId to InventoryFolder(purchasedSafeDemoId, rootId, "Neon Jacket [DEMO]", typeDefault = -1, version = 1),
+                purchasedWornDemoId to InventoryFolder(purchasedWornDemoId, rootId, "Neon Jacket Worn [DEMO]", typeDefault = -1, version = 1),
+                huntDemoFolderId to InventoryFolder(huntDemoFolderId, rootId, "Pumpkin Lantern [DEMO]", typeDefault = -1, version = 1),
+                unrelatedDemoFolderId to InventoryFolder(unrelatedDemoFolderId, rootId, "Unrelated Sofa [DEMO]", typeDefault = -1, version = 1),
+            ),
+            items = linkedMapOf(
+                purchasedWornDemoId to listOf(
+                    InventoryItem(
+                        id = wornItemId,
+                        parentId = purchasedWornDemoId,
+                        name = "Neon Jacket Worn Demo Mesh",
+                        assetType = 6,
+                        invType = 6,
+                        description = "demo",
+                        assetId = UUID.randomUUID(),
+                    ),
+                ),
+            ),
+        )
+
+        val bought = wishlistController.pinVendor(
+            title = "Neon Jacket",
+            creatorName = "Atelier",
+            priceLinden = 250,
+            storeSlurl = "secondlife://Uber/10/10/25",
+            regionName = "Uber",
+        )
+        wishlistController.setDecision(bought.id, WishlistDecision.PURCHASED)
+
+        val hunt = hopController.createItinerary("Pumpkin Hunt")
+        val _ = hopController.addStop(
+            hunt.id,
+            app.linkpoint.core.tools.HopItineraryStop(
+                id = "h1",
+                title = "Pumpkin Lantern Booth",
+                regionName = "Moonlit",
+                primSearchKeyword = "Pumpkin Lantern",
+                prizeClaimed = true,
+            ),
+        )
+
+        val entries = wishlistController.findPostShoppingDemoCleanupEntries(
+            inventoryState = inventoryState,
+            activeWornItemIds = setOf(wornItemId),
+        )
+        val entryById = entries.associateBy { it.id }
+        assertTrue(purchasedSafeDemoId in entryById)
+        assertTrue(purchasedWornDemoId in entryById)
+        assertTrue(huntDemoFolderId in entryById)
+        assertFalse(unrelatedDemoFolderId in entryById)
+        assertTrue(entryById.getValue(purchasedWornDemoId).isLockedFromTrash)
+        assertFalse(entryById.getValue(purchasedSafeDemoId).isLockedFromTrash)
+
+        val plan = wishlistController.planPostShoppingDemoTrash(
+            inventoryState = inventoryState,
+            activeWornItemIds = setOf(wornItemId),
+        )
+        assertEquals(setOf(purchasedSafeDemoId, huntDemoFolderId), plan.folderIds.toSet())
+        assertFalse(purchasedWornDemoId in plan.folderIds)
+        assertFalse(unrelatedDemoFolderId in plan.folderIds)
+    }
+
+    @Test
+    fun `saleReminderScheduler honors notification permission and rejects expired deadlines`() {
+        val nowMs = 1_750_000_000_000L
+        val activeItem = app.linkpoint.viewer.data.ShoppingWishlistItem(
+            id = "sale-1",
+            title = "Cyber Boots",
+            creatorName = "Nyx",
+            priceLinden = 50,
+            storeSlurl = "secondlife://Fifty/100/100/25",
+            regionName = "Fifty",
+            saleEndsAtMs = nowMs + 2L * 60L * 60L * 1000L,
+            reminderLeadTimeMinutes = 30,
+        )
+        val expiredItem = activeItem.copy(id = "sale-2", saleEndsAtMs = nowMs - 1_000L)
+
+        val dummyContext: android.content.Context = android.content.ContextWrapper(null)
+
+        // Expired deadline returns INVALID_DEADLINE without calling schedule.
+        var scheduleCalls = 0
+        val expiredStatus = ShoppingWishlistSaleReminderScheduler.scheduleSaleReminder(
+            context = dummyContext,
+            item = expiredItem,
+            nowMs = nowMs,
+            hasPermission = { true },
+            schedule = { _, _ ->
+                scheduleCalls++
+                true
+            },
+        )
+        assertEquals(SaleReminderScheduleStatus.INVALID_DEADLINE, expiredStatus)
+        assertEquals(0, scheduleCalls)
+
+        // Denied notification permission returns PERMISSION_DENIED without scheduling.
+        val deniedStatus = ShoppingWishlistSaleReminderScheduler.scheduleSaleReminder(
+            context = dummyContext,
+            item = activeItem,
+            nowMs = nowMs,
+            hasPermission = { false },
+            schedule = { _, _ ->
+                scheduleCalls++
+                true
+            },
+        )
+        assertEquals(SaleReminderScheduleStatus.PERMISSION_DENIED, deniedStatus)
+        assertEquals(0, scheduleCalls)
+
+        // Granted permission schedules with deterministic reminder ID and lead time.
+        var capturedReminder: app.linkpoint.viewer.calendar.ScheduledEventReminder? = null
+        val okStatus = ShoppingWishlistSaleReminderScheduler.scheduleSaleReminder(
+            context = dummyContext,
+            item = activeItem,
+            nowMs = nowMs,
+            hasPermission = { true },
+            schedule = { _, reminder ->
+                scheduleCalls++
+                capturedReminder = reminder
+                true
+            },
+        )
+        assertEquals(SaleReminderScheduleStatus.SCHEDULED_EXACT, okStatus)
+        assertEquals(1, scheduleCalls)
+        val reminder = requireNotNull(capturedReminder)
+        assertEquals("wishlist_sale_sale-1", reminder.id)
+        assertEquals(30, reminder.leadTimeMinutes)
+        assertEquals(activeItem.saleEndsAtMs!! - 30L * 60_000L, reminder.triggerAtUtcMs)
+    }
 }

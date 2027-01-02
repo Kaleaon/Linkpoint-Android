@@ -1829,6 +1829,12 @@
     <string name="voice_vip_missed_channel">VIP 好友未接语音通话</string>
     <string name="world_ao_load_animations_failed">无法从物品栏加载动画文件夹。</string>
     <string name="world_ao_load_notecards_failed">无法从物品栏加载记事卡文件夹。</string>
+    <string name="world_area_search_hunt_apply_action">应用寻宝筛选</string>
+    <string name="world_area_search_hunt_armed_title">已启用寻宝筛选：%1$s</string>
+    <string name="world_area_search_hunt_max_price_chip">最高 %1$s</string>
+    <string name="world_area_search_hunt_pending_title">寻宝站点就绪：%1$s</string>
+    <string name="world_area_search_hunt_prize_claimed_feedback">已将 %1$s 标记为已领奖品</string>
+    <string name="world_area_search_hunt_reset_action">重置</string>
     <string name="world_build_studio_copy_folder_create_failed">无法在物品栏中为 \"%1$s\" 创建文件夹。</string>
     <string name="world_build_studio_copy_folder_refresh_failed">已将内容复制到 \"%1$s\"，但无法刷新文件夹以穿戴物品。</string>
     <string name="world_build_studio_copy_wear_failed">已将内容复制到 \"%1$s\"，但无法穿戴装扮物品。</string>

@@ -47,6 +47,7 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -1597,5 +1598,75 @@ class AreaSearchPanelBehaviorTest {
             "Expected BuildStudioSheet content width to exceed 300dp, got ${contentWidth}dp",
             contentWidth >= 300.dp.value,
         )
+    }
+
+    @Test
+    fun huntArrivalAutoArmsAreaSearchWithoutOverwritingUserFiltersAndResetClearsPreset() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.hopItineraryController.bindAccount("secondlife:hunt_ui_test")
+        val tour = host.hopItineraryController.createItinerary("Pumpkin Hunt")
+        val _ = host.hopItineraryController.addStop(
+            tour.id,
+            HopItineraryStop(
+                id = "hunt-stop-ui",
+                title = "Moonlit Booth",
+                regionName = "Moonlit",
+                x = 128,
+                y = 128,
+                z = 25,
+                clueText = "Behind the archway",
+                primSearchKeyword = "Pumpkin #7",
+                maxPriceLinden = 1,
+            ),
+        )
+        host.hopItineraryController.startItinerary(tour.id)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AreaSearchPanel(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun assertQueryText(expected: String) {
+            val actual = composeRule.onNodeWithTag("area_search_input")
+                .fetchSemanticsNode()
+                .config[androidx.compose.ui.semantics.SemanticsProperties.EditableText]
+                .text
+            assertEquals(expected, actual)
+        }
+
+        // Passive arrival with empty filters auto-arms the preset and displays the armed banner.
+        val _ = host.hopItineraryController.armHuntPrimSearch(stopId = "hunt-stop-ui", explicitTrigger = false)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("area_search_hunt_armed_banner").assertIsDisplayed()
+        assertQueryText("Pumpkin #7")
+
+        // Reset clears the hunt preset and query text.
+        val _ = composeRule.onNodeWithTag("area_search_hunt_reset")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertNull(host.hopItineraryController.state.value.armedHuntSearch)
+        assertQueryText("")
+
+        // When user types a custom query, a passive hunt arrival must not silently overwrite it.
+        composeRule.onNodeWithTag("area_search_input").performTextInput("My Sofa")
+        composeRule.waitForIdle()
+        val _ = host.hopItineraryController.armHuntPrimSearch(stopId = "hunt-stop-ui", explicitTrigger = false)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("area_search_hunt_pending_banner").assertIsDisplayed()
+        assertQueryText("My Sofa")
+
+        // Tapping Apply switches to the hunt preset.
+        val _ = composeRule.onNodeWithTag("area_search_hunt_apply")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("area_search_hunt_armed_banner").assertIsDisplayed()
+        assertQueryText("Pumpkin #7")
     }
 }

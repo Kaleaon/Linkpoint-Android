@@ -1951,6 +1951,12 @@
     <string name="voice_vip_missed_channel">Llamadas de voz perdidas de amigos VIP</string>
     <string name="world_ao_load_animations_failed">No se pudo cargar la carpeta de Animaciones del inventario.</string>
     <string name="world_ao_load_notecards_failed">No se pudo cargar la carpeta de Notas del inventario.</string>
+    <string name="world_area_search_hunt_apply_action">Aplicar filtro</string>
+    <string name="world_area_search_hunt_armed_title">Filtro de búsqueda activo: %1$s</string>
+    <string name="world_area_search_hunt_max_price_chip">Máx. %1$s</string>
+    <string name="world_area_search_hunt_pending_title">Parada de búsqueda lista: %1$s</string>
+    <string name="world_area_search_hunt_prize_claimed_feedback">Premio de búsqueda marcado para %1$s</string>
+    <string name="world_area_search_hunt_reset_action">Restablecer</string>
     <string name="world_build_studio_copy_folder_create_failed">No se pudo crear una carpeta en el inventario para \"%1$s\".</string>
     <string name="world_build_studio_copy_folder_refresh_failed">Se copiaron los contenidos en \"%1$s\", pero no se pudo actualizar la carpeta para vestir los artículos.</string>
     <string name="world_build_studio_copy_wear_failed">Se copiaron los contenidos en \"%1$s\", pero no se pudieron vestir los artículos del atuendo.</string>

@@ -1951,6 +1951,12 @@
     <string name="voice_vip_missed_channel">Chiamate vocali perse da amici VIP</string>
     <string name="world_ao_load_animations_failed">Impossibile caricare la cartella Animazioni dall\'inventario.</string>
     <string name="world_ao_load_notecards_failed">Impossibile caricare la cartella Notecard dall\'inventario.</string>
+    <string name="world_area_search_hunt_apply_action">Applica filtro</string>
+    <string name="world_area_search_hunt_armed_title">Filtro caccia attivo: %1$s</string>
+    <string name="world_area_search_hunt_max_price_chip">Fino a %1$s</string>
+    <string name="world_area_search_hunt_pending_title">Tappa caccia pronta: %1$s</string>
+    <string name="world_area_search_hunt_prize_claimed_feedback">Premio caccia segnato come riscattato per %1$s</string>
+    <string name="world_area_search_hunt_reset_action">Ripristina</string>
     <string name="world_build_studio_copy_folder_create_failed">Impossibile creare una cartella nell\'inventario per \"%1$s\".</string>
     <string name="world_build_studio_copy_folder_refresh_failed">Contenuti copiati in \"%1$s\", ma impossibile aggiornare la cartella per indossarli.</string>
     <string name="world_build_studio_copy_wear_failed">Contenuti copiati in \"%1$s\", ma impossibile indossare gli elementi dell\'abbigliamento.</string>

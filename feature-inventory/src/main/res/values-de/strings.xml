@@ -140,6 +140,8 @@
     <string name="commerce_wishlist_budget_hard_block_hint">Die harte Ausgabenlimit-Sperre ist beim Bezahlen aktiv.</string>
     <string name="commerce_wishlist_buy_tour_started">Kauftour mit %1$d Stopps gestartet</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
+    <string name="commerce_wishlist_clean_demos">Demos bereinigen (%1$d)</string>
+    <string name="commerce_wishlist_clean_demos_ready">Demos bereinigen</string>
     <string name="commerce_wishlist_close_cd">Einkaufswunschliste schließen</string>
     <string name="commerce_wishlist_compare_heading">%1$s — Demos vergleichen</string>
     <string name="commerce_wishlist_daily_cap_hard_block_hint">Die harte Sperre des Tageslimits ist an der Kasse aktiv.</string>
@@ -155,6 +157,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Demo trennen</string>
     <string name="commerce_wishlist_empty_body">Pinne Verkäufer aus der Welt oder Bereichssuche, um Demos zu vergleichen, geplante Ausgaben zu prüfen und eine Kauftour zu starten.</string>
     <string name="commerce_wishlist_empty_title">Noch keine Verkäufer gepinnt</string>
+    <string name="commerce_wishlist_expiring_soon_title">Läuft bald ab</string>
     <string name="commerce_wishlist_launch_buy_tour">Kauftour starten (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Demo verknüpfen</string>
     <string name="commerce_wishlist_mark_purchased_body">Du hast gerade \"%1$s\" gekauft. Auf deiner Einkaufswunschliste als Gekauft markieren?</string>
@@ -167,6 +170,9 @@
     <string name="commerce_wishlist_planned_total">%1$s geplant</string>
     <string name="commerce_wishlist_price_less">%1$s günstiger</string>
     <string name="commerce_wishlist_price_more">+%1$s</string>
+    <string name="commerce_wishlist_remind_action">Erinnern</string>
+    <string name="commerce_wishlist_reminder_permission_needed">Aktiviere Benachrichtigungen für Angebotserinnerungen.</string>
+    <string name="commerce_wishlist_reminder_scheduled">Angebotserinnerung für %1$s gesetzt</string>
     <string name="commerce_wishlist_remove_item_cd">%1$s von der Wunschliste entfernen</string>
     <plurals name="commerce_wishlist_runway_days">
         <item quantity="one">Vorauss. Guthaben-Reichweite: %1$d Tag</item>
@@ -176,6 +182,9 @@
         <item quantity="one">Verkürzt Guthaben-Reichweite um %1$d Tag (noch %2$d)</item>
         <item quantity="other">Verkürzt Guthaben-Reichweite um %1$d Tage (noch %2$d)</item>
     </plurals>
+    <string name="commerce_wishlist_sale_ended">Angebot beendet</string>
+    <string name="commerce_wishlist_sale_ends_in">Endet in %1$s</string>
+    <string name="commerce_wishlist_sort_sale_deadline">Angebotsende</string>
     <string name="commerce_wishlist_teleport_cd">Zu %1$s teleportieren</string>
     <string name="commerce_wishlist_title">Einkaufswunschliste</string>
     <string name="commerce_wishlist_today_spent">Heute: %1$s</string>

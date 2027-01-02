@@ -1130,4 +1130,80 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
         assertFalse(host.shoppingWishlistController.state.value.items.any { it.id == third.id })
         assertEquals(listOf(second.id, first.id), host.shoppingWishlistController.state.value.items.map { it.id })
     }
+
+    @Test
+    fun drawerRendersExpiringSoonStripSaleDeadlineSortAndReminderAction() {
+        val nowMs = 1_750_000_000_000L
+        val hourMs = 60L * 60L * 1000L
+        val urgentItem = ShoppingWishlistItem(
+            id = "sale-urgent",
+            title = "Flash Neon Boots",
+            creatorName = "Nyx Studio",
+            priceLinden = 50,
+            regionName = "FiftyLinden",
+            category = "Boots",
+            decision = WishlistDecision.CONSIDERING,
+            saleEndsAtMs = nowMs + 2 * hourMs,
+        )
+        val regularItem = ShoppingWishlistItem(
+            id = "regular-item",
+            title = "Classic Boots",
+            creatorName = "Ironcraft",
+            priceLinden = 300,
+            regionName = "Uber",
+            category = "Boots",
+            decision = WishlistDecision.BUY,
+            saleEndsAtMs = null,
+        )
+        val items = listOf(regularItem, urgentItem)
+        val rollup = ShoppingWishlistBudgetCalculator.calculate(
+            items = items,
+            ledger = emptyList(),
+            config = LindenSpendGuardrailConfig(),
+            nowMs = nowMs,
+        )
+        var remindedId: String? = null
+        var trashRequested = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ShoppingWishlistDrawerContent(
+                    items = items,
+                    budgetRollup = rollup,
+                    claimedHuntStopCount = 1,
+                    nowMsOverride = nowMs,
+                    onScheduleReminder = { remindedId = it.id },
+                    onWearDemo = {},
+                    onOpenDemoPicker = {},
+                    onTeleport = {},
+                    onToggleDecision = { _, _ -> },
+                    onRemoveItem = {},
+                    onLaunchBuyTour = {},
+                    onRequestTrashSkipped = { trashRequested = true },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_expiring_soon_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_expiring_card_sale-urgent").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_sort_deadline")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_remind_sale-urgent")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        // Clean Demos button is enabled when a hunt prize is claimed even with 0 skipped wishlist items.
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_skipped")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals("sale-urgent", remindedId)
+        assertTrue(trashRequested)
+    }
 }

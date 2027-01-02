@@ -1951,6 +1951,12 @@
     <string name="voice_vip_missed_channel">Chamadas de voz perdidas de amigos VIP</string>
     <string name="world_ao_load_animations_failed">Não foi possível carregar a pasta de Animações do inventário.</string>
     <string name="world_ao_load_notecards_failed">Não foi possível carregar a pasta de Notas do inventário.</string>
+    <string name="world_area_search_hunt_apply_action">Aplicar filtro</string>
+    <string name="world_area_search_hunt_armed_title">Filtro de caça ativo: %1$s</string>
+    <string name="world_area_search_hunt_max_price_chip">Máx. %1$s</string>
+    <string name="world_area_search_hunt_pending_title">Parada de caça pronta: %1$s</string>
+    <string name="world_area_search_hunt_prize_claimed_feedback">Prêmio de caça marcado como resgatado para %1$s</string>
+    <string name="world_area_search_hunt_reset_action">Redefinir</string>
     <string name="world_build_studio_copy_folder_create_failed">Não foi possível criar uma pasta no inventário para \"%1$s\".</string>
     <string name="world_build_studio_copy_folder_refresh_failed">Conteúdos copiados para \"%1$s\", mas não foi possível atualizar a pasta para vestir os itens.</string>
     <string name="world_build_studio_copy_wear_failed">Conteúdos copiados para \"%1$s\", mas não foi possível vestir os itens do traje.</string>

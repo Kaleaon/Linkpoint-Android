@@ -1892,6 +1892,12 @@
     <string name="voice_vip_missed_channel">VIP Missed Voice Calls</string>
     <string name="world_ao_load_animations_failed">Could not load the Animations folder from inventory.</string>
     <string name="world_ao_load_notecards_failed">Could not load the Notecards folder from inventory.</string>
+    <string name="world_area_search_hunt_apply_action">Apply Hunt Filter</string>
+    <string name="world_area_search_hunt_armed_title">Hunt filter armed: %1$s</string>
+    <string name="world_area_search_hunt_max_price_chip">Max %1$s</string>
+    <string name="world_area_search_hunt_pending_title">Hunt stop ready: %1$s</string>
+    <string name="world_area_search_hunt_prize_claimed_feedback">Marked hunt prize claimed for %1$s</string>
+    <string name="world_area_search_hunt_reset_action">Reset</string>
     <string name="world_build_studio_copy_folder_create_failed">Could not create a folder in inventory for \"%1$s\".</string>
     <string name="world_build_studio_copy_folder_refresh_failed">Copied contents to \"%1$s\", but could not refresh the folder to wear items.</string>
     <string name="world_build_studio_copy_wear_failed">Copied contents to \"%1$s\", but could not wear the outfit items.</string>

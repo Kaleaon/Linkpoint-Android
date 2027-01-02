@@ -1829,6 +1829,12 @@
     <string name="voice_vip_missed_channel">VIPフレンドからの不在着信（音声）</string>
     <string name="world_ao_load_animations_failed">インベントリからアニメーションフォルダを読み込めませんでした。</string>
     <string name="world_ao_load_notecards_failed">インベントリからノートカードフォルダを読み込めませんでした。</string>
+    <string name="world_area_search_hunt_apply_action">ハント条件を適用</string>
+    <string name="world_area_search_hunt_armed_title">ハント検索を適用中: %1$s</string>
+    <string name="world_area_search_hunt_max_price_chip">上限 %1$s</string>
+    <string name="world_area_search_hunt_pending_title">ハント地点に到着: %1$s</string>
+    <string name="world_area_search_hunt_prize_claimed_feedback">%1$s のハント賞品を獲得済みにしました</string>
+    <string name="world_area_search_hunt_reset_action">リセット</string>
     <string name="world_build_studio_copy_folder_create_failed">\"%1$s\" 用のフォルダをインベントリに作成できませんでした。</string>
     <string name="world_build_studio_copy_folder_refresh_failed">内容を \"%1$s\" にコピーしましたが、着用するためのフォルダ更新に失敗しました。</string>
     <string name="world_build_studio_copy_wear_failed">内容を \"%1$s\" にコピーしましたが、アウトフィットを着用できませんでした。</string>

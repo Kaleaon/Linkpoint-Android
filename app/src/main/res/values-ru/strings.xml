@@ -2012,6 +2012,12 @@
     <string name="voice_vip_missed_channel">Пропущенные голосовые вызовы от VIP-друзей</string>
     <string name="world_ao_load_animations_failed">Не удалось загрузить папку «Анимации» из инвентаря.</string>
     <string name="world_ao_load_notecards_failed">Не удалось загрузить папку «Записки» из инвентаря.</string>
+    <string name="world_area_search_hunt_apply_action">Применить фильтр</string>
+    <string name="world_area_search_hunt_armed_title">Фильтр охоты активен: %1$s</string>
+    <string name="world_area_search_hunt_max_price_chip">Макс. %1$s</string>
+    <string name="world_area_search_hunt_pending_title">Точка охоты готова: %1$s</string>
+    <string name="world_area_search_hunt_prize_claimed_feedback">Приз охоты отмечен как полученный для %1$s</string>
+    <string name="world_area_search_hunt_reset_action">Сбросить</string>
     <string name="world_build_studio_copy_folder_create_failed">Не удалось создать папку в инвентаре для «%1$s».</string>
     <string name="world_build_studio_copy_folder_refresh_failed">Содержимое скопировано в «%1$s», но не удалось обновить папку для надевания.</string>
     <string name="world_build_studio_copy_wear_failed">Содержимое скопировано в «%1$s», но не удалось надеть предметы наряда.</string>
