@@ -1,12 +1,14 @@
 {
   "branch": "tests-only",
-  "import_build_file_count": 3477,
+  "import_build_file_count": 3489,
   "included_exact_files": [
     "tools/ci/app_test_shard_timings.json",
     "tools/ci/baseline_common.py",
     "tools/ci/benchmark_baseline.json",
     "tools/ci/canonical_workloads.json",
     "tools/ci/device_baseline_ratchet.json",
+    "tools/ci/feature_module_overlay_allowlist.json",
+    "tools/ci/frosted_calibration_ratchet_baseline.json",
     "tools/ci/macrobenchmark_baseline.json",
     "tools/ci/macrobenchmark_baseline_physical.json",
     "tools/ci/opensim_live_latency_baseline.json",
@@ -65,7 +67,7 @@
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "3604fe6bcc254fb64a9dbb51e10c3f54dce71110",
-  "tests_only_file_count": 9993,
-  "tests_only_total_files": 9994
+  "source_sha": "dd20f84205d1d87f77c7057161ad102d5590cc68",
+  "tests_only_file_count": 10009,
+  "tests_only_total_files": 10010
 }
