@@ -43,10 +43,10 @@ material {
         { type : float3, name : uLightDir },
         { type : float3, name : uLightColor },
         { type : float3, name : uSurfaceAmbient },
-        { type : float,  name : uTime },
+        { type : float,  name : uTime, precision : high },
         { type : float,  name : uPixelAngle },
         { type : float,  name : uNormalScale },
-        { type : float,  name : uWaterHeight },
+        { type : float,  name : uWaterHeight, precision : high },
         { type : float4, name : uFrequency },
         { type : float4, name : uPhase },
         { type : float4, name : uAmplitude },
@@ -112,9 +112,9 @@ vertex {
 fragment {
 //!include atmosphere.glsl
 
-    bool displacerCut(vec2 p, vec4 rect, float wake, float time, inout vec2 wakeSlope) {
-        vec2 toEdge = p - clamp(p, rect.xy, rect.zw);
-        float sd = length(toEdge);
+    bool displacerCut(highp vec2 p, highp vec4 rect, float wake, highp float time, inout vec2 wakeSlope) {
+        highp vec2 toEdge = p - clamp(p, rect.xy, rect.zw);
+        highp float sd = length(toEdge);
         if (sd <= 0.0) return true;
         if (wake > 0.0 && sd < 1.0) {
             float falloff = 1.0 - sd;
@@ -131,9 +131,9 @@ fragment {
     }
 
     void material(inout MaterialInputs material) {
-        vec3 vWorld = variable_world.xyz;
-        vec3 toCamera = getWorldCameraPosition() - vWorld;
-        float distanceToCamera = length(toCamera);
+        highp vec3 vWorld = variable_world.xyz;
+        highp vec3 toCamera = getWorldCameraPosition() - vWorld;
+        highp float distanceToCamera = length(toCamera);
         vec3 viewDir = toCamera / max(distanceToCamera, 0.0001);
 
         vec2 wakeSlope = vec2(0.0);
@@ -147,10 +147,10 @@ fragment {
         float reflectance;
         float radianceScale;
         if (materialParams.uUseNormalMap > 0.5) {
-            float t = materialParams.uTime * 0.5 * materialParams.uDynamicWaves;
-            vec2 bigWave = vWorld.xy * vec2(0.04, 0.04) + materialParams.uWaveDir1 * t * 0.055;
-            vec2 littleA = vWorld.xy * vec2(0.45, 0.9) + materialParams.uWaveDir2 * t * 0.13;
-            vec2 littleB = vWorld.xy * vec2(0.1, 0.2) + materialParams.uWaveDir1 * t * 0.1;
+            highp float t = materialParams.uTime * 0.5 * materialParams.uDynamicWaves;
+            highp vec2 bigWave = vWorld.xy * vec2(0.04, 0.04) + materialParams.uWaveDir1 * t * 0.055;
+            highp vec2 littleA = vWorld.xy * vec2(0.45, 0.9) + materialParams.uWaveDir2 * t * 0.13;
+            highp vec2 littleB = vWorld.xy * vec2(0.1, 0.2) + materialParams.uWaveDir1 * t * 0.1;
             vec3 wave1 = texture(materialParams_uNormalMap, bigWave).rgb * 2.0 - 1.0;
             vec3 wave2 = texture(materialParams_uNormalMap, littleA).rgb * 2.0 - 1.0;
             vec3 wave3 = texture(materialParams_uNormalMap, littleB).rgb * 2.0 - 1.0;
@@ -183,11 +183,11 @@ fragment {
             direction[2] = materialParams.uDirection23.xy;
             direction[3] = materialParams.uDirection23.zw;
 
-            float footprint = distanceToCamera * materialParams.uPixelAngle / max(viewDir.z, 0.1);
+            highp float footprint = distanceToCamera * materialParams.uPixelAngle / max(viewDir.z, 0.1);
             vec2 slope = vec2(0.0);
             for (int i = 0; i < 4; i++) {
                 float weight = clamp(1.0 - footprint * frequency[i] / 3.14159, 0.0, 1.0);
-                float arg = dot(direction[i], vWorld.xy) * frequency[i] + materialParams.uTime * materialParams.uDynamicWaves * phase[i];
+                highp float arg = dot(direction[i], vWorld.xy) * frequency[i] + materialParams.uTime * materialParams.uDynamicWaves * phase[i];
                 slope += direction[i] * amplitude[i] * frequency[i] * cos(arg) * weight;
             }
             slope *= 1.0 + materialParams.uTurbulence;
@@ -199,7 +199,7 @@ fragment {
             radianceScale = 1.0;
         }
         if (materialParams.uUseRippleMap > 0.5) {
-            vec2 rippleUv = (vWorld.xy - materialParams.uRippleBounds.xy) * materialParams.uRippleBounds.z + vec2(0.5);
+            highp vec2 rippleUv = (vWorld.xy - materialParams.uRippleBounds.xy) * materialParams.uRippleBounds.z + vec2(0.5);
             if (all(greaterThan(rippleUv, vec2(0.01))) && all(lessThan(rippleUv, vec2(0.99)))) {
                 vec2 localSlope = texture(materialParams_uRippleMap, rippleUv).rg * 2.0 - 1.0;
                 float edgeDist = length(rippleUv - vec2(0.5));
@@ -317,9 +317,9 @@ fragment {
                 shoreFade = smoothstep(0.0, max(materialParams.uShoreFadeDepth, 0.05), columnDepth);
                 float foamDepthBand = 1.0 - smoothstep(0.02, max(materialParams.uShoreFoamDepth, 0.05), columnDepth);
                 if (foamDepthBand > 0.001 && materialParams.uShoreFoamStrength > 0.001) {
-                    float foamTime = materialParams.uTime * 0.5;
-                    vec2 fUv1 = vWorld.xy * 1.15 + materialParams.uWaveDir1 * foamTime * 0.35 + normal.xy * 1.4;
-                    vec2 fUv2 = vWorld.xy * 2.45 - materialParams.uWaveDir2 * foamTime * 0.48 - normal.xy * 0.9;
+                    highp float foamTime = materialParams.uTime * 0.5;
+                    highp vec2 fUv1 = vWorld.xy * 1.15 + materialParams.uWaveDir1 * foamTime * 0.35 + normal.xy * 1.4;
+                    highp vec2 fUv2 = vWorld.xy * 2.45 - materialParams.uWaveDir2 * foamTime * 0.48 - normal.xy * 0.9;
                     float ripple1 = sin(fUv1.x * 3.1 + sin(fUv1.y * 2.7)) * 0.5 + 0.5;
                     float ripple2 = sin(fUv2.y * 4.3 + cos(fUv2.x * 3.7)) * 0.5 + 0.5;
                     float crestMask = smoothstep(0.32, 0.82, ripple1 * 0.6 + ripple2 * 0.4);
@@ -371,7 +371,7 @@ fragment {
         vec3 specColor = pow(materialParams.uSpecular, vec3(2.2));
         float specPeak = max(max(specColor.r, specColor.g), specColor.b);
 
-        vec3 fragPos = vWorld.xyz;
+        highp vec3 fragPos = vWorld.xyz;
 //!include pbr_aerial_fog.glsl
         float aerialTrans = 1.0 - fogFactor;
         unshadowedColor = unshadowedColor * aerialTrans + fogColor * fogFactor;

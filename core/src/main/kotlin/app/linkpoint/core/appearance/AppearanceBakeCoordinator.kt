@@ -1225,11 +1225,33 @@ class AppearanceBakeCoordinator(
                     return false
                 }
 
-                val parsed = runCatching { Llsd.parseXml(response.body).asLlsdMap() }.getOrNull()
-                val success = parsed?.get("success") as? Boolean
+                val parseResult = runCatching { Llsd.parseXml(response.body) }
+                val parsed = parseResult.getOrNull()?.asLlsdMap()
+                val parseFailureDetail = when {
+                    parsed != null -> null
+
+                    response.body.isEmpty() -> "Empty LLSD response body"
+
+                    parseResult.isFailure -> {
+                        val cause = parseResult.exceptionOrNull()
+                        val reason = cause?.message?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: cause?.javaClass?.simpleName
+                            ?: "parse error"
+                        "Invalid LLSD response: $reason"
+                    }
+
+                    else -> "Expected LLSD map response"
+                }
+                val success = when (val rawSuccess = parsed?.get("success")) {
+                    is Boolean -> rawSuccess
+                    is Number -> rawSuccess.toDouble().let { it.isFinite() && it != 0.0 }
+                    else -> null
+                }
                 val expectedVersion = (parsed?.get("expected") as? Number)?.toInt()
                 val reportedCofVersion = (parsed?.get("cof_version") as? Number)?.toInt()
-                val errorText = parsed?.get("error")?.toString().orEmpty()
+                val errorText = parsed?.get("error")?.toString()?.trim().orEmpty()
+                val hasErrorWithoutSuccess = errorText.isNotEmpty() && success != true
+                val failureDetail = errorText.takeIf { it.isNotEmpty() } ?: parseFailureDetail
 
                 val versionMismatch =
                     (expectedVersion != null && expectedVersion != cofVersion) ||
@@ -1242,7 +1264,7 @@ class AppearanceBakeCoordinator(
                                 )
                             )
 
-                if (!versionMismatch && success != false) {
+                if (parsed != null && !versionMismatch && success != false && !hasErrorWithoutSuccess) {
                     onBakeEvent("UpdateAvatarAppearance succeeded for cof_version=$cofVersion")
                     if (emitBakeState && bakeGeneration.get() == bakeGen) {
                         terminalStateEmitted = true
@@ -1253,7 +1275,7 @@ class AppearanceBakeCoordinator(
 
                 onBakeEvent(
                     "UpdateAvatarAppearance mismatch/retry (attempt ${attempt + 1}, sent=$cofVersion, " +
-                        "expected=$expectedVersion, cof_version=$reportedCofVersion, error=$errorText)",
+                        "expected=$expectedVersion, cof_version=$reportedCofVersion, error=${failureDetail.orEmpty()})",
                 )
                 if (attempt >= maxRetries) {
                     if (emitBakeState && bakeGeneration.get() == bakeGen) {
@@ -1261,7 +1283,7 @@ class AppearanceBakeCoordinator(
                         onBakeState(
                             AppearanceSyncState.Failed(
                                 failureReason = AppearanceSyncFailureReason.GridBakeRequestFailed(
-                                    detail = errorText.takeIf { it.isNotBlank() },
+                                    detail = failureDetail,
                                 ),
                                 retryable = true,
                             ),

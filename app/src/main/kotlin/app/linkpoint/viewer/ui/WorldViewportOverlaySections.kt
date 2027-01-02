@@ -525,15 +525,9 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         !camControlsExpanded
     val liveCaptionState by host.voiceLiveCaptions.state.collectAsStateWithLifecycle()
     val liveVoiceState by host.session.voice.state.collectAsStateWithLifecycle()
-    val showLiveCaptionsOverlay = shouldShowLiveCaptionsOverlay(
-        supported = liveCaptionState.supported,
-        enabled = liveCaptionState.enabled,
-        voiceConnected = liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED,
-        hasTranscript = liveCaptionState.hasTranscript,
-        zenMode = zenMode,
-        camControlsExpanded = camControlsExpanded,
-        hud2dEditLayoutMode = hud2dEditLayoutMode,
-        activeToolPresentationMode = activeTool.presentationMode,
+    val showLiveCaptionsOverlay = shouldShowLiveCaptionsOverlayFor(
+        liveCaptionState = liveCaptionState,
+        liveVoiceState = liveVoiceState,
     )
     val showLiveCaptionsPlaceholder = !showLiveCaptionsOverlay && shouldShowLiveCaptionsPlaceholder(
         supported = liveCaptionState.supported,

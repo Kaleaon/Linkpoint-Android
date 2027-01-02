@@ -223,7 +223,7 @@ data class StudioTextureUploadCapabilities(
 ) {
     fun isSrgbSupported(format: TexturePixelFormat): Boolean = when (format) {
         TexturePixelFormat.RGBA8 -> supportsSrgb8A8
-        TexturePixelFormat.RG8 -> false
+        TexturePixelFormat.RG8, TexturePixelFormat.EAC_RG11 -> false
         else -> supportsCompressedSrgb(format)
     }
 
@@ -328,6 +328,32 @@ fun prepareStudioTextureMipChain(
         TextureOps.flipRgbaVertical(level0, w, h)
     }
     if (usage.isTangentNormalMap) {
+        if ((!base.hasAlpha || usage.isLuminanceBump) &&
+            blockCompressor != null &&
+            capabilities.compressionProfile.normalMapFormat == TexturePixelFormat.EAC_RG11
+        ) {
+            val eacLevels = blockCompressor.compressMipChain(
+                rgbaTopDown = rgbaTopDown,
+                width = w,
+                height = h,
+                format = TexturePixelFormat.EAC_RG11,
+                usage = TextureUsage.TANGENT_NORMAL,
+            )?.takeIf { it.isNotEmpty() }
+            if (eacLevels != null) {
+                return TextureData(
+                    width = w,
+                    height = h,
+                    hasAlpha = false,
+                    levels = eacLevels,
+                    isFullyTransparent = base.isFullyTransparent,
+                    isPreviewMip = base.isPreviewMip,
+                    targetMaxDimension = base.targetMaxDimension,
+                    pixelFormat = TexturePixelFormat.EAC_RG11,
+                    usage = usage,
+                    isTopDown = true,
+                )
+            }
+        }
         val targetFormat = if (base.hasAlpha && !usage.isLuminanceBump) {
             TexturePixelFormat.RGBA8
         } else {
@@ -389,13 +415,14 @@ fun prepareStudioTextureMipChain(
             }
         }
     }
-    if (usage == TextureUsage.SRGB_COLOR && !capabilities.supportsSrgb8A8 && computeMipLevels(w, h) > 1) {
+    if (usage.isSrgbColor && (!capabilities.supportsSrgb8A8 || (usage.preservesAlphaCoverage && base.hasAlpha)) && computeMipLevels(w, h) > 1) {
         val srgbLevels = TextureOps.buildSrgbMipChain(
             rgba = rgbaTopDown,
             w = w,
             h = h,
             flipSourceVertically = false,
             packRgb565 = false,
+            preserveAlphaCoverage = usage.preservesAlphaCoverage,
         )
         if (srgbLevels.isNotEmpty()) {
             return TextureData(
@@ -797,41 +824,4 @@ private fun uploadStudioStagingLevel(
         if (!handedToFilament) stagingBufferPool.release(buf)
         throw e
     }
-}
-
-/**
- * Legacy single-level RGBA8 upload wrapper kept for source compatibility. Prefer
- * [uploadStudioTexture] for usage-aware compressed/mipmapped uploads.
- */
-internal fun uploadStudioRgba8Texture(
-    engine: Engine,
-    texData: TextureData,
-    internalFormat: Texture.InternalFormat,
-    stagingBufferPool: DressingRoomStagingBufferPool,
-    enableMipmaps: Boolean,
-    allowGpuMipmapGeneration: Boolean = enableMipmaps,
-): Texture? {
-    val colorSpace = if (internalFormat == Texture.InternalFormat.SRGB8_A8) {
-        TextureColorSpace.SRGB
-    } else {
-        TextureColorSpace.LINEAR
-    }
-    val usage = if (colorSpace == TextureColorSpace.SRGB) {
-        TextureUsage.SRGB_COLOR
-    } else {
-        TextureUsage.LINEAR_DATA
-    }
-    val capabilities = StudioTextureUploadCapabilities(
-        compressionProfile = TextureCompressionProfile.UNCOMPRESSED,
-        supportsSrgb8A8 = internalFormat == Texture.InternalFormat.SRGB8_A8,
-        allowGpuMipmapGeneration = enableMipmaps && allowGpuMipmapGeneration,
-    )
-    return uploadStudioTexture(
-        engine = engine,
-        texData = texData,
-        colorSpace = colorSpace,
-        usage = usage,
-        capabilities = capabilities,
-        stagingBufferPool = stagingBufferPool,
-    )?.texture
 }

@@ -44,6 +44,7 @@ class ScreenCatalogContractTest {
             ScreenSubViewRegistry.SCREEN_SEARCH to listOf("destinations", "places", "land_sales", "events", "groups", "people", "classifieds"),
             ScreenSubViewRegistry.SCREEN_TELEPORT to listOf("landmark", "history"),
             ScreenSubViewRegistry.SCREEN_CALENDAR to listOf("events", "watchdog"),
+            ScreenSubViewRegistry.SCREEN_GESTURES to listOf("list", "editor"),
         )
         for ((screenKey, expectedIds) in expected) {
             val actualIds = ScreenSubViewRegistry.CSUB[screenKey].orEmpty().map { it.id }
@@ -69,11 +70,15 @@ class ScreenCatalogContractTest {
         registry.select(ScreenSubViewRegistry.SCREEN_TELEPORT, "history")
         assertEquals("history", registry.activeSubView(ScreenSubViewRegistry.SCREEN_TELEPORT))
 
+        registry.select(ScreenSubViewRegistry.SCREEN_GESTURES, "editor")
+        assertEquals("editor", registry.activeSubView(ScreenSubViewRegistry.SCREEN_GESTURES))
+
         registry.reset()
         assertEquals("all", registry.activeSubView(ScreenSubViewRegistry.SCREEN_PEOPLE))
         assertEquals("all", registry.activeSubView(ScreenSubViewRegistry.SCREEN_MUTE_LIST))
         assertEquals("places", registry.activeSubView(ScreenSubViewRegistry.SCREEN_SEARCH))
         assertEquals("events", registry.activeSubView(ScreenSubViewRegistry.SCREEN_CALENDAR))
         assertEquals("landmark", registry.activeSubView(ScreenSubViewRegistry.SCREEN_TELEPORT))
+        assertEquals("list", registry.activeSubView(ScreenSubViewRegistry.SCREEN_GESTURES))
     }
 }

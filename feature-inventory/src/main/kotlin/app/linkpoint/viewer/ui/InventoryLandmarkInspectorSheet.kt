@@ -48,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -434,8 +435,8 @@ fun InventoryLandmarkInspectorSheet(
                     )
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(16f / 9f)
+                            .align(Alignment.CenterHorizontally)
+                            .viewportBoundedAspectRatio(ratio = 16f / 9f, compactHeightFraction = 0.42f, minHeight = 140.dp)
                             .clip(look.cardShape)
                             .background(contentCs.surfaceContainerHigh)
                             .testTag("inventory_landmark_inspector_parcel_snapshot_card"),

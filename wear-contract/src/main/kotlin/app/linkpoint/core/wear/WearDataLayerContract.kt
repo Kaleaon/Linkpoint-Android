@@ -44,6 +44,9 @@ object WearDataLayerPaths {
     const val CMD_WEAR_SAVED_OUTFIT = "${COMMAND_PATH_PREFIX}wear_saved_outfit"
     const val CMD_SEND_LOCAL_CHAT = "${COMMAND_PATH_PREFIX}send_local_chat"
     const val CMD_TRIGGER_GESTURE = "${COMMAND_PATH_PREFIX}trigger_gesture"
+    const val CMD_OFFER_TELEPORT = "${COMMAND_PATH_PREFIX}offer_teleport"
+    const val CMD_CYCLE_CAMERA_PRESET = "${COMMAND_PATH_PREFIX}cycle_camera_preset"
+    const val CMD_MARK_THREAD_READ = "${COMMAND_PATH_PREFIX}mark_thread_read"
 }
 
 /**
@@ -75,6 +78,7 @@ object WearSyncBounds {
     const val MAX_LOCAL_CHAT_SEND_CHARS = 512
     const val MAX_ACTIVE_GESTURES = 10
     const val MAX_GESTURE_NAME_CHARS = 64
+    const val MAX_CAMERA_PRESET_CHARS = 32
 }
 
 /**
@@ -93,6 +97,7 @@ object WearPresenceKeys {
     const val KEY_UI_SOUNDS_ENABLED = "ui_sounds_enabled"
     const val KEY_HAPTIC_FEEDBACK_ENABLED = "haptic_feedback_enabled"
     const val KEY_PALETTE_KEY = "palette_key"
+    const val KEY_LAYOUT_PACK_KEY = "layout_pack_key"
 }
 
 /**
@@ -112,6 +117,7 @@ data class WearPresenceSnapshot(
     val uiSoundsEnabled: Boolean = true,
     val hapticFeedbackEnabled: Boolean = true,
     val paletteKey: String = "",
+    val layoutPackKey: String = "",
 ) {
     val isAway: Boolean
         get() = connected && (presenceStatus == PresenceStatus.AWAY || presenceStatus == PresenceStatus.BUSY)
@@ -119,6 +125,7 @@ data class WearPresenceSnapshot(
     fun normalized(): WearPresenceSnapshot {
         val normalizedLanguageTag = appLanguageTag.trim()
         val normalizedPaletteKey = paletteKey.trim()
+        val normalizedLayoutPackKey = layoutPackKey.trim()
         if (!connected) {
             return OFFLINE.copy(
                 updatedAtMs = updatedAtMs.coerceAtLeast(0L),
@@ -126,6 +133,7 @@ data class WearPresenceSnapshot(
                 uiSoundsEnabled = uiSoundsEnabled,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
                 paletteKey = normalizedPaletteKey,
+                layoutPackKey = normalizedLayoutPackKey,
             )
         }
         return copy(
@@ -138,12 +146,13 @@ data class WearPresenceSnapshot(
             uiSoundsEnabled = uiSoundsEnabled,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
             paletteKey = normalizedPaletteKey,
+            layoutPackKey = normalizedLayoutPackKey,
         )
     }
 
     fun toPayloadMap(): Map<String, Any> {
         val norm = normalized()
-        val map = LinkedHashMap<String, Any>(12)
+        val map = LinkedHashMap<String, Any>(13)
         map[WearPresenceKeys.CONNECTED] = norm.connected
         if (norm.regionName != null) {
             map[WearPresenceKeys.REGION_NAME] = norm.regionName
@@ -158,6 +167,7 @@ data class WearPresenceSnapshot(
         map[WearPresenceKeys.KEY_UI_SOUNDS_ENABLED] = norm.uiSoundsEnabled
         map[WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED] = norm.hapticFeedbackEnabled
         map[WearPresenceKeys.KEY_PALETTE_KEY] = norm.paletteKey
+        map[WearPresenceKeys.KEY_LAYOUT_PACK_KEY] = norm.layoutPackKey
         return map
     }
 
@@ -175,6 +185,7 @@ data class WearPresenceSnapshot(
             uiSoundsEnabled = true,
             hapticFeedbackEnabled = true,
             paletteKey = "",
+            layoutPackKey = "",
         )
 
         fun fromPayloadMap(map: Map<String, Any?>): WearPresenceSnapshot {
@@ -184,6 +195,7 @@ data class WearPresenceSnapshot(
             val uiSoundsEnabled = map[WearPresenceKeys.KEY_UI_SOUNDS_ENABLED] as? Boolean ?: true
             val hapticFeedbackEnabled = map[WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED] as? Boolean ?: true
             val paletteKey = (map[WearPresenceKeys.KEY_PALETTE_KEY] as? String).orEmpty().trim()
+            val layoutPackKey = (map[WearPresenceKeys.KEY_LAYOUT_PACK_KEY] as? String).orEmpty().trim()
             if (!connected) {
                 return OFFLINE.copy(
                     updatedAtMs = updatedAtMs.coerceAtLeast(0L),
@@ -191,6 +203,7 @@ data class WearPresenceSnapshot(
                     uiSoundsEnabled = uiSoundsEnabled,
                     hapticFeedbackEnabled = hapticFeedbackEnabled,
                     paletteKey = paletteKey,
+                    layoutPackKey = layoutPackKey,
                 )
             }
             return WearPresenceSnapshot(
@@ -206,6 +219,7 @@ data class WearPresenceSnapshot(
                 uiSoundsEnabled = uiSoundsEnabled,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
                 paletteKey = paletteKey,
+                layoutPackKey = layoutPackKey,
             ).normalized()
         }
     }
@@ -623,17 +637,22 @@ data class WearCameraStatusSnapshot(
     val fileName: String? = null,
     val errorMessage: String? = null,
     val updatedAtMs: Long = 0L,
+    val activePreset: String? = null,
 ) {
     fun normalized(): WearCameraStatusSnapshot = copy(
         fileName = fileName?.trim()?.takeIf { it.isNotEmpty() }?.take(120),
         errorMessage = errorMessage?.trim()?.takeIf { it.isNotEmpty() }?.take(WearSyncBounds.MAX_STATUS_MESSAGE_CHARS),
         updatedAtMs = updatedAtMs.coerceAtLeast(0L),
+        activePreset = activePreset?.trim()?.takeIf { it.isNotEmpty() }?.take(WearSyncBounds.MAX_CAMERA_PRESET_CHARS),
     )
 
     fun contentEquals(other: WearCameraStatusSnapshot): Boolean {
         val a = normalized()
         val b = other.normalized()
-        return a.state == b.state && a.fileName == b.fileName && a.errorMessage == b.errorMessage
+        return a.state == b.state &&
+            a.fileName == b.fileName &&
+            a.errorMessage == b.errorMessage &&
+            a.activePreset == b.activePreset
     }
 
     fun toJsonString(): String {
@@ -642,6 +661,7 @@ data class WearCameraStatusSnapshot(
             put("state", norm.state.name)
             norm.fileName?.let { put("fileName", it) }
             norm.errorMessage?.let { put("errorMessage", it) }
+            norm.activePreset?.let { put("activePreset", it) }
             put("updatedAtMs", norm.updatedAtMs)
         }.toString()
     }
@@ -659,6 +679,7 @@ data class WearCameraStatusSnapshot(
                 fileName = obj.stringField("fileName"),
                 errorMessage = obj.stringField("errorMessage"),
                 updatedAtMs = obj.longField("updatedAtMs") ?: 0L,
+                activePreset = obj.stringField("activePreset"),
             ).normalized()
         }
 
@@ -1218,6 +1239,15 @@ sealed class WearCommand {
 
     data class TriggerGesture(val itemId: String) : WearCommand()
 
+    data class OfferTeleport(
+        val peerId: String,
+        val peerName: String? = null,
+    ) : WearCommand()
+
+    data object CycleCameraPreset : WearCommand()
+
+    data class MarkThreadRead(val peerId: String) : WearCommand()
+
     fun toPathAndPayload(): Pair<String, ByteArray> = when (this) {
         ToggleVoiceMute -> WearDataLayerPaths.CMD_TOGGLE_VOICE_MUTE to ByteArray(0)
 
@@ -1285,6 +1315,23 @@ sealed class WearCommand {
                 put("itemId", itemId.trim())
             }.toString()
             WearDataLayerPaths.CMD_TRIGGER_GESTURE to json.toByteArray(Charsets.UTF_8)
+        }
+
+        is OfferTeleport -> {
+            val json = buildJsonObject {
+                put("peerId", peerId.trim())
+                peerName?.trim()?.takeIf { it.isNotEmpty() }?.let { put("peerName", it.take(64)) }
+            }.toString()
+            WearDataLayerPaths.CMD_OFFER_TELEPORT to json.toByteArray(Charsets.UTF_8)
+        }
+
+        CycleCameraPreset -> WearDataLayerPaths.CMD_CYCLE_CAMERA_PRESET to ByteArray(0)
+
+        is MarkThreadRead -> {
+            val json = buildJsonObject {
+                put("peerId", peerId.trim())
+            }.toString()
+            WearDataLayerPaths.CMD_MARK_THREAD_READ to json.toByteArray(Charsets.UTF_8)
         }
     }
 
@@ -1385,6 +1432,29 @@ sealed class WearCommand {
                 val itemId = obj.stringField("itemId")?.trim().orEmpty()
                 if (itemId.isEmpty() || runCatching { UUID.fromString(itemId) }.isFailure) return null
                 TriggerGesture(itemId = itemId)
+            }
+
+            WearDataLayerPaths.CMD_OFFER_TELEPORT -> {
+                val obj = parseJsonObjectOrNull(payload?.toString(Charsets.UTF_8)) ?: return null
+                val peerId = obj.stringField("peerId")?.trim().orEmpty()
+                if (peerId.isEmpty()) return null
+                val isValidPeerId = runCatching { UUID.fromString(peerId) }.isSuccess ||
+                    WearOpaquePeerToken.isValidToken(peerId)
+                if (!isValidPeerId) return null
+                val peerName = obj.stringField("peerName")?.trim()?.takeIf { it.isNotEmpty() }?.take(64)
+                OfferTeleport(peerId = peerId, peerName = peerName)
+            }
+
+            WearDataLayerPaths.CMD_CYCLE_CAMERA_PRESET -> CycleCameraPreset
+
+            WearDataLayerPaths.CMD_MARK_THREAD_READ -> {
+                val obj = parseJsonObjectOrNull(payload?.toString(Charsets.UTF_8)) ?: return null
+                val peerId = obj.stringField("peerId")?.trim().orEmpty()
+                if (peerId.isEmpty()) return null
+                val isValidPeerId = runCatching { UUID.fromString(peerId) }.isSuccess ||
+                    WearOpaquePeerToken.isValidToken(peerId)
+                if (!isValidPeerId) return null
+                MarkThreadRead(peerId = peerId)
             }
 
             else -> null

@@ -871,7 +871,7 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
                 host.session,
                 sampleInventoryState(
                     outfitAItems = emptyList(),
-                    loaded = setOf(rootId, cofId, myOutfitsId),
+                    loaded = setOf(rootId, cofId, myOutfitsId, outfitBId),
                 ),
             )
 
@@ -894,7 +894,16 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
                 .performScrollToNode(hasTestTag("outfit_contents_loading_$outfitAId"))
             val _ = composeRule.onNodeWithTag("outfit_contents_loading_$outfitAId").assertExists()
 
-            // While fetch A is still in flight, expand folder B -> fetch B starts and shows spinner B.
+            // While fetch A is still in flight, evict and expand folder B -> fetch B starts independently and shows spinner B.
+            composeRule.runOnUiThread {
+                setSessionInventory(
+                    host.session,
+                    sampleInventoryState(
+                        outfitAItems = emptyList(),
+                        loaded = setOf(rootId, cofId, myOutfitsId),
+                    ),
+                )
+            }
             val _ = composeRule.onNode(hasScrollToNodeAction())
                 .performScrollToNode(hasTestTag("outfit_expand_$outfitBId"))
             val _ = composeRule.onNodeWithTag("outfit_expand_$outfitBId").performClick()
@@ -1074,6 +1083,7 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
         }
         val outfitIds = outfitFolders.map { it.id }
         val requestedIds = CopyOnWriteArrayList<UUID>()
+        val requestedBatches = CopyOnWriteArrayList<List<UUID>>()
 
         val fakeHttp = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
@@ -1087,10 +1097,11 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
                 maxResponseBytes: Int,
             ): HttpResponse {
                 val text = body.decodeToString()
-                val targetId = outfitIds.firstOrNull { text.contains(it.toString(), ignoreCase = true) }
-                if (targetId != null) {
-                    val _ = requestedIds.add(targetId)
-                    return emptyFolderDescendentsResponse(targetId)
+                val matchedIds = outfitIds.filter { text.contains(it.toString(), ignoreCase = true) }
+                if (matchedIds.isNotEmpty()) {
+                    val _ = requestedBatches.add(matchedIds)
+                    val _ = requestedIds.addAll(matchedIds)
+                    return folderDescendentsResponse(matchedIds)
                 }
                 return HttpResponse(404, ByteArray(0))
             }
@@ -1118,6 +1129,11 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
             composeRule.waitForIdle()
 
             assertEquals(
+                "10 unloaded saved outfit folders must complete in 2 batched POST requests (8 + 2)",
+                listOf(SAVED_OUTFIT_PREFETCH_BATCH_SIZE, outfitIds.size - SAVED_OUTFIT_PREFETCH_BATCH_SIZE),
+                requestedBatches.map { it.size },
+            )
+            assertEquals(
                 "All 10 saved outfit folders across both prefetch batches must be fetched without self-cancellation",
                 outfitIds.toSet(),
                 requestedIds.toSet(),
@@ -1139,7 +1155,7 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
     fun disconnectDuringPrefetchCancelsActiveJobWithoutSkippingUnstartedFolders() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        val outfitFolders = (1..3).map { idx ->
+        val outfitFolders = (1..10).map { idx ->
             InventoryFolder(
                 id = UUID.fromString("00000000-0000-4000-8000-0000000009%02d".format(idx)),
                 parentId = myOutfitsId,
@@ -1148,10 +1164,9 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
                 version = 1,
             )
         }
-        val folder1 = outfitFolders[0].id
-        val folder2 = outfitFolders[1].id
-        val folder3 = outfitFolders[2].id
         val outfitIds = outfitFolders.map { it.id }
+        val wave1Ids = outfitIds.take(SAVED_OUTFIT_PREFETCH_BATCH_SIZE).toSet()
+        val wave2Ids = outfitIds.drop(SAVED_OUTFIT_PREFETCH_BATCH_SIZE)
 
         val firstFetchStarted = CompletableDeferred<Unit>()
         val firstFetchGate = CompletableDeferred<HttpResponse>()
@@ -1171,10 +1186,10 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
                 maxResponseBytes: Int,
             ): HttpResponse {
                 val text = body.decodeToString()
-                val targetId = outfitIds.firstOrNull { text.contains(it.toString(), ignoreCase = true) }
-                    ?: return HttpResponse(404, ByteArray(0))
-                val _ = requestedIds.add(targetId)
-                if (targetId == folder1 && !allowImmediateResponses.get()) {
+                val matchedIds = outfitIds.filter { text.contains(it.toString(), ignoreCase = true) }
+                if (matchedIds.isEmpty()) return HttpResponse(404, ByteArray(0))
+                val _ = requestedIds.addAll(matchedIds)
+                if (matchedIds.any { it in wave1Ids } && !allowImmediateResponses.get()) {
                     val _ = firstFetchStarted.complete(Unit)
                     return try {
                         firstFetchGate.await()
@@ -1183,7 +1198,7 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
                         throw e
                     }
                 }
-                return emptyFolderDescendentsResponse(targetId)
+                return folderDescendentsResponse(matchedIds)
             }
         }
 
@@ -1204,17 +1219,19 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
             }
             composeRule.waitUntil(timeoutMillis = 5_000) { firstFetchStarted.isCompleted }
 
-            // Disconnect while folder 1 is still in flight -> active prefetch job must cancel before folders 2 & 3 start.
+            // Disconnect while wave 1 is still in flight -> active prefetch job must cancel before wave 2 starts.
             composeRule.runOnUiThread {
                 setSessionConnectionState(host.session, ConnectionState.RECONNECTING)
             }
             composeRule.waitUntil(timeoutMillis = 5_000) { firstFetchCancelled.get() }
             composeRule.waitForIdle()
 
-            assertFalse("Folder 2 must not be fetched after disconnect", folder2 in requestedIds)
-            assertFalse("Folder 3 must not be fetched after disconnect", folder3 in requestedIds)
+            assertTrue(
+                "Wave 2 folders must not be fetched after disconnect",
+                wave2Ids.none { it in requestedIds },
+            )
 
-            // Reconnect -> all three folders must be fetched and loaded.
+            // Reconnect -> both waves must be fetched and all 10 folders loaded.
             allowImmediateResponses.set(true)
             composeRule.runOnUiThread {
                 setSessionConnectionState(host.session, ConnectionState.CONNECTED)
@@ -1225,9 +1242,10 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            assertTrue("Folder 1 must load after reconnect", folder1 in host.session.inventory.value.loaded)
-            assertTrue("Folder 2 must load after reconnect", folder2 in host.session.inventory.value.loaded)
-            assertTrue("Folder 3 must load after reconnect", folder3 in host.session.inventory.value.loaded)
+            assertTrue(
+                "All 10 saved outfit folders must load after reconnect",
+                outfitIds.all { it in host.session.inventory.value.loaded },
+            )
         } finally {
             firstFetchGate.cancel()
             val _ = setSessionAgentId(host.session, prevAgentId)
@@ -1260,16 +1278,24 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
                 maxResponseBytes: Int,
             ): HttpResponse {
                 val text = body.decodeToString()
-                if (text.contains(outfitAId.toString(), ignoreCase = true)) {
-                    val _ = outfitAAttempts.incrementAndGet()
-                    return if (failOutfitA.get()) {
-                        HttpResponse(500, ByteArray(0))
-                    } else {
-                        emptyFolderDescendentsResponse(outfitAId)
-                    }
+                val matchedOutfitIds = listOf(outfitAId, outfitBId).filter {
+                    text.contains(it.toString(), ignoreCase = true)
                 }
-                if (text.contains(outfitBId.toString(), ignoreCase = true)) {
-                    return emptyFolderDescendentsResponse(outfitBId)
+                if (matchedOutfitIds.isNotEmpty()) {
+                    if (outfitAId in matchedOutfitIds) {
+                        val _ = outfitAAttempts.incrementAndGet()
+                    }
+                    if (failOutfitA.get() && outfitAId in matchedOutfitIds) {
+                        val healthyIds = matchedOutfitIds.filter { it != outfitAId }
+                        return if (healthyIds.isNotEmpty()) {
+                            // Partial batch response: simulator omits failing outfitA while returning outfitB.
+                            folderDescendentsResponse(healthyIds)
+                        } else {
+                            // Individual retry for omitted outfitA fails with HTTP 500.
+                            HttpResponse(500, ByteArray(0))
+                        }
+                    }
+                    return folderDescendentsResponse(matchedOutfitIds)
                 }
                 val refreshFolders = buildList<Map<String, Any>> {
                     if (text.contains(cofId.toString(), ignoreCase = true)) {
