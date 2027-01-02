@@ -1126,8 +1126,8 @@ fun ParcelAudioBarContent(
                                     borderWidth = ruleWidth,
                                     minTouchTarget = minTouchTarget,
                                     onClick = {
-                                        performHaptic(HapticEffect.CHIP_TAP)
-                                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                                        LinkpointHaptics.performToggle(view, !expanded, hapticsEnabled)
+                                        LinkpointUiAudio.performToggle(performUiAudio, !expanded)
                                         expanded = !expanded
                                     },
                                     modifier = Modifier.testTag("parcel_audio_bar_expand_toggle"),

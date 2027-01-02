@@ -1545,7 +1545,7 @@ private fun MicSoundRecorderDialogContent(
 
                                 ThemedChip(
                                     onClick = onToggleLoop,
-                                    selected = loopEnabled,
+                                    checked = loopEnabled,
                                     enabled = !isEncodingWav,
                                     leadingIcon = {
                                         Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))

@@ -79,6 +79,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.matchesConferenceInboxQuery
 import app.linkpoint.viewer.ui.components.matchesConferenceInviteInboxQuery
@@ -880,6 +881,7 @@ private fun ImInboxThreadRowCard(
                                 menuExpanded = false
                                 onTogglePin()
                             },
+                            sound = if (isPinned) UiInteractionSound.TOGGLE_OFF else UiInteractionSound.TOGGLE_ON,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("im_thread_pin_row_${thread.peerId}"),
@@ -906,6 +908,7 @@ private fun ImInboxThreadRowCard(
                                     onRequestSnooze()
                                 }
                             },
+                            sound = if (snooze != null) UiInteractionSound.TOGGLE_OFF else UiInteractionSound.BUTTON_TAP,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("im_thread_snooze_row_${thread.peerId}"),
