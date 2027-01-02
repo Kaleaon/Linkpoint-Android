@@ -221,6 +221,33 @@
     <string name="filament_api_auto_subtitle">在经核实的Vulkan 1.1+(Android 11+)GPU和OpenGL ES上使用Vulkan,否则</string>
     <string name="filament_api_opengl_es_subtitle">强制 Filament 使用 OpenGL ES 3.0+后端</string>
     <string name="filament_api_vulkan_subtitle">如果初始化失败, 带有自动 OpenGL ES 后端的清晰 Vulkan 后端</string>
+    <string name="outbound_bridge_add_package_button">添加应用包</string>
+    <string name="outbound_bridge_add_webhook_button">保存 Webhook</string>
+    <string name="outbound_bridge_card_summary">从例程和规则发送显式 Android 广播（Tasker、MacroDroid）以及签名的本地/HTTPS Webhook。默认关闭。</string>
+    <string name="outbound_bridge_card_title">出站事件桥接</string>
+    <string name="outbound_bridge_copy_secret">复制密钥</string>
+    <string name="outbound_bridge_deliveries_clear">清除</string>
+    <string name="outbound_bridge_deliveries_title">最近投递记录</string>
+    <string name="outbound_bridge_delivery_test_tag">测试</string>
+    <string name="outbound_bridge_hmac_secret_label">HMAC 签名密钥</string>
+    <string name="outbound_bridge_kill_switch_blocked">紧急停止开关已启用。在重置前将阻止所有出站广播和 Webhook。</string>
+    <string name="outbound_bridge_package_label_input">显示标签（可选）</string>
+    <string name="outbound_bridge_package_name_label">Android 包名</string>
+    <string name="outbound_bridge_packages_empty">尚无允许列表中的应用包。广播始终定向到显式包名。</string>
+    <string name="outbound_bridge_packages_title">允许列表中的 Android 应用包</string>
+    <string name="outbound_bridge_remove_cd">移除目标</string>
+    <string name="outbound_bridge_rotate_secret">轮换密钥</string>
+    <string name="outbound_bridge_test_button">测试事件</string>
+    <string name="outbound_bridge_toggle_label">启用出站事件桥接</string>
+    <string name="outbound_bridge_webhook_allow_private_http">允许在本地局域网 / 回环地址使用明文 HTTP</string>
+    <string name="outbound_bridge_webhook_auth_bearer">Bearer 令牌</string>
+    <string name="outbound_bridge_webhook_auth_label">身份验证</string>
+    <string name="outbound_bridge_webhook_auth_none">无</string>
+    <string name="outbound_bridge_webhook_label_input">端点标签</string>
+    <string name="outbound_bridge_webhook_secret_input">签名密钥 / Bearer 令牌（可选）</string>
+    <string name="outbound_bridge_webhook_url_input">Webhook URL（HTTPS 或本地局域网）</string>
+    <string name="outbound_bridge_webhooks_empty">尚未保存任何 Webhook 端点。</string>
+    <string name="outbound_bridge_webhooks_title">已保存的 Webhook 端点</string>
     <string name="outfits_choose_starter_avatar">选择初始形象</string>
     <string name="quick_routine_photo_studio_name">摄影棚</string>
     <string name="quick_routine_photo_studio_step_0">前置相机</string>
@@ -311,7 +338,7 @@
     <string name="settings_cache_confirm_clear_bucket_message">删除 %1$s 中的所有缓存文件。 资产将视需要重新下载 。</string>
     <string name="settings_cache_confirm_clear_bucket_title">清除 %1$s 缓存?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="other">已在 Android 密钥库中加密保存 %1$d 个账号密码。</item>
+        <item quantity="other">此设备上已保存 %1$d 个加密账号密码。</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="other">已清除 %1$d 个较旧的缓存文件（%2$s）。</item>
@@ -642,6 +669,8 @@
     <string name="settings_mcp_appfunctions_title">设备端 AI 代理（AppFunctions）</string>
     <string name="settings_mcp_audit_action_kill_switch">紧急停止开关</string>
     <string name="settings_mcp_audit_action_kill_switch_reset">重新启用 MCP</string>
+    <string name="settings_mcp_audit_action_outbound_blocked">出站事件已阻止</string>
+    <string name="settings_mcp_audit_action_outbound_dispatched">出站事件</string>
     <string name="settings_mcp_audit_action_permission_profile">权限配置</string>
     <string name="settings_mcp_audit_action_resource_read">读取 %1$s</string>
     <string name="settings_mcp_audit_action_routine_blocked">例程已拦截</string>
@@ -668,6 +697,7 @@
     <string name="settings_mcp_audit_summary_external_intent_invalid_token">触发令牌缺失或无效，已拒绝外部例程 Intent</string>
     <string name="settings_mcp_audit_summary_kill_switch_engaged">已停止代理操作与化身移动</string>
     <string name="settings_mcp_audit_summary_kill_switch_reset">已重置紧急停止开关</string>
+    <string name="settings_mcp_audit_summary_outbound_blocked">%1$s → %2$s 已阻止：%3$s</string>
     <string name="settings_mcp_audit_summary_permission_profile_applied">已应用权限配置：%1$s</string>
     <string name="settings_mcp_audit_summary_routine_blocked">%1$s 已被紧急停止开关拦截</string>
     <string name="settings_mcp_audit_summary_routine_cancelled">%1$s 在第 %2$d/%3$d 步被取消</string>
@@ -1075,6 +1105,7 @@
     <string name="sound_ui_event_offer_received">物品栏赠与</string>
     <string name="sound_ui_event_preview_cd">试听%1$s</string>
     <string name="sound_ui_event_radar_alert">雷达提醒</string>
+    <string name="sound_ui_event_radar_watchlist_alert">关注列表警报</string>
     <string name="sound_ui_event_snapshot_shutter">拍照快门</string>
     <string name="sound_ui_event_teleport">传送</string>
     <string name="sound_ui_event_vip_friend_im">VIP 好友私聊</string>

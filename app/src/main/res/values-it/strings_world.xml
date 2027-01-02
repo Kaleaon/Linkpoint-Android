@@ -1185,6 +1185,7 @@
     <string name="world_grief_guard_action_turn_off">Disattiva</string>
     <string name="world_grief_guard_action_unblock_all">Sblocca tutto</string>
     <string name="world_grief_guard_action_undo">Annulla</string>
+    <string name="world_grief_guard_action_watchlist">Salva nel controllo</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="one">%1$s allegato</item>
         <item quantity="many">%1$s allegati</item>
@@ -1273,6 +1274,7 @@
     <string name="world_grief_guard_status_permanent">Bloccato permanentemente</string>
     <string name="world_grief_guard_status_restored">Ripristinato (esente per la sessione)</string>
     <string name="world_grief_guard_status_temporary">In quarantena temporanea</string>
+    <string name="world_grief_guard_status_watchlisted">Salvato nel controllo</string>
     <string name="world_grief_guard_tray_title">GriefGuard e quarantena</string>
     <string name="world_highlight_transparent_summary">Colora in rosso traslucido le facce invisibili e semitrasparenti di prim e mesh</string>
     <string name="world_highlight_transparent_title">Evidenzia trasparenti</string>

@@ -34,8 +34,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.core.lsl.LslPreprocessorConfig
 import app.linkpoint.core.lsl.LslPreprocessorResult
+import app.linkpoint.core.script.ScriptEditorTypography
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -325,13 +327,18 @@ fun LslPreprocessedPreviewPane(
     result: LslPreprocessorResult?,
     isRunning: Boolean,
     lslTransformation: LslSyntaxTransformation,
+    editorFontSizeSp: Int = ScriptEditorTypography.DEFAULT_FONT_SIZE_SP,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val clampedFontSizeSp = ScriptEditorTypography.clampFontSizeSp(editorFontSizeSp)
     val editorCodeStyle = MaterialTheme.typography.bodySmall.copy(
         fontFamily = LocalLinkpointLook.current.monoFontFamily,
+        fontSize = clampedFontSizeSp.sp,
+        lineHeight = ScriptEditorTypography.lineHeightSpFor(clampedFontSizeSp).sp,
     )
+    val gutterWidth = ScriptEditorTypography.lineNumberGutterWidthDp(clampedFontSizeSp).dp
 
     Column(
         modifier = Modifier
@@ -384,7 +391,7 @@ fun LslPreprocessedPreviewPane(
                             color = lp.mutedOnSurface,
                         ),
                         modifier = Modifier
-                            .width(44.dp)
+                            .width(gutterWidth)
                             .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                     )
                     ThemedVerticalDivider(

@@ -161,7 +161,7 @@ internal class DirectDeliverySessionDelegate(
         )
 
         inv = fetchAndVerifyFolderLoaded(stockFolder.id)
-        val verifiedStockCount = inv.items[stockFolder.id].orEmpty().size
+        val verifiedStockCount = countNonLinkItems(inv, stockFolder.id)
 
         val updated = client.updateListing(
             listingId = listingId,
@@ -175,7 +175,23 @@ internal class DirectDeliverySessionDelegate(
         return resolved
     }
 
-    private suspend fun fetchAndVerifyFolderLoaded(folderId: UUID): InventoryState {
+    private fun countNonLinkItems(inv: InventoryState, folderId: UUID): Int = inv.items[folderId].orEmpty().count { !it.isLink }
+
+    private suspend fun ensureFolderLoaded(
+        folderId: UUID,
+        operation: String,
+    ): InventoryState {
+        val current = inventoryState()
+        if (folderId in current.loaded) {
+            return current
+        }
+        return fetchAndVerifyFolderLoaded(folderId, operation)
+    }
+
+    private suspend fun fetchAndVerifyFolderLoaded(
+        folderId: UUID,
+        operation: String = "Marketplace stock sync",
+    ): InventoryState {
         try {
             fetchInventoryFolder(folderId, true)
         } catch (e: CancellationException) {
@@ -183,7 +199,7 @@ internal class DirectDeliverySessionDelegate(
         } catch (e: Exception) {
             throw DirectDeliveryHttpException(
                 statusCode = 0,
-                message = "Failed to fetch inventory folder $folderId before Marketplace stock sync: ${e.message}",
+                message = "Failed to fetch inventory folder $folderId before $operation: ${e.message}",
                 cause = e,
                 error = DirectDeliveryError.StockFolderFetchFailed,
             )
@@ -220,7 +236,7 @@ internal class DirectDeliverySessionDelegate(
         title: String? = null,
     ): MarketplaceListing {
         val client = requireClient()
-        val inv = inventoryState()
+        var inv = ensureFolderLoaded(listingFolderId, "Marketplace listing creation")
         val listingFolder = inv.folders[listingFolderId]
         val resolvedTitle = title?.trim()?.takeIf { it.isNotEmpty() }
             ?: listingFolder?.name?.trim()?.takeIf { it.isNotEmpty() }
@@ -229,13 +245,17 @@ internal class DirectDeliverySessionDelegate(
             children.firstOrNull { it.typeDefault == ViewerSession.FT_MARKETPLACE_VERSION }?.id
                 ?: children.firstOrNull { it.typeDefault == -1 }?.id
         }
+        if (resolvedVersionFolderId != null && resolvedVersionFolderId != listingFolderId) {
+            inv = ensureFolderLoaded(resolvedVersionFolderId, "Marketplace listing creation")
+        }
         val stockFolder = resolvedVersionFolderId?.let { versionId ->
             inv.folders.values.firstOrNull {
                 it.parentId == versionId && it.typeDefault == ViewerSession.FT_MARKETPLACE_STOCK
             }
         }
         val stockCount = stockFolder?.let { sf ->
-            if (sf.id in inv.loaded) inv.items[sf.id].orEmpty().count { !it.isLink } else null
+            inv = ensureFolderLoaded(sf.id, "Marketplace listing creation")
+            countNonLinkItems(inv, sf.id)
         }
         val created = client.createListing(
             listingFolderId = listingFolderId,

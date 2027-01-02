@@ -108,8 +108,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
- * Behavioral Robolectric Compose UI tests for Avatar Poser Studio `.anim` publishing, local
- * `.anim` export gating, fee quote confirmation, and camera-permission-declined fallback.
+ * Behavioral Robolectric Compose UI tests for Avatar Poser Studio `.anim` publishing, local `.anim` export gating, fee quote confirmation, and camera-permission-declined fallback.
  */
 @RunWith(RobolectricTestRunner::class)
 class PoserDrawerPublishAndCaptureComposeRobolectricTest {

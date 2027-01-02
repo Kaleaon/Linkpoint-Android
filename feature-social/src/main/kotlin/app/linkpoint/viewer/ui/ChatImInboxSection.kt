@@ -281,6 +281,8 @@ fun ChatImInboxSection(
             ThemedButton(
                 onClick = onComposeNewMessage,
                 variant = ThemedButtonVariant.TONAL,
+                // ui-audio-quiet: opens new IM modal sheet which emits DRAWER_OPEN
+                playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics { contentDescription = newMessageCd }
@@ -911,6 +913,7 @@ private fun ImInboxThreadRowCard(
                                     onRequestSnooze()
                                 }
                             },
+                            playInteractionSound = snooze != null,
                             sound = if (snooze != null) UiInteractionSound.TOGGLE_OFF else UiInteractionSound.BUTTON_TAP,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
