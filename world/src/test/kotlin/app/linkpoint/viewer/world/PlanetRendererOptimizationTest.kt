@@ -534,4 +534,42 @@ class PlanetRendererOptimizationTest {
             uploadExecutor.shutdownNow()
         }
     }
+
+    @Test
+    fun `PlanetRenderer propagates spatialUpscalingActive and suppresses FXAA and temporal dithering`() {
+        val standardProfile = PlanetRendererConfig.resolveRenderProfile(DeviceTier.STANDARD)
+        assertTrue(standardProfile.resolutionProfile.spatialUpscalingActive)
+        assertFalse(
+            "PlanetRenderProfile must disable temporal dithering when spatial upscaling is active",
+            standardProfile.temporalDitheringEnabled,
+        )
+
+        val midSettings = PlanetRenderSettings.fromPreset(GraphicsPreset.MID)
+        val resProfile = PlanetRendererConfig.resolveDynamicResolutionProfile(
+            settings = midSettings,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertTrue(resProfile.spatialUpscalingActive)
+        val qualityPost = PlanetRendererConfig.resolveQualityPostOptions(
+            settings = midSettings,
+            dynamicResolutionActive = resProfile.enabled,
+            fsrUpscalingActive = resProfile.spatialUpscalingActive,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse("PlanetRenderer must suppress FXAA when spatial upscaling is active", qualityPost.fxaaEnabled)
+
+        val source = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/PlanetRenderer.kt")
+        assertTrue(
+            "PlanetRenderer must propagate resProfile.spatialUpscalingActive",
+            source.contains("val spatialUpscalingActive = resProfile.spatialUpscalingActive"),
+        )
+        assertFalse(
+            "PlanetRenderer must not hardcode fsrUpscalingActive = false in syncViewQuality",
+            source.contains("fsrUpscalingActive = false,"),
+        )
+        assertTrue(
+            "PlanetRenderer must apply shared upscalingQuality",
+            source.contains("dynResOptions.quality = resProfile.upscalingQuality.toFilamentViewQualityLevel()"),
+        )
+    }
 }

@@ -1149,6 +1149,10 @@ internal class WorldRendererEnvironmentDelegate(
                 bloomAnamorphism = grade.bloomAnamorphism,
                 bloomLensFlare = grade.bloomLensFlare,
                 visualComfort = effectiveVisualComfortSettings(),
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                dynamicResolutionActive = appliedDynamicResolutionEnabled,
+                dynamicResolutionMinScale = appliedDynamicResolutionMinScale,
             )
             val telemetry = displayPowerMonitor.telemetry.value
             val powerState = telemetry.powerState
@@ -1171,6 +1175,7 @@ internal class WorldRendererEnvironmentDelegate(
                 colorGradingTemporalDitheringEnabled = colorGradingProfile.temporalDitheringEnabled,
                 cubemapCaptureActive = cubemapCaptureActive,
                 sharedViewDithering = sharedViewDithering,
+                spatialUpscalingActive = appliedDynamicResolutionFsrActive,
             )
             val qualityRequiresPost = WorldRenderOptimization.resolveQualityPostOptions(
                 antiAliasingMode = antiAliasingMode,
@@ -1180,6 +1185,8 @@ internal class WorldRendererEnvironmentDelegate(
                 postProcessingActive = postProcessingSupported,
                 batterySaverEnabled = powerPolicy.batterySaverEnabled,
                 thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
+                dynamicResolutionActive = appliedDynamicResolutionEnabled,
+                fsrUpscalingActive = appliedDynamicResolutionFsrActive,
                 deviceTier = deviceTier,
                 gpuOverloaded = powerPolicy.gpuOverloaded,
                 fxaaSupported = postProcessingSupported,
@@ -1525,6 +1532,7 @@ internal class WorldRendererEnvironmentDelegate(
                 colorGradingTemporalDitheringEnabled = appliedColorGradingProfile?.temporalDitheringEnabled ?: true,
                 cubemapCaptureActive = cubemapCaptureActive,
                 sharedViewDithering = viewBufferDitheringBaseline.dithering,
+                spatialUpscalingActive = appliedDynamicResolutionFsrActive,
             )
             val splitWipeTemporalSuspended = lookCompareDelegate.isSplitWipeTemporalSuspended
             if (
