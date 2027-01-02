@@ -35,6 +35,25 @@ internal class LegacyBakeCache {
     val bakedTextures = ConcurrentHashMap<Int, UUID>()
     val bakeCacheHashes = ConcurrentHashMap<Int, UUID>()
     private val localBakedRgba = LinkedHashMap<UUID, TextureData>(16, 0.75f, true)
+    private val pendingEvictions = ArrayList<UUID>()
+
+    @Volatile
+    internal var onLocalBakedEvicted: ((UUID) -> Unit)? = null
+
+    private fun notifyEvicted(evictedIds: List<UUID>) {
+        if (evictedIds.isEmpty()) return
+        val listener = onLocalBakedEvicted ?: return
+        for (id in evictedIds) {
+            listener(id)
+        }
+    }
+
+    private fun drainPendingEvictionsLocked(): List<UUID> {
+        if (pendingEvictions.isEmpty()) return emptyList()
+        val drained = ArrayList(pendingEvictions)
+        pendingEvictions.clear()
+        return drained
+    }
 
     internal fun currentRegionGeneration(): Long = synchronized(lock) { regionGeneration }
 
@@ -55,21 +74,29 @@ internal class LegacyBakeCache {
     /** Seed or replace a locally cached baked RGBA texture for [assetId] under [lock]. */
     internal fun putLocalBakedRgbaLocked(assetId: UUID, bakedRgba: BakedRgbaBuffer, replacedAssetId: UUID? = null) {
         if (replacedAssetId != null && replacedAssetId != assetId && replacedAssetId !in bakedTextures.values) {
-            val _ = localBakedRgba.remove(replacedAssetId)
+            if (localBakedRgba.remove(replacedAssetId) != null) {
+                val _ = pendingEvictions.add(replacedAssetId)
+            }
         }
-        val _ = localBakedRgba.put(assetId, toBottomUpTextureData(bakedRgba))
+        val previous = localBakedRgba.put(assetId, toTopDownTextureData(bakedRgba))
+        if (previous != null) {
+            val _ = pendingEvictions.add(assetId)
+        }
         while (localBakedRgba.size > MAX_LOCAL_BAKED_RGBA_ENTRIES) {
             val oldest = localBakedRgba.entries.iterator()
             if (!oldest.hasNext()) break
-            val _ = oldest.next()
+            val entry = oldest.next()
             oldest.remove()
+            val _ = pendingEvictions.add(entry.key)
         }
     }
 
     /** Evict a locally cached baked RGBA texture if no active baked slot still references it. */
     internal fun evictUnusedLocalBakedRgbaLocked(assetId: UUID?) {
         if (assetId != null && assetId !in bakedTextures.values) {
-            val _ = localBakedRgba.remove(assetId)
+            if (localBakedRgba.remove(assetId) != null) {
+                val _ = pendingEvictions.add(assetId)
+            }
         }
     }
 
@@ -79,7 +106,7 @@ internal class LegacyBakeCache {
      * older region generation can never rewind the active epoch.
      */
     internal fun invalidate(targetRegionGeneration: Long) {
-        synchronized(lock) {
+        val evictedIds = synchronized(lock) {
             if (targetRegionGeneration > regionGeneration) {
                 regionGeneration = targetRegionGeneration
             }
@@ -87,8 +114,14 @@ internal class LegacyBakeCache {
             hasCommittedBake = false
             bakedTextures.clear()
             bakeCacheHashes.clear()
+            val cleared = ArrayList<UUID>(localBakedRgba.size + pendingEvictions.size)
+            val _ = cleared.addAll(pendingEvictions)
+            pendingEvictions.clear()
+            val _ = cleared.addAll(localBakedRgba.keys)
             localBakedRgba.clear()
+            cleared
         }
+        notifyEvicted(evictedIds)
     }
 
     /**
@@ -97,22 +130,32 @@ internal class LegacyBakeCache {
      * [bakeRegionGeneration]. Returns [STALE_EPOCH] if the cache has already advanced past
      * [bakeRegionGeneration].
      */
-    internal fun captureBakeEpoch(bakeRegionGeneration: Long): Long = synchronized(lock) {
-        when {
-            bakeRegionGeneration < regionGeneration -> STALE_EPOCH
+    internal fun captureBakeEpoch(bakeRegionGeneration: Long): Long {
+        var evictedIds: List<UUID> = emptyList()
+        val epoch = synchronized(lock) {
+            when {
+                bakeRegionGeneration < regionGeneration -> STALE_EPOCH
 
-            bakeRegionGeneration > regionGeneration -> {
-                regionGeneration = bakeRegionGeneration
-                cacheEpoch++
-                hasCommittedBake = false
-                bakedTextures.clear()
-                bakeCacheHashes.clear()
-                localBakedRgba.clear()
-                cacheEpoch
+                bakeRegionGeneration > regionGeneration -> {
+                    regionGeneration = bakeRegionGeneration
+                    cacheEpoch++
+                    hasCommittedBake = false
+                    bakedTextures.clear()
+                    bakeCacheHashes.clear()
+                    val cleared = ArrayList<UUID>(localBakedRgba.size + pendingEvictions.size)
+                    val _ = cleared.addAll(pendingEvictions)
+                    pendingEvictions.clear()
+                    val _ = cleared.addAll(localBakedRgba.keys)
+                    localBakedRgba.clear()
+                    evictedIds = cleared
+                    cacheEpoch
+                }
+
+                else -> cacheEpoch
             }
-
-            else -> cacheEpoch
         }
+        notifyEvicted(evictedIds)
+        return epoch
     }
 
     /**
@@ -126,7 +169,7 @@ internal class LegacyBakeCache {
         isSsaEnabled: Boolean,
         authoritativeTe: TextureEntry?,
     ) {
-        synchronized(lock) {
+        val evictedIds = synchronized(lock) {
             if (isSsaEnabled || currentRegionGeneration != regionGeneration) {
                 if (currentRegionGeneration > regionGeneration) {
                     regionGeneration = currentRegionGeneration
@@ -135,10 +178,14 @@ internal class LegacyBakeCache {
                 hasCommittedBake = false
                 bakedTextures.clear()
                 bakeCacheHashes.clear()
+                val cleared = ArrayList<UUID>(localBakedRgba.size + pendingEvictions.size)
+                val _ = cleared.addAll(pendingEvictions)
+                pendingEvictions.clear()
+                val _ = cleared.addAll(localBakedRgba.keys)
                 localBakedRgba.clear()
-                return
+                return@synchronized cleared
             }
-            if (authoritativeTe == null) return
+            if (authoritativeTe == null) return@synchronized emptyList<UUID>()
             val allIndices = HashSet<Int>(bakedTextures.size + bakeCacheHashes.size)
             val _ = allIndices.addAll(bakedTextures.keys)
             val _ = allIndices.addAll(bakeCacheHashes.keys)
@@ -154,7 +201,9 @@ internal class LegacyBakeCache {
                     evictUnusedLocalBakedRgbaLocked(cachedTexId)
                 }
             }
+            drainPendingEvictionsLocked()
         }
+        notifyEvicted(evictedIds)
     }
 
     /**
@@ -166,18 +215,24 @@ internal class LegacyBakeCache {
         expectedRegionGeneration: Long,
         expectedCacheEpoch: Long,
         commit: (bakedTextures: MutableMap<Int, UUID>, bakeCacheHashes: MutableMap<Int, UUID>) -> T,
-    ): T? = synchronized(lock) {
-        if (expectedCacheEpoch == STALE_EPOCH ||
-            regionGeneration != expectedRegionGeneration ||
-            cacheEpoch != expectedCacheEpoch
-        ) {
-            return@synchronized null
+    ): T? {
+        var evictedIds: List<UUID> = emptyList()
+        val result = synchronized(lock) {
+            if (expectedCacheEpoch == STALE_EPOCH ||
+                regionGeneration != expectedRegionGeneration ||
+                cacheEpoch != expectedCacheEpoch
+            ) {
+                return@synchronized null
+            }
+            val committed = commit(bakedTextures, bakeCacheHashes)
+            if (bakedTextures.isNotEmpty() || bakeCacheHashes.isNotEmpty()) {
+                hasCommittedBake = true
+            }
+            evictedIds = drainPendingEvictionsLocked()
+            committed
         }
-        val result = commit(bakedTextures, bakeCacheHashes)
-        if (bakedTextures.isNotEmpty() || bakeCacheHashes.isNotEmpty()) {
-            hasCommittedBake = true
-        }
-        result
+        notifyEvicted(evictedIds)
+        return result
     }
 
     /**
@@ -213,38 +268,31 @@ internal class LegacyBakeCache {
         internal const val STALE_EPOCH: Long = -1L
         internal val MAX_LOCAL_BAKED_RGBA_ENTRIES: Int = BakedTextureLayer.entries.size
 
-        private fun toBottomUpTextureData(baked: BakedRgbaBuffer): TextureData {
+        private fun toTopDownTextureData(baked: BakedRgbaBuffer): TextureData {
             val w = baked.width
             val h = baked.height
-            val rowBytes = w * 4
             val src = baked.rgbaTopDown
-            val bottomUp = ByteArray(rowBytes * h)
+            val byteCount = if (w > 0 && h > 0) minOf(src.size, w * h * 4) else 0
             var hasAlpha = false
             var allZeroAlpha = true
-            for (y in 0 until h) {
-                val srcOffset = y * rowBytes
-                val dstOffset = (h - 1 - y) * rowBytes
-                System.arraycopy(src, srcOffset, bottomUp, dstOffset, rowBytes)
-                var aIdx = dstOffset + 3
-                val rowEnd = dstOffset + rowBytes
-                while (aIdx < rowEnd) {
-                    val a = bottomUp[aIdx].toInt() and 0xFF
-                    if (a != 255) hasAlpha = true
-                    if (a != 0) allZeroAlpha = false
-                    aIdx += 4
-                }
+            var aIdx = 3
+            while (aIdx < byteCount) {
+                val a = src[aIdx].toInt() and 0xFF
+                if (a != 255) hasAlpha = true
+                if (a != 0) allZeroAlpha = false
+                aIdx += 4
             }
             return TextureData(
                 width = w,
                 height = h,
                 hasAlpha = hasAlpha,
-                levels = listOf(bottomUp),
+                levels = listOf(src),
                 isFullyTransparent = hasAlpha && allZeroAlpha,
                 isPreviewMip = false,
                 targetMaxDimension = maxOf(w, h),
                 pixelFormat = TexturePixelFormat.RGBA8,
                 usage = TextureUsage.SRGB_COLOR,
-                isTopDown = false,
+                isTopDown = true,
             )
         }
     }

@@ -290,6 +290,12 @@ internal fun resolveSubViewBarWidthPolicy(
         PanelContentWidthPolicy.READING
     }
 
+    ScreenSubViewRegistry.SCREEN_GESTURES -> if (activeSubView == "editor") {
+        PanelContentWidthPolicy.READING
+    } else {
+        PanelContentWidthPolicy.WIDE_GRID
+    }
+
     else -> PanelContentWidthPolicy.READING
 }
 
@@ -542,6 +548,8 @@ internal fun SubViewBarHost(
 
                             ScreenSubViewRegistry.SCREEN_DESTINATIONS -> "destinations_tab_${entry.id}"
 
+                            ScreenSubViewRegistry.SCREEN_GESTURES -> "gestures_tab_${entry.id}"
+
                             else -> "subview_tab_${screenKey.lowercase()}_${entry.id}"
                         }
                     },
@@ -618,6 +626,7 @@ internal fun resolveSubViewKey(
         "SOUND" -> ScreenSubViewRegistry.SCREEN_SOUND
         "ASSET_BLACKLIST" -> ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST
         "DESTINATIONS" -> ScreenSubViewRegistry.SCREEN_DESTINATIONS
+        "GESTURES" -> ScreenSubViewRegistry.SCREEN_GESTURES
         else -> null
     }
 }

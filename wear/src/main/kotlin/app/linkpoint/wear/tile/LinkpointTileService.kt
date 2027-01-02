@@ -31,6 +31,7 @@ import app.linkpoint.wear.data.WearCommandResult
 import app.linkpoint.wear.data.WearCommandSender
 import app.linkpoint.wear.data.WearPresenceStore
 import app.linkpoint.wear.locale.WearLocaleHelper
+import app.linkpoint.wear.ui.WearChromeStyle
 import app.linkpoint.wear.ui.WearMainActivity
 import app.linkpoint.wear.ui.WearSnapshotFreshness
 import app.linkpoint.wear.ui.WearSnapshotFreshnessTier
@@ -41,6 +42,7 @@ import app.linkpoint.wear.ui.formatWearSnapshotFreshnessCue
 import app.linkpoint.wear.ui.isolateWearDynamicName
 import app.linkpoint.wear.ui.wearProtoLayoutColorScheme
 import com.google.common.util.concurrent.ListenableFuture
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
@@ -74,6 +76,7 @@ internal data class WearTileUiModel(
     @param:StringRes val feedbackMessageRes: Int? = null,
     val feedbackIsError: Boolean = false,
     val paletteKey: String = "",
+    val layoutPackKey: String = "",
     val freshness: WearSnapshotFreshness = WearSnapshotFreshness(
         tier = WearSnapshotFreshnessTier.EMPTY,
         ageMs = 0L,
@@ -113,6 +116,7 @@ internal fun mapWearTileModel(
             feedbackMessageRes = feedbackMessageRes,
             feedbackIsError = feedbackIsError,
             paletteKey = norm.paletteKey,
+            layoutPackKey = norm.layoutPackKey,
             freshness = freshness,
         )
     }
@@ -143,6 +147,7 @@ internal fun mapWearTileModel(
         feedbackMessageRes = feedbackMessageRes,
         feedbackIsError = feedbackIsError,
         paletteKey = norm.paletteKey,
+        layoutPackKey = norm.layoutPackKey,
         freshness = freshness,
     )
 }
@@ -161,8 +166,22 @@ internal fun buildLinkpointTileLayout(
     deviceParameters: DeviceParametersBuilders.DeviceParameters,
 ): LayoutElementBuilders.LayoutElement {
     val palette = WearStatusPalette.resolve(model.paletteKey)
+    val chrome = WearChromeStyle.resolve(model.layoutPackKey, palette)
+    val tileCornerRadius = if (chrome.isRuleRail) {
+        WearSpacingTokens.TileRuleRailCornerRadius
+    } else {
+        WearSpacingTokens.TilePillCornerRadius
+    }
+    val tileCorner = ModifiersBuilders.Corner.Builder()
+        .setRadius(tileCornerRadius)
+        .build()
     val isEmptyState = !model.connected && model.freshness.tier == WearSnapshotFreshnessTier.EMPTY
-    val statusText = context.getString(model.statusLabelRes)
+    val rawStatusText = context.getString(model.statusLabelRes)
+    val statusText = if (chrome.uppercaseTrackedHeaders) {
+        rawStatusText.uppercase(Locale.getDefault())
+    } else {
+        rawStatusText
+    }
     val regionTitle = when {
         model.connected -> model.regionName?.let { isolateWearDynamicName(it) }
             ?: context.getString(R.string.wear_region_unknown)
@@ -266,6 +285,25 @@ internal fun buildLinkpointTileLayout(
                     )
                     .build(),
             )
+            .apply {
+                if (chrome.isRuleRail) {
+                    val _ = addContent(
+                        LayoutElementBuilders.Box.Builder()
+                            .setWidth(WearSpacingTokens.TileRuleRailHairlineWidth)
+                            .setHeight(WearSpacingTokens.TileRuleRailHairlineThickness)
+                            .setModifiers(
+                                ModifiersBuilders.Modifiers.Builder()
+                                    .setBackground(
+                                        ModifiersBuilders.Background.Builder()
+                                            .setColor(ColorBuilders.argb(palette.outlineArgb))
+                                            .build(),
+                                    )
+                                    .build(),
+                            )
+                            .build(),
+                    )
+                }
+            }
             .addContent(
                 text(
                     text = LayoutString(metricsLine),
@@ -287,13 +325,19 @@ internal fun buildLinkpointTileLayout(
                                 .setBackground(
                                     ModifiersBuilders.Background.Builder()
                                         .setColor(ColorBuilders.argb(palette.dangerArgb))
-                                        .setCorner(
-                                            ModifiersBuilders.Corner.Builder()
-                                                .setRadius(WearSpacingTokens.TilePillCornerRadius)
-                                                .build(),
-                                        )
+                                        .setCorner(tileCorner)
                                         .build(),
                                 )
+                                .apply {
+                                    if (chrome.isRuleRail) {
+                                        val _ = setBorder(
+                                            ModifiersBuilders.Border.Builder()
+                                                .setWidth(WearSpacingTokens.TileRuleRailHairlineThickness)
+                                                .setColor(ColorBuilders.argb(palette.outlineArgb))
+                                                .build(),
+                                        )
+                                    }
+                                }
                                 .setPadding(
                                     ModifiersBuilders.Padding.Builder()
                                         .setStart(WearSpacingTokens.TilePillHorizontalPadding)
@@ -347,6 +391,7 @@ internal fun buildLinkpointTileLayout(
                     .build()
                 compactButton(
                     onClick = voiceClickable,
+                    shape = if (chrome.isRuleRail) tileCorner else shapes.full,
                     iconContent = {
                         tileActionIcon(
                             resourceId = TILE_ICON_VOICE_ID,
@@ -375,13 +420,19 @@ internal fun buildLinkpointTileLayout(
                             .setBackground(
                                 ModifiersBuilders.Background.Builder()
                                     .setColor(ColorBuilders.argb(palette.chipDisabledArgb))
-                                    .setCorner(
-                                        ModifiersBuilders.Corner.Builder()
-                                            .setRadius(WearSpacingTokens.TilePillCornerRadius)
-                                            .build(),
-                                    )
+                                    .setCorner(tileCorner)
                                     .build(),
                             )
+                            .apply {
+                                if (chrome.isRuleRail) {
+                                    val _ = setBorder(
+                                        ModifiersBuilders.Border.Builder()
+                                            .setWidth(WearSpacingTokens.TileRuleRailHairlineThickness)
+                                            .setColor(ColorBuilders.argb(palette.outlineArgb))
+                                            .build(),
+                                    )
+                                }
+                            }
                             .setPadding(
                                 ModifiersBuilders.Padding.Builder()
                                     .setStart(WearSpacingTokens.TilePillHorizontalPadding)
@@ -446,6 +497,7 @@ internal fun buildLinkpointTileLayout(
                 .addContent(
                     compactButton(
                         onClick = awayClickable,
+                        shape = if (chrome.isRuleRail) tileCorner else shapes.full,
                         iconContent = {
                             tileActionIcon(
                                 resourceId = TILE_ICON_AWAY_ID,

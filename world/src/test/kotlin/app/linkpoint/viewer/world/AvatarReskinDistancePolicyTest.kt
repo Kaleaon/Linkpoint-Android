@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
@@ -234,5 +235,57 @@ class AvatarReskinDistancePolicyTest {
         assertEquals(72f, filamentConserveSkin.gpuDistanceMeters, 0.001f)
         assertEquals(72f, glesConserveSkin.gpuDistanceMeters, 0.001f)
         assertTrue("CONSERVE GPU skinning stays above shrunk 64m world draw distance", filamentConserveSkin.gpuDistanceMeters > shrunkWorldDrawDist)
+    }
+
+    @Test
+    fun `resolveAvatarSkinDistances applies 0_85f conserve scale for PROTECT_AVATARS with Filament-GLES parity`() {
+        val filamentProtectAvatars = WorldRenderOptimization.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            batterySaverEnabled = false,
+            drawDistanceMeters = 128f,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        val glesProtectAvatars = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            batterySaverEnabled = false,
+            drawDistanceMeters = 128f,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        assertEquals(48f * 0.85f, filamentProtectAvatars.cpuDistanceMeters, 0.001f)
+        assertEquals(96f * 0.85f, filamentProtectAvatars.gpuDistanceMeters, 0.001f)
+        assertEquals(filamentProtectAvatars, glesProtectAvatars)
+
+        for (priority in listOf(GovernorDegradationPriority.BALANCED, GovernorDegradationPriority.PROTECT_WORLD)) {
+            val filamentOther = WorldRenderOptimization.resolveAvatarSkinDistances(
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                batterySaverEnabled = false,
+                drawDistanceMeters = 128f,
+                degradationPriority = priority,
+            )
+            val glesOther = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                batterySaverEnabled = false,
+                drawDistanceMeters = 128f,
+                degradationPriority = priority,
+            )
+            assertEquals(36f, filamentOther.cpuDistanceMeters, 0.001f)
+            assertEquals(72f, filamentOther.gpuDistanceMeters, 0.001f)
+            assertEquals(filamentOther, glesOther)
+        }
+
+        // Battery Saver still stacks on top of PROTECT_AVATARS in CONSERVE.
+        val protectWithBatterySaver = WorldRenderOptimization.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            batterySaverEnabled = true,
+            drawDistanceMeters = 128f,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        assertEquals(48f * 0.85f * 0.65f, protectWithBatterySaver.cpuDistanceMeters, 0.001f)
+        assertEquals(96f * 0.85f * 0.65f, protectWithBatterySaver.gpuDistanceMeters, 0.001f)
     }
 }
