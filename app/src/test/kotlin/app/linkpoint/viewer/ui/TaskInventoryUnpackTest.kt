@@ -258,7 +258,7 @@ class TaskInventoryUnpackTest {
         // permitted; pin the exact combined guard, not just the running half.
         val missingInfoMarkers = listOf(
             "inventory_sheet_unpack_box",
-            "val unpackEnabled = !unpackRunning && caps.canRez",
+            "val unpackEnabled = !uiState.unpackRunning && uiState.itemEligibility?.canRez == true",
             "enabled = unpackEnabled,",
             "onClick = { onUnpackBox(resolved) },",
         ).filterNot { infoSrc.contains(it) }
