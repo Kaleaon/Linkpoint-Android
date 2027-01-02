@@ -40,6 +40,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.land.LandQuotaAlert
+import app.linkpoint.viewer.promoteGriefGuardIncidentToWatchlist
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -286,6 +287,9 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                             onTurnOffPanicShield = { host.setGriefPanicShieldActive(false) },
                             onUndoIncident = { targetId ->
                                 val _ = host.restoreGriefGuardIncident(targetId)
+                            },
+                            onPromoteWatchlist = { incident ->
+                                val _ = host.promoteGriefGuardIncidentToWatchlist(incident)
                             },
                             onDismissBanner = host::dismissGriefGuardBanner,
                         )

@@ -1040,6 +1040,20 @@
     <string name="settings_guest_handoff_unlock_failed">認証に失敗しました。ゲストモードは継続されます。</string>
     <string name="settings_guest_handoff_unlock_prompt_subtitle">本人確認を行ってアカウントの全機能を復元します</string>
     <string name="settings_guest_handoff_unlock_prompt_title">ゲストモードを解除</string>
+    <plurals name="settings_ignored_alerts_count">
+        <item quantity="other">「次回から表示しない」で%1$d件のアラートをミュート中</item>
+    </plurals>
+    <string name="settings_ignored_alerts_empty">「次回から表示しない」でミュート中のアラートはありません。</string>
+    <string name="settings_ignored_alerts_muted_relative">%1$sにミュート</string>
+    <string name="settings_ignored_alerts_muted_today">今日ミュート</string>
+    <string name="settings_ignored_alerts_muted_yesterday">昨日ミュート</string>
+    <string name="settings_ignored_alerts_restore">復元</string>
+    <string name="settings_ignored_alerts_restore_all">すべて復元</string>
+    <string name="settings_ignored_alerts_restore_cd">%1$sを復元</string>
+    <string name="settings_ignored_alerts_safety_note">リージョン再起動の警告と安全確認プロンプトはミュートできません。</string>
+    <string name="settings_ignored_alerts_source_object">オブジェクトアラート</string>
+    <string name="settings_ignored_alerts_source_simulator">シミュレーターアラート</string>
+    <string name="settings_ignored_alerts_title">無視したアラート</string>
     <string name="settings_keyword_alerts_enable_summary">チャットに指定語句が現れたら通知します</string>
     <string name="settings_keyword_alerts_enable_title">キーワード通知を有効にする</string>
     <string name="settings_keyword_alerts_highlight_style_label">強調カラー</string>

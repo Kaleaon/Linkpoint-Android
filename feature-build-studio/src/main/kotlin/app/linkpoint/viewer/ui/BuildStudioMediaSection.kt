@@ -47,6 +47,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveInputActionRow
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnFormRow
 import app.linkpoint.viewer.ui.components.CapabilityTechnicalDetailsDisclosure
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
@@ -695,37 +697,38 @@ private fun BuildStudioMediaGeneralControls(
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(spacing),
-    ) {
-        ThemedTextField(
-            value = widthText,
-            onValueChange = onWidthChange,
-            enabled = authoringEnabled,
-            label = { Text(stringResource(BuildStudioR.string.world_build_studio_media_width_px)) },
-            errorMessage = sizeError,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier
-                .weight(1f)
-                .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
-                .testTag("build_media_width"),
-        )
-        ThemedTextField(
-            value = heightText,
-            onValueChange = onHeightChange,
-            enabled = authoringEnabled,
-            label = { Text(stringResource(BuildStudioR.string.world_build_studio_media_height_px)) },
-            errorMessage = sizeError,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier
-                .weight(1f)
-                .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
-                .testTag("build_media_height"),
-        )
-    }
+    AdaptiveTwoColumnFormRow(
+        horizontalSpacing = spacing,
+        verticalSpacing = spacing,
+        first = { fieldModifier ->
+            ThemedTextField(
+                value = widthText,
+                onValueChange = onWidthChange,
+                enabled = authoringEnabled,
+                label = { Text(stringResource(BuildStudioR.string.world_build_studio_media_width_px)) },
+                errorMessage = sizeError,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = fieldModifier
+                    .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
+                    .testTag("build_media_width"),
+            )
+        },
+        second = { fieldModifier ->
+            ThemedTextField(
+                value = heightText,
+                onValueChange = onHeightChange,
+                enabled = authoringEnabled,
+                label = { Text(stringResource(BuildStudioR.string.world_build_studio_media_height_px)) },
+                errorMessage = sizeError,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = fieldModifier
+                    .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
+                    .testTag("build_media_height"),
+            )
+        },
+    )
 
     val parsedW = widthText.trim().toIntOrNull()
     val parsedH = heightText.trim().toIntOrNull()
@@ -963,35 +966,34 @@ private fun BuildStudioMediaWhitelistAccordion(
                         .testTag("build_media_whitelist_toggle"),
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedTextField(
-                        value = newPattern,
-                        onValueChange = onNewPatternChange,
-                        enabled = authoringEnabled,
-                        label = { Text(stringResource(BuildStudioR.string.world_build_studio_media_whitelist_pattern_label)) },
-                        placeholder = { Text(viewerStringResource("world_build_studio_media_whitelist_pattern_placeholder", "https://example.org/*")) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        modifier = Modifier
-                            .weight(1f)
-                            .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
-                            .testTag("build_media_whitelist_input"),
-                    )
-                    ThemedButton(
-                        enabled = authoringEnabled && newPattern.trim().isNotEmpty(),
-                        variant = ThemedButtonVariant.TONAL,
-                        onClick = onAddPattern,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("build_media_whitelist_add"),
-                    ) {
-                        Text(stringResource(BuildStudioR.string.world_build_studio_media_whitelist_add))
-                    }
-                }
+                AdaptiveInputActionRow(
+                    input = { fieldModifier ->
+                        ThemedTextField(
+                            value = newPattern,
+                            onValueChange = onNewPatternChange,
+                            enabled = authoringEnabled,
+                            label = { Text(stringResource(BuildStudioR.string.world_build_studio_media_whitelist_pattern_label)) },
+                            placeholder = { Text(viewerStringResource("world_build_studio_media_whitelist_pattern_placeholder", "https://example.org/*")) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                            modifier = fieldModifier
+                                .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
+                                .testTag("build_media_whitelist_input"),
+                        )
+                    },
+                    action = { buttonModifier ->
+                        ThemedButton(
+                            enabled = authoringEnabled && newPattern.trim().isNotEmpty(),
+                            variant = ThemedButtonVariant.TONAL,
+                            onClick = onAddPattern,
+                            modifier = buttonModifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("build_media_whitelist_add"),
+                        ) {
+                            Text(stringResource(BuildStudioR.string.world_build_studio_media_whitelist_add))
+                        }
+                    },
+                )
 
                 if (whitelistEntries.isEmpty()) {
                     Text(

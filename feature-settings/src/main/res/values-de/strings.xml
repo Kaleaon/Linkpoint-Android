@@ -1043,6 +1043,21 @@
     <string name="settings_guest_handoff_unlock_failed">Bestätigung fehlgeschlagen. Gastmodus bleibt aktiv.</string>
     <string name="settings_guest_handoff_unlock_prompt_subtitle">Bestätige deine Identität, um den vollen Kontozugriff wiederherzustellen</string>
     <string name="settings_guest_handoff_unlock_prompt_title">Gastmodus entsperren</string>
+    <plurals name="settings_ignored_alerts_count">
+        <item quantity="one">%1$d Warnung mit „Nicht mehr anzeigen“ stummgeschaltet</item>
+        <item quantity="other">%1$d Warnungen mit „Nicht mehr anzeigen“ stummgeschaltet</item>
+    </plurals>
+    <string name="settings_ignored_alerts_empty">Derzeit sind keine Warnungen über „Nicht mehr anzeigen“ stummgeschaltet.</string>
+    <string name="settings_ignored_alerts_muted_relative">Stummgeschaltet %1$s</string>
+    <string name="settings_ignored_alerts_muted_today">Heute stummgeschaltet</string>
+    <string name="settings_ignored_alerts_muted_yesterday">Gestern stummgeschaltet</string>
+    <string name="settings_ignored_alerts_restore">Wiederherstellen</string>
+    <string name="settings_ignored_alerts_restore_all">Alle wiederherstellen</string>
+    <string name="settings_ignored_alerts_restore_cd">%1$s wiederherstellen</string>
+    <string name="settings_ignored_alerts_safety_note">Warnungen zu Regionsneustarts und Sicherheitsabfragen können nie stummgeschaltet werden.</string>
+    <string name="settings_ignored_alerts_source_object">Objekt-Warnung</string>
+    <string name="settings_ignored_alerts_source_simulator">Simulator-Warnung</string>
+    <string name="settings_ignored_alerts_title">Ignorierte Warnungen</string>
     <string name="settings_keyword_alerts_enable_summary">Benachrichtigen, wenn eigene Wörter im Chat erscheinen</string>
     <string name="settings_keyword_alerts_enable_title">Schlüsselwort-Benachrichtigungen aktivieren</string>
     <string name="settings_keyword_alerts_highlight_style_label">Hervorhebungsfarbe</string>
