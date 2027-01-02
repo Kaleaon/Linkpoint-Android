@@ -817,12 +817,14 @@ fun WorldQuickSoundboardStripHost(
     barMinHeight: Dp = HUD_MIN_TOUCH_TARGET,
     recessed: Boolean = false,
     suppressed: Boolean = false,
+    playGestureAction: (ActiveGesture) -> Unit = { host.session.playGesture(it) },
 ) {
     if (suppressed) return
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
     val gesturesEnabled by host.gesturesEnabled.collectAsStateWithLifecycle()
     val revision by host.gestureSoundboardStore.revision.collectAsStateWithLifecycle()
     val accountScope = host.activeAccountKey()
+    val actionDispatcher = rememberWorldActionResultDispatcher()
     val soundboardState by produceState(
         initialValue = GestureSoundboardState(),
         key1 = accountScope,
@@ -852,15 +854,12 @@ fun WorldQuickSoundboardStripHost(
         gestures = pinnedOrRecent,
         soundboardState = soundboardState,
         onPlayActive = { gesture ->
-            val _ = runCatching { host.session.playGesture(gesture) }
-            val usedAtMs = System.currentTimeMillis()
-            host.scope.launch(GestureSoundboardIo.dispatcher) {
-                val _ = host.gestureSoundboardStore.recordUsage(
-                    accountScope = accountScope,
-                    gestureId = gesture.itemId,
-                    usedAtMs = usedAtMs,
-                )
-            }
+            actionDispatcher.dispatchPlayGesture(
+                host = host,
+                gesture = gesture,
+                accountScope = accountScope,
+                playAction = playGestureAction,
+            )
         },
         onHide = {
             host.scope.launch(GestureSoundboardIo.dispatcher) {

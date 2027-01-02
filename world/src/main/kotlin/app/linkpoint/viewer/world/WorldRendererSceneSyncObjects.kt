@@ -254,6 +254,7 @@ private fun WorldRendererSceneSyncDelegate.prepareSyncObjectsFrame(
                 isolatedLocalId = filter.isolatedLocalId,
                 selfLocalId = ownLocalId,
                 ownAvatarId = me,
+                avatarOverrides = avatarRenderer.avatarOverrides,
             ),
             worldDrawDistanceMeters = drawDist,
         )

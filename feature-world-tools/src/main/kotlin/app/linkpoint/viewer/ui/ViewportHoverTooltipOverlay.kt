@@ -36,6 +36,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.theme.CardStyle
@@ -365,6 +366,8 @@ fun ViewportHoverTooltipOverlay(
                 accentColor = frameStyle.cornerFrameAccentColor,
                 borderWidthPx = borderWidth.coerceAtLeast(1.dp.toPx()),
                 reusablePath = cornerFramePath,
+                chamferMode = frameStyle.chamferMode,
+                layoutDirection = layoutDirection,
             )
         }
         drawText(
@@ -468,6 +471,108 @@ private fun DrawScope.drawTooltipRoundedBevelHighlights(
     }
 }
 
+/**
+ * Emits zero-allocation line segments for [SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS] on hover
+ * tooltips, drawing diagonal chamfers and ticks only on corners cut by [chamferMode] and
+ * [layoutDirection] while skipping uncut flat corners to match `Modifier.cyberpunkCornerTicks`.
+ */
+inline fun forEachTooltipCyberpunkCornerTickSegment(
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    cornerSizePx: Float,
+    minCutPx: Float,
+    armLengthPx: Float,
+    strokeWidthPx: Float,
+    chamferMode: ChamferMode = ChamferMode.ASYMMETRIC_TWO_CORNER,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    onSegment: (startX: Float, startY: Float, endX: Float, endY: Float) -> Unit,
+) {
+    if (width <= 2f || height <= 2f || chamferMode == ChamferMode.NONE) return
+    val right = left + width
+    val bottom = top + height
+    val minDim = minOf(width, height)
+    val maxCut = minDim * 0.25f
+    val cut = cornerSizePx.coerceIn(minOf(minCutPx.coerceAtLeast(0f), maxCut), maxCut)
+    if (cut <= 0f) return
+    val arm = armLengthPx.coerceAtLeast(0f).coerceAtMost(minDim * 0.25f)
+    val tickHalf = strokeWidthPx.coerceAtLeast(1f) * 0.5f
+    val isRtl = layoutDirection == LayoutDirection.Rtl
+    val cutTopLeft = when (chamferMode) {
+        ChamferMode.SYMMETRIC_FOUR_CORNER -> true
+        ChamferMode.ASYMMETRIC_TWO_CORNER -> isRtl
+        ChamferMode.NONE -> false
+    }
+    val cutTopRight = when (chamferMode) {
+        ChamferMode.SYMMETRIC_FOUR_CORNER -> true
+        ChamferMode.ASYMMETRIC_TWO_CORNER -> !isRtl
+        ChamferMode.NONE -> false
+    }
+    val cutBottomLeft = when (chamferMode) {
+        ChamferMode.SYMMETRIC_FOUR_CORNER -> true
+        ChamferMode.ASYMMETRIC_TWO_CORNER -> !isRtl
+        ChamferMode.NONE -> false
+    }
+    val cutBottomRight = when (chamferMode) {
+        ChamferMode.SYMMETRIC_FOUR_CORNER -> true
+        ChamferMode.ASYMMETRIC_TWO_CORNER -> isRtl
+        ChamferMode.NONE -> false
+    }
+    if (cutTopLeft) {
+        onSegment(left + tickHalf, top + cut, left + cut, top + tickHalf)
+        onSegment(left + cut, top + tickHalf, left + cut + arm, top + tickHalf)
+        onSegment(left + tickHalf, top + cut, left + tickHalf, top + cut + arm)
+    }
+    if (cutTopRight) {
+        onSegment(right - cut, top + tickHalf, right - tickHalf, top + cut)
+        onSegment(right - cut - arm, top + tickHalf, right - cut, top + tickHalf)
+        onSegment(right - tickHalf, top + cut, right - tickHalf, top + cut + arm)
+    }
+    if (cutBottomLeft) {
+        onSegment(left + tickHalf, bottom - cut, left + cut, bottom - tickHalf)
+        onSegment(left + cut, bottom - tickHalf, left + cut + arm, bottom - tickHalf)
+        onSegment(left + tickHalf, bottom - cut - arm, left + tickHalf, bottom - cut)
+    }
+    if (cutBottomRight) {
+        onSegment(right - cut, bottom - tickHalf, right - tickHalf, bottom - cut)
+        onSegment(right - cut - arm, bottom - tickHalf, right - cut, bottom - tickHalf)
+        onSegment(right - tickHalf, bottom - cut - arm, right - tickHalf, bottom - cut)
+    }
+}
+
+/**
+ * Pure, JVM-testable line segment list matching [SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS]
+ * inside [drawTooltipSurfaceCornerFrame].
+ */
+fun resolveTooltipCyberpunkCornerTickSegments(
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    cornerSizePx: Float,
+    minCutPx: Float = 2f,
+    armLengthPx: Float = 6f,
+    strokeWidthPx: Float = 1.5f,
+    chamferMode: ChamferMode = ChamferMode.ASYMMETRIC_TWO_CORNER,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+): List<Pair<Offset, Offset>> = buildList(12) {
+    forEachTooltipCyberpunkCornerTickSegment(
+        left = left,
+        top = top,
+        width = width,
+        height = height,
+        cornerSizePx = cornerSizePx,
+        minCutPx = minCutPx,
+        armLengthPx = armLengthPx,
+        strokeWidthPx = strokeWidthPx,
+        chamferMode = chamferMode,
+        layoutDirection = layoutDirection,
+    ) { startX, startY, endX, endY ->
+        val _ = add(Offset(startX, startY) to Offset(endX, endY))
+    }
+}
+
 private fun DrawScope.drawTooltipSurfaceCornerFrame(
     surfaceCornerFrame: SurfaceCornerFrame,
     left: Float,
@@ -479,6 +584,8 @@ private fun DrawScope.drawTooltipSurfaceCornerFrame(
     accentColor: Color,
     borderWidthPx: Float,
     reusablePath: Path,
+    chamferMode: ChamferMode = ChamferMode.SYMMETRIC_FOUR_CORNER,
+    layoutDirection: LayoutDirection = this.layoutDirection,
 ) {
     if (width <= 2f || height <= 2f) return
     val resolvedAccent = if (accentColor != Color.Unspecified) accentColor else borderColor
@@ -521,26 +628,21 @@ private fun DrawScope.drawTooltipSurfaceCornerFrame(
         }
 
         SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> {
-            val cut = cornerSizePx.coerceIn(2.dp.toPx(), minDim * 0.25f)
-            val arm = 6.dp.toPx().coerceAtMost(minDim * 0.25f)
             val tickSw = maxOf(sw, 1.5.dp.toPx())
-            val tickHalf = tickSw * 0.5f
-            // Top-left chamfer + ticks
-            drawLine(resolvedAccent, Offset(left + tickHalf, top + cut), Offset(left + cut, top + tickHalf), tickSw)
-            drawLine(resolvedAccent, Offset(left + cut, top + tickHalf), Offset(left + cut + arm, top + tickHalf), tickSw)
-            drawLine(resolvedAccent, Offset(left + tickHalf, top + cut), Offset(left + tickHalf, top + cut + arm), tickSw)
-            // Top-right chamfer + ticks
-            drawLine(resolvedAccent, Offset(right - cut, top + tickHalf), Offset(right - tickHalf, top + cut), tickSw)
-            drawLine(resolvedAccent, Offset(right - cut - arm, top + tickHalf), Offset(right - cut, top + tickHalf), tickSw)
-            drawLine(resolvedAccent, Offset(right - tickHalf, top + cut), Offset(right - tickHalf, top + cut + arm), tickSw)
-            // Bottom-left chamfer + ticks
-            drawLine(resolvedAccent, Offset(left + tickHalf, bottom - cut), Offset(left + cut, bottom - tickHalf), tickSw)
-            drawLine(resolvedAccent, Offset(left + cut, bottom - tickHalf), Offset(left + cut + arm, bottom - tickHalf), tickSw)
-            drawLine(resolvedAccent, Offset(left + tickHalf, bottom - cut - arm), Offset(left + tickHalf, bottom - cut), tickSw)
-            // Bottom-right chamfer + ticks
-            drawLine(resolvedAccent, Offset(right - cut, bottom - tickHalf), Offset(right - tickHalf, bottom - cut), tickSw)
-            drawLine(resolvedAccent, Offset(right - cut - arm, bottom - tickHalf), Offset(right - cut, bottom - tickHalf), tickSw)
-            drawLine(resolvedAccent, Offset(right - tickHalf, bottom - cut - arm), Offset(right - tickHalf, bottom - cut), tickSw)
+            forEachTooltipCyberpunkCornerTickSegment(
+                left = left,
+                top = top,
+                width = width,
+                height = height,
+                cornerSizePx = cornerSizePx,
+                minCutPx = 2.dp.toPx(),
+                armLengthPx = 6.dp.toPx(),
+                strokeWidthPx = tickSw,
+                chamferMode = chamferMode,
+                layoutDirection = layoutDirection,
+            ) { startX, startY, endX, endY ->
+                drawLine(resolvedAccent, Offset(startX, startY), Offset(endX, endY), tickSw)
+            }
         }
 
         SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> {

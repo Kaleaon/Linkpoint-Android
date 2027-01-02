@@ -17,8 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -82,6 +84,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -208,7 +211,6 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w412dp-h915dp-port")
     fun lcarsCompactBottomBar_assignsBlockColorsByActiveVisibleIndex() {
         val reorderedCompact = listOf(
@@ -392,6 +394,8 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         var focusManager: FocusManager? = null
 
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             focusManager = LocalFocusManager.current
             val m3Layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.M3_EXPRESSIVE }
             LinkpointTheme(palette = Palettes.ALL.first(), layout = m3Layout) {
@@ -529,6 +533,8 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         var focusManager: FocusManager? = null
 
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             focusManager = LocalFocusManager.current
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
                 Box(Modifier.size(width = 360.dp, height = 800.dp)) {
@@ -658,6 +664,8 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         var selected by mutableStateOf(NavDestination.WORLD)
 
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
                     Box(Modifier.size(width = 360.dp, height = 800.dp)) {
@@ -728,6 +736,8 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         var selected by mutableStateOf(NavDestination.WORLD)
 
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             CompositionLocalProvider(LocalCompactNavBarAvailableWidth provides 220.dp) {
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
                     Box(Modifier.size(width = 220.dp, height = 800.dp)) {
@@ -779,6 +789,8 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         var selected by mutableStateOf(NavDestination.WORLD)
 
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
                 Box(Modifier.size(width = 360.dp, height = 800.dp)) {
                     PipBoyConsoleShell(
