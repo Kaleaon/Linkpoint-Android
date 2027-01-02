@@ -35,7 +35,6 @@ import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.core.voice.VoiceSessionState
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -50,6 +49,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -280,7 +280,7 @@ class VoiceParticipantMixerRowResidentActionsRobolectricTest {
     fun hideNames_masksOverflowContentDescription() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val speakerId = UUID.fromString("00000000-0000-0000-0000-000000000105")
-        val anonymousLabel = app.getString(R.string.system_dialog_anonymous_resident)
+        val anonymousLabel = app.getString(UiComponentsR.string.system_dialog_anonymous_resident)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("linkpoint")) {

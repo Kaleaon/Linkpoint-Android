@@ -128,6 +128,7 @@ fun resolveThemedSurfaceBackdropPolicy(
             isLight = isLightBackdrop,
             refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
             minTextContrast = minTextContrast,
+            accent = colorScheme.primary,
         )
         ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.outlineVariant,
@@ -136,6 +137,7 @@ fun resolveThemedSurfaceBackdropPolicy(
                 highlight = highlight,
                 isLight = isLightBackdrop,
                 refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                accent = colorScheme.primary,
             ),
             minRatio = minChromeContrast,
         )
