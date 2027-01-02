@@ -2262,6 +2262,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         roborazzi_job = self._jobs["app-roborazzi"]
         self.assertEqual(roborazzi_job.get("needs"), ["detect-changes", "lib-compile-debug", "app-compile-debug"])
         self.assertEqual(roborazzi_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
+        self.assertEqual(roborazzi_job.get("timeout-minutes"), 45)
         roborazzi_steps = roborazzi_job["steps"]
         roborazzi_by_id = {
             s.get("id"): (idx, s) for idx, s in enumerate(roborazzi_steps) if isinstance(s, dict) and s.get("id")
@@ -2271,10 +2272,14 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         roborazzi_run = str(roborazzi_step.get("run") or "")
         self.assertIn(":app:verifyRoborazziDebug", roborazzi_run)
         self.assertIn("-Plinkpoint.roborazziOnly=true", roborazzi_run)
+        self.assertIn("-Plinkpoint.unitTestTimeoutMinutes=35", roborazzi_run)
         self.assertNotIn("-Plinkpoint.excludeRoborazzi=true", roborazzi_run)
         self.assertIn("--dependency-verification=strict", roborazzi_run)
         self.assertIn("--continue", roborazzi_run)
         self.assertNotIn(":app:lintDebug", roborazzi_run)
+        _, roborazzi_restore_config_step = roborazzi_by_id["restore-config-cache"]
+        roborazzi_restore_task_signature = str(roborazzi_restore_config_step.get("with", {}).get("task-signature") or "")
+        self.assertIn("-Plinkpoint.unitTestTimeoutMinutes=35", roborazzi_restore_task_signature)
 
         roborazzi_junit_steps = [
             s for s in roborazzi_steps if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
@@ -7354,6 +7359,10 @@ fi
             "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}",
         )
 
+        expected_force_guard = (
+            "(steps.restore-lint-build-cache.outputs.cache-hit != 'true' || "
+            "inputs.force_refresh == true)"
+        )
         for job_id, expected_scope in (
             ("warm-app-lint-debug", "app-lint-debug"),
             ("warm-lib-lint-debug", "lib-lint-debug"),
@@ -7371,6 +7380,34 @@ fi
                 gradle_run = str(gradle_steps[0].get("run") or "")
                 self.assertIn("--dependency-verification=strict", gradle_run)
                 self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
+
+                package_steps = [
+                    s for s in steps if isinstance(s, dict) and s.get("id") == "package-lint-build-cache-delta"
+                ]
+                self.assertEqual(len(package_steps), 1)
+                package_if = str(package_steps[0].get("if") or "")
+                self.assertIn(expected_force_guard, package_if)
+                self.assertIn("always()", package_if)
+                self.assertIn("!cancelled()", package_if)
+                self.assertIn("github.ref == 'refs/heads/main'", package_if)
+                self.assertIn("steps.restore-lint-build-cache.outcome == 'success'", package_if)
+                self.assertIn(f"steps.{job_id}-gradle.outcome != 'skipped'", package_if)
+
+                prune_steps = [
+                    s
+                    for s in steps
+                    if isinstance(s, dict)
+                    and "tools/ci/prune_gradle_build_cache.py" in str(s.get("run") or "")
+                ]
+                self.assertEqual(len(prune_steps), 1)
+                prune_if = str(prune_steps[0].get("if") or "")
+                self.assertIn(expected_force_guard, prune_if)
+                self.assertIn("always()", prune_if)
+                self.assertIn("!cancelled()", prune_if)
+                self.assertIn("github.ref == 'refs/heads/main'", prune_if)
+                self.assertIn("steps.restore-lint-build-cache.outcome == 'success'", prune_if)
+                self.assertIn("steps.package-lint-build-cache-delta.outputs.has_entries == 'true'", prune_if)
+
                 save_steps = [
                     s
                     for s in steps
@@ -7379,9 +7416,25 @@ fi
                 ]
                 self.assertEqual(len(save_steps), 1)
                 self.assertIs(save_steps[0].get("continue-on-error"), True)
+                save_if = str(save_steps[0].get("if") or "")
+                self.assertIn(expected_force_guard, save_if)
+                self.assertIn("always()", save_if)
+                self.assertIn("!cancelled()", save_if)
+                self.assertIn("github.ref == 'refs/heads/main'", save_if)
+                self.assertIn("steps.restore-lint-build-cache.outcome == 'success'", save_if)
+                self.assertIn("steps.package-lint-build-cache-delta.outputs.has_entries == 'true'", save_if)
+                save_key = str(save_steps[0]["with"]["key"])
+                self.assertTrue(
+                    save_key.startswith(f"gradle-build-cache-v2-${{{{ runner.os }}}}-{expected_scope}-"),
+                    f"{job_id}: save key must keep canonical prefix, got {save_key!r}",
+                )
                 self.assertEqual(
-                    save_steps[0]["with"]["key"],
-                    f"gradle-build-cache-v2-${{{{ runner.os }}}}-{expected_scope}-${{{{ github.sha }}}}-${{{{ github.run_attempt }}}}",
+                    save_key,
+                    (
+                        f"gradle-build-cache-v2-${{{{ runner.os }}}}-{expected_scope}-"
+                        "${{ github.sha }}-${{ github.run_attempt }}"
+                        "${{ inputs.force_refresh == true && format('-{0}', github.run_id) || '' }}"
+                    ),
                 )
 
         for job_id in DEDICATED_LINT_BUILD_CACHE_WRITERS:

@@ -2087,7 +2087,7 @@ jobs:
         with:
           scope: app-roborazzi
           key-version: v5
-          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true"
+          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.unitTestTimeoutMinutes=35 -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true"
           path: |
             .gradle/configuration-cache
             build-logic/.gradle
@@ -2120,6 +2120,7 @@ jobs:
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:verifyRoborazziDebug \
             -Plinkpoint.roborazziOnly=true \
+            -Plinkpoint.unitTestTimeoutMinutes=35 \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.skipFilamentMaterials=true \

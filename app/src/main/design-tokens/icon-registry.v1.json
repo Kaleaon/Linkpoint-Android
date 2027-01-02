@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/icon-registry-schema.v1.json",
   "schemaVersion": 1,
-  "sourceCommit": "a38cd4d073a87de4a88b343e044216b9b90a38c5",
-  "contentHash": "sha256:066c247b27f9c67ccd220a2923c03f0a3c842c874d353f8768bce8e200c26abd",
-  "sourceContentHash": "sha256:066c247b27f9c67ccd220a2923c03f0a3c842c874d353f8768bce8e200c26abd",
+  "sourceCommit": "2f2c3a3e1fb74545f68d2e238beb7c8efda87193",
+  "contentHash": "sha256:728a2e33cf8561413510ca0fb4379925da11240d64eac8af2630014e8c166fe7",
+  "sourceContentHash": "sha256:728a2e33cf8561413510ca0fb4379925da11240d64eac8af2630014e8c166fe7",
   "metadata": {
     "id": "linkpoint-icon-registry",
     "name": "Linkpoint Canonical Semantic Icon Registry",
@@ -8716,6 +8716,15 @@
       "description": "Picture-in-Picture remote action icon to return the 3D viewport to fullscreen."
     },
     {
+      "resourceName": "ic_qs_pocket_mode",
+      "fileName": "ic_qs_pocket_mode.xml",
+      "semanticRole": "quick_settings",
+      "viewportDp": 24,
+      "tintRole": "fixed_white",
+      "specReference": "docs/icon-registry.v1.json#world.object_3d",
+      "description": "Android Quick Settings tile icon for toggling low-power 3D Pocket Mode."
+    },
+    {
       "resourceName": "ic_qs_presence_away",
       "fileName": "ic_qs_presence_away.xml",
       "semanticRole": "quick_settings",
@@ -8732,6 +8741,15 @@
       "tintRole": "fixed_white",
       "specReference": "docs/icon-registry.v1.json#status.presence_online",
       "description": "Android Quick Settings tile icon indicating Online presence state."
+    },
+    {
+      "resourceName": "ic_qs_privacy_shield",
+      "fileName": "ic_qs_privacy_shield.xml",
+      "semanticRole": "quick_settings",
+      "viewportDp": 24,
+      "tintRole": "fixed_white",
+      "specReference": "docs/icon-registry.v1.json#system.security",
+      "description": "Android Quick Settings tile icon for toggling Privacy Shield protection."
     },
     {
       "resourceName": "ic_qs_voice_mic",
@@ -8761,6 +8779,15 @@
       "description": "Launcher app shortcut icon for switching or viewing the resident account."
     },
     {
+      "resourceName": "ic_shortcut_friends",
+      "fileName": "ic_shortcut_friends.xml",
+      "semanticRole": "shortcut",
+      "viewportDp": 24,
+      "tintRole": "primary",
+      "specReference": "docs/icon-registry.v1.json#nav.friends_groups",
+      "description": "Launcher app shortcut icon for opening the resident friends list."
+    },
+    {
       "resourceName": "ic_shortcut_home",
       "fileName": "ic_shortcut_home.xml",
       "semanticRole": "shortcut",
@@ -8777,6 +8804,24 @@
       "tintRole": "primary",
       "specReference": "docs/icon-registry.v1.json#world.landmark_pin",
       "description": "Launcher app shortcut icon for opening saved landmarks and destinations."
+    },
+    {
+      "resourceName": "ic_shortcut_mic_off",
+      "fileName": "ic_shortcut_mic_off.xml",
+      "semanticRole": "shortcut",
+      "viewportDp": 24,
+      "tintRole": "primary",
+      "specReference": "docs/icon-registry.v1.json#media.voice_mic_off",
+      "description": "Launcher app shortcut icon for muting the resident voice microphone."
+    },
+    {
+      "resourceName": "ic_shortcut_routine",
+      "fileName": "ic_shortcut_routine.xml",
+      "semanticRole": "shortcut",
+      "viewportDp": 24,
+      "tintRole": "primary",
+      "specReference": "docs/icon-registry.v1.json#world.teleport_zap",
+      "description": "Launcher app shortcut icon for triggering a saved resident quick routine."
     },
     {
       "resourceName": "ic_shortcut_upload",
@@ -8802,7 +8847,7 @@
       "semanticRole": "complication",
       "viewportDp": 16,
       "tintRole": "fixed_white",
-      "specReference": "docs/icon-registry.v1.json#comms.chat",
+      "specReference": "docs/icon-registry.v1.json#comms.chat_thread",
       "description": "Monochrome watch face complication glyph for unread Linkpoint instant messages with IM deep-link target."
     },
     {
@@ -8824,6 +8869,15 @@
       "description": "Dedicated Wear OS Tile picker preview asset replacing the reused launcher icon for LinkpointTileService."
     },
     {
+      "resourceName": "ic_wear_tile_action_away",
+      "fileName": "ic_wear_tile_action_away.xml",
+      "semanticRole": "tile",
+      "viewportDp": 20,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#status.presence_away",
+      "description": "Monochrome Wear OS Tile quick-action icon for toggling Away presence status."
+    },
+    {
       "resourceName": "ic_wear_tile_action_voice",
       "fileName": "ic_wear_tile_action_voice.xml",
       "semanticRole": "tile",
@@ -8840,6 +8894,186 @@
       "tintRole": "onSurface",
       "specReference": "docs/icon-registry.v1.json#media.camera",
       "description": "Monochrome Wear OS Tile quick-action icon for capturing a companion snapshot."
+    },
+    {
+      "resourceName": "ic_wear_tile_action_sync",
+      "fileName": "ic_wear_tile_action_sync.xml",
+      "semanticRole": "tile",
+      "viewportDp": 20,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#action.refresh",
+      "description": "Monochrome Wear OS Tile quick-action icon for refreshing companion state from the paired phone."
+    },
+    {
+      "resourceName": "ic_wear_camera",
+      "fileName": "ic_wear_camera.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#media.camera",
+      "description": "Wear OS UI icon for opening companion camera snapshot controls."
+    },
+    {
+      "resourceName": "ic_wear_chat",
+      "fileName": "ic_wear_chat.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#comms.chat_thread",
+      "description": "Wear OS UI icon for opening instant message replies and chat threads."
+    },
+    {
+      "resourceName": "ic_wear_close",
+      "fileName": "ic_wear_close.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#action.close",
+      "description": "Wear OS UI icon for declining an offer or dismissing a prompt."
+    },
+    {
+      "resourceName": "ic_wear_confirm",
+      "fileName": "ic_wear_confirm.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#status.confirm",
+      "description": "Wear OS UI icon for accepting an offer or confirming a companion action."
+    },
+    {
+      "resourceName": "ic_wear_emotes",
+      "fileName": "ic_wear_emotes.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#comms.emoji_gesture",
+      "description": "Wear OS UI icon for triggering resident gestures and emotes."
+    },
+    {
+      "resourceName": "ic_wear_home",
+      "fileName": "ic_wear_home.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#nav.home",
+      "description": "Wear OS UI icon for teleporting to the resident home location."
+    },
+    {
+      "resourceName": "ic_wear_linkpoint",
+      "fileName": "ic_wear_linkpoint.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/linkpoint-logo-spec.md",
+      "description": "Monochrome Wear OS application badge and launcher mark for Linkpoint."
+    },
+    {
+      "resourceName": "ic_wear_offers",
+      "fileName": "ic_wear_offers.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#comms.inbox",
+      "description": "Wear OS UI icon for viewing pending inventory, teleport, and friendship offers."
+    },
+    {
+      "resourceName": "ic_wear_outfits",
+      "fileName": "ic_wear_outfits.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#avatar.outfit",
+      "description": "Wear OS UI icon for browsing and switching saved avatar outfits."
+    },
+    {
+      "resourceName": "ic_wear_presence_away",
+      "fileName": "ic_wear_presence_away.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#status.presence_away",
+      "description": "Wear OS UI icon for toggling Away presence status."
+    },
+    {
+      "resourceName": "ic_wear_presence_busy",
+      "fileName": "ic_wear_presence_busy.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#action.block_ban",
+      "description": "Wear OS UI icon for toggling Busy / Do Not Disturb presence status."
+    },
+    {
+      "resourceName": "ic_wear_radar",
+      "fileName": "ic_wear_radar.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#nav.radar",
+      "description": "Wear OS UI icon for opening the nearby residents radar screen."
+    },
+    {
+      "resourceName": "ic_wear_routines",
+      "fileName": "ic_wear_routines.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#system.effects_sparkle",
+      "description": "Wear OS UI icon for opening quick companion routines."
+    },
+    {
+      "resourceName": "ic_wear_sync",
+      "fileName": "ic_wear_sync.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#action.refresh",
+      "description": "Wear OS UI icon for syncing companion status with the paired phone."
+    },
+    {
+      "resourceName": "ic_wear_voice_mic",
+      "fileName": "ic_wear_voice_mic.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#media.voice_mic",
+      "description": "Wear OS UI icon indicating active companion voice microphone."
+    },
+    {
+      "resourceName": "ic_wear_voice_mic_off",
+      "fileName": "ic_wear_voice_mic_off.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#media.voice_mic_off",
+      "description": "Wear OS UI icon indicating muted companion voice microphone."
+    },
+    {
+      "resourceName": "ic_wear_volume_off",
+      "fileName": "ic_wear_volume_off.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#media.volume_muted",
+      "description": "Wear OS UI icon indicating muted watch audio feedback."
+    },
+    {
+      "resourceName": "ic_wear_volume_on",
+      "fileName": "ic_wear_volume_on.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#media.volume_on",
+      "description": "Wear OS UI icon indicating enabled watch audio feedback."
+    },
+    {
+      "resourceName": "ic_wear_watch",
+      "fileName": "ic_wear_watch.xml",
+      "semanticRole": "wear",
+      "viewportDp": 24,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#system.uptime_session",
+      "description": "Wear OS UI and notification icon for off-wrist auto-away watch status."
     }
   ]
 }

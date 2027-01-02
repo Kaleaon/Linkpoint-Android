@@ -368,8 +368,7 @@ fun AvatarRenderSettingsScreen(
                                     effectiveWorldDrawDistanceMeters = avatarQualityState.effectiveWorldDrawDistanceMeters,
                                     worldDrawDistanceScaledDown = avatarQualityState.worldDrawDistanceScaledDown,
                                     governorBadgeLabel = controlCap.governorBadgeKey?.localizedLabel(),
-                                    pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan,
-                                    pbrMaterialsBadgeKey = controlCap.pbrMaterialsBadgeKey,
+                                    avatarPbrControlState = controlCap.resolveAvatarPbrControlState(avatarPbrMaterialsMode, avatarQuality.secondaryMapsClampedBySafetyCeiling, avatarQualitySafetyCeilingActive),
                                 )
 
                                 ThemedCard(
