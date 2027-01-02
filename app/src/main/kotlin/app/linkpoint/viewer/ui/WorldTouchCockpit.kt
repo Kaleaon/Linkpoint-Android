@@ -146,6 +146,7 @@ data class TouchCockpitDriveState(
     val vehicleCockpitState: VehicleCockpitControlState = VehicleCockpitControlState(),
     val vehicleTelemetry: VehicleTelemetrySnapshot = VehicleTelemetrySnapshot(),
     val regionBorderGuard: RegionBorderGuardState = RegionBorderGuardState.SAFE,
+    val movementPadScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 )
 
 /** Callbacks for touch locomotion and posture actions inside [WorldTouchCockpit]. */
