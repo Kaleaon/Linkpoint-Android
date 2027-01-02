@@ -273,7 +273,11 @@
     <string name="inventory_marketplace_check_invalid_stock_detail">Coloque uma única pasta Stock diretamente na pasta de versão sem subpastas.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Posição inválida da pasta Stock</string>
     <string name="inventory_marketplace_check_loading">Verificando pasta do anúncio…</string>
-    <string name="inventory_marketplace_check_max_depth_detail">Verificação interrompida após %1$d níveis de pastas; reduza o aninhamento.</string>
+    <plurals name="inventory_marketplace_check_max_depth_detail">
+        <item quantity="one">Verificação interrompida após %1$d nível de pastas; reduza o aninhamento.</item>
+        <item quantity="many">Verificação interrompida após %1$d níveis de pastas; reduza o aninhamento.</item>
+        <item quantity="other">Verificação interrompida após %1$d níveis de pastas; reduza o aninhamento.</item>
+    </plurals>
     <string name="inventory_marketplace_check_max_depth_title">Limite de profundidade atingido</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_detail">Itens sem cópia fora da pasta Stock: %1$d (%2$s); coloque dentro da pasta Stock para estoque limitado.</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">Verificação de estoque sem cópia</string>

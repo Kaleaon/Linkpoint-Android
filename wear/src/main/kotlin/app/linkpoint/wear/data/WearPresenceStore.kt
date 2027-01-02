@@ -39,6 +39,7 @@ object WearPresenceDataMapCodec {
         val uiSoundsEnabled = dataMap.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, true)
         val hapticFeedbackEnabled = dataMap.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, true)
         val paletteKey = dataMap.getString(WearPresenceKeys.KEY_PALETTE_KEY).orEmpty().trim()
+        val layoutPackKey = dataMap.getString(WearPresenceKeys.KEY_LAYOUT_PACK_KEY).orEmpty().trim()
         if (!connected) {
             return WearPresenceSnapshot.OFFLINE.copy(
                 updatedAtMs = updatedAtMs.coerceAtLeast(0L),
@@ -46,6 +47,7 @@ object WearPresenceDataMapCodec {
                 uiSoundsEnabled = uiSoundsEnabled,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
                 paletteKey = paletteKey,
+                layoutPackKey = layoutPackKey,
             )
         }
         return WearPresenceSnapshot(
@@ -61,6 +63,7 @@ object WearPresenceDataMapCodec {
             uiSoundsEnabled = uiSoundsEnabled,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
             paletteKey = paletteKey,
+            layoutPackKey = layoutPackKey,
         ).normalized()
     }
 
@@ -478,6 +481,7 @@ object WearPresenceStore {
         val uiSoundsEnabled = prefs.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, true)
         val hapticFeedbackEnabled = prefs.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, true)
         val paletteKey = prefs.getString(WearPresenceKeys.KEY_PALETTE_KEY, "").orEmpty().trim()
+        val layoutPackKey = prefs.getString(WearPresenceKeys.KEY_LAYOUT_PACK_KEY, "").orEmpty().trim()
         val presence = if (!connected) {
             WearPresenceSnapshot.OFFLINE.copy(
                 updatedAtMs = updatedAtMs.coerceAtLeast(0L),
@@ -485,6 +489,7 @@ object WearPresenceStore {
                 uiSoundsEnabled = uiSoundsEnabled,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
                 paletteKey = paletteKey,
+                layoutPackKey = layoutPackKey,
             )
         } else {
             WearPresenceSnapshot(
@@ -500,6 +505,7 @@ object WearPresenceStore {
                 uiSoundsEnabled = uiSoundsEnabled,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
                 paletteKey = paletteKey,
+                layoutPackKey = layoutPackKey,
             ).normalized()
         }
 
@@ -549,6 +555,7 @@ object WearPresenceStore {
                 putBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, snapshot.uiSoundsEnabled)
                 putBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, snapshot.hapticFeedbackEnabled)
                 putString(WearPresenceKeys.KEY_PALETTE_KEY, snapshot.paletteKey)
+                putString(WearPresenceKeys.KEY_LAYOUT_PACK_KEY, snapshot.layoutPackKey)
             }
         }
     }

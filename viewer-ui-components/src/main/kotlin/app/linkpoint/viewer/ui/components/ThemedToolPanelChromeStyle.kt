@@ -17,7 +17,6 @@ import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPack
-import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
@@ -307,6 +306,12 @@ fun panelChromeStyle(
         typography = typography,
         lcarsSweepTitleLetterSpacing = resolved.lcars.sweepTitleLetterSpacing,
     )
+    val subtitleStyle = LookResolver.resolveHeadStyleSubtitleTypography(
+        layout = pack,
+        typography = typography,
+        useEditorialMastheadStyle = true,
+        lcarsSubtitleLetterSpacing = resolved.lcars.headerTitleLetterSpacing,
+    )
     val titleCasing = LookResolver.resolveHeadStyleTitleCasing(pack)
     val formatTitle: (String) -> String = { s -> titleCasing.format(s) }
     val formatSubtitle: (String) -> String = when {
@@ -584,11 +589,7 @@ fun panelChromeStyle(
         titleColor = titleColor,
         formatTitle = formatTitle,
         subtitlePlacement = subtitlePlacement,
-        subtitleStyle = when {
-            look.head == HeadStyle.EDITORIAL -> LayoutPacks.editorialMastheadSubtitleStyle(pack, typography)
-            look.card == CardStyle.CAP -> typography.labelSmall.copy(letterSpacing = resolved.lcars.headerTitleLetterSpacing)
-            else -> typography.labelSmall
-        },
+        subtitleStyle = subtitleStyle,
         subtitleColor = subtitleColor,
         headerSubtitleColor = headerSubtitleColor,
         formatSubtitle = formatSubtitle,

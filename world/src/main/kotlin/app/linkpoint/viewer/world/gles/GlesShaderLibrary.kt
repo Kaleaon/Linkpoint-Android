@@ -99,6 +99,7 @@ object GlesShaderCatalog {
     const val ATTR_JOINTS: Int = 3
     const val ATTR_PARTICLE_PARAMS: Int = 3
     const val ATTR_WEIGHTS: Int = 4
+    const val ATTR_TANGENT: Int = 5
 
     // Uniform Buffer Object binding points for ES 3.0.
     const val UBO_FRAME_BINDING: Int = 0
@@ -141,6 +142,7 @@ object GlesShaderCatalog {
         "aJoints" -> ATTR_JOINTS
         "aParticleParams" -> ATTR_PARTICLE_PARAMS
         "aWeights" -> ATTR_WEIGHTS
+        "aTangent" -> ATTR_TANGENT
         else -> -1
     }
 
@@ -311,6 +313,28 @@ object GlesShaderCatalog {
                 vec3 rawNrm = cross(y, z) * normal.x + cross(z, x) * normal.y + cross(x, y) * normal.z;
                 float transformedLength = length(rawNrm);
                 return transformedLength > 1e-5 ? (rawNrm / transformedLength) : vec3(0.0, 0.0, 1.0);
+            }
+            """,
+        indent,
+    )
+
+    internal fun tangentFrameSnippet(indent: String): String = indentBlock(
+        """
+            mat3 tangentFrame(vec3 N, vec4 tangent, vec2 uvRot) {
+                vec3 T = tangent.xyz - N * dot(tangent.xyz, N);
+                float tLenSq = dot(T, T);
+                float handedness = (tangent.w < 0.0) ? -1.0 : 1.0;
+                if (tLenSq > 1e-8) {
+                    T *= inversesqrt(tLenSq);
+                } else {
+                    vec3 up = abs(N.z) < 0.999 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+                    T = normalize(cross(up, N));
+                    handedness = 1.0;
+                }
+                vec3 B = cross(N, T) * handedness;
+                vec3 rotT = T * uvRot.x + B * uvRot.y;
+                vec3 rotB = -T * uvRot.y + B * uvRot.x;
+                return mat3(rotT, rotB, N);
             }
             """,
         indent,
@@ -655,14 +679,21 @@ object GlesShaderCatalog {
             listOf("aPosition", "aNormal", "aUv")
         }
 
-        GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.PRIM_LIT_EXT, GlesShaderProgramId.PRIM_UNLIT, GlesShaderProgramId.HUD -> {
+        GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.PRIM_LIT_EXT -> {
+            listOf("aPosition", "aNormal", "aUv", "aTangent")
+        }
+
+        GlesShaderProgramId.PRIM_UNLIT, GlesShaderProgramId.HUD -> {
             listOf("aPosition", "aNormal", "aUv")
         }
 
         GlesShaderProgramId.RIGGED_MESH,
         GlesShaderProgramId.RIGGED_MESH_EXT,
-        GlesShaderProgramId.AVATAR_SILHOUETTE,
         -> {
+            listOf("aPosition", "aNormal", "aUv", "aJoints", "aWeights", "aTangent")
+        }
+
+        GlesShaderProgramId.AVATAR_SILHOUETTE -> {
             listOf("aPosition", "aNormal", "aUv", "aJoints", "aWeights")
         }
 
@@ -869,6 +900,8 @@ class GlesProgram(
         private set
     var aWeightsLoc: Int = -1
         private set
+    var aTangentLoc: Int = -1
+        private set
 
     /**
      * Resolve and cache all per-draw uniform and vertex attribute locations once after linking.
@@ -955,6 +988,7 @@ class GlesProgram(
         aUvLoc = attribLookup("aUv")
         aJointsLoc = attribLookup("aJoints")
         aWeightsLoc = attribLookup("aWeights")
+        aTangentLoc = attribLookup("aTangent")
     }
 
     fun use() {
@@ -1048,6 +1082,7 @@ class GlesProgram(
         aUvLoc = -1
         aJointsLoc = -1
         aWeightsLoc = -1
+        aTangentLoc = -1
     }
 }
 

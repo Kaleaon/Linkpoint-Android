@@ -906,13 +906,19 @@
     <string name="uri_group_inspector_title">Gruppeninformationen</string>
     <string name="venue_profile_auto_revert_summary">Stellt Ihre vorherigen Einstellungen beim Verlassen wieder her</string>
     <string name="venue_profile_auto_revert_title">Beim Verlassen der Parzelle automatisch zurücksetzen</string>
-    <string name="venue_profile_avatar_budgets_attachments_cap">%1$d Anh.</string>
+    <plurals name="venue_profile_avatar_budgets_attachments_cap">
+        <item quantity="one">%1$d Anh.</item>
+        <item quantity="other">%1$d Anh.</item>
+    </plurals>
     <string name="venue_profile_avatar_budgets_attachments_unlimited">Unbegrenzte Anh.</string>
     <string name="venue_profile_avatar_budgets_cpu_skinning">CPU-Skin</string>
     <string name="venue_profile_avatar_budgets_default">Auto · Wie Welt</string>
     <string name="venue_profile_avatar_budgets_draw">Sicht %1$d m</string>
     <string name="venue_profile_avatar_budgets_lod">Detail %1$sx</string>
-    <string name="venue_profile_avatar_budgets_non_impostor_cap">Max. %1$d</string>
+    <plurals name="venue_profile_avatar_budgets_non_impostor_cap">
+        <item quantity="one">Max. %1$d</item>
+        <item quantity="other">Max. %1$d</item>
+    </plurals>
     <string name="venue_profile_avatar_budgets_non_impostor_unlimited">Unbegrenzte Avatare</string>
     <string name="venue_profile_avatar_budgets_pbr">Material PBR %1$s</string>
     <string name="venue_profile_avatar_budgets_physics">Physik %1$d%%</string>

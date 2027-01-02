@@ -433,49 +433,7 @@ object QuickPrefsCatalog {
                 options = AvatarPbrMaterialsMode.entries.map { mode ->
                     QuickPrefsChoiceOption(id = mode.key, labelRes = mode.shortLabelRes)
                 },
-                readState = { host ->
-                    val mode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
-                    val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
-                    val controlCap = runtimePolicy.capabilities
-                    val avatarQualityState = rememberAvatarQualityUiState(
-                        host = host,
-                        controlCap = controlCap,
-                        budget = runtimePolicy.governorBudget,
-                    )
-                    val pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan
-                    val pbrSecondaryMapsClamped = !pbrAutoDisabledForVulkan &&
-                        avatarQualityState.resolution.secondaryMapsClampedBySafetyCeiling
-                    val badgeLabel = when {
-                        pbrAutoDisabledForVulkan -> controlCap.pbrMaterialsBadgeKey?.localizedLabel()
-                        pbrSecondaryMapsClamped -> controlCap.sliderGovernorBadgeKey(true)?.localizedLabel()
-                        else -> null
-                    }
-                    val summary = when {
-                        pbrAutoDisabledForVulkan -> stringResource(
-                            R.string.settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2,
-                        )
-
-                        pbrSecondaryMapsClamped -> {
-                            val effectiveReadout = stringResource(
-                                R.string.settings_graphics_slider_effective_value,
-                                stringResource(mode.shortLabelRes),
-                                stringResource(AvatarPbrMaterialsMode.BASE_COLOR_ONLY.shortLabelRes),
-                            )
-                            val ceilingSummary = stringResource(
-                                UiComponentsR.string.settings_graphics_avatar_pbr_mode_summary_ceiling,
-                            )
-                            "$effectiveReadout — $ceilingSummary"
-                        }
-
-                        else -> null
-                    }
-                    QuickPrefsChoiceState(
-                        selectedId = mode.key,
-                        enabled = !pbrAutoDisabledForVulkan,
-                        summary = summary,
-                        badgeLabel = badgeLabel,
-                    )
-                },
+                readState = { host -> readAvatarPbrQuickPrefsChoiceState(host) },
                 writeSelectedId = { host, key ->
                     AvatarPbrMaterialsMode.entries.firstOrNull { it.key == key }
                         ?.let(host::setAvatarPbrMaterialsMode)
@@ -1848,6 +1806,54 @@ internal fun PinnedQuickPrefsSection(
             }
         }
     }
+}
+
+@Composable
+private fun readAvatarPbrQuickPrefsChoiceState(host: ViewerHost): QuickPrefsChoiceState {
+    val mode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
+    val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
+    val controlCap = runtimePolicy.capabilities
+    val avatarQualityState = rememberAvatarQualityUiState(
+        host = host,
+        controlCap = controlCap,
+        budget = runtimePolicy.governorBudget,
+    )
+    val avatarPbrState = controlCap.resolveAvatarPbrControlState(
+        requestedMode = mode,
+        secondaryMapsClampedBySafetyCeiling = avatarQualityState.resolution.secondaryMapsClampedBySafetyCeiling,
+    )
+    val badgeLabel = avatarPbrState.badgeKey?.localizedLabel()
+    val summary = when (avatarPbrState.summaryKey) {
+        AvatarPbrSummaryKey.VULKAN_BELOW_1_2,
+        AvatarPbrSummaryKey.CONSTRAINED_TIER,
+        -> avatarPbrSummaryText(avatarPbrState.summaryKey)
+
+        AvatarPbrSummaryKey.SAFETY_CEILING -> if (avatarPbrState.isSecondaryMapsClamped) {
+            val effectiveReadout = stringResource(
+                R.string.settings_graphics_slider_effective_value,
+                stringResource(mode.shortLabelRes),
+                stringResource(AvatarPbrMaterialsMode.BASE_COLOR_ONLY.shortLabelRes),
+            )
+            val ceilingSummary = avatarPbrSummaryText(AvatarPbrSummaryKey.SAFETY_CEILING)
+            "$effectiveReadout — $ceilingSummary"
+        } else {
+            null
+        }
+
+        AvatarPbrSummaryKey.AVAILABLE -> null
+    }
+    return QuickPrefsChoiceState(
+        selectedId = mode.key,
+        enabled = true,
+        summary = summary,
+        badgeLabel = badgeLabel,
+        isOptionEnabled = { key ->
+            AvatarPbrMaterialsMode.entries
+                .firstOrNull { it.key == key }
+                ?.let(avatarPbrState::isModeEnabled)
+                ?: true
+        },
+    )
 }
 
 private fun snapToStep(

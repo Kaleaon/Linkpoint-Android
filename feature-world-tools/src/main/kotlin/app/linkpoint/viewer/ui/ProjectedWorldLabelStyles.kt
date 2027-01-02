@@ -11,6 +11,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossBase
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
@@ -50,6 +51,8 @@ data class ProjectedWorldLabelFrameStyle(
     val nameplateEnvelope: List<Color> = emptyList(),
     val hoverEnvelope: List<Color> = emptyList(),
     val chamferMode: ChamferMode = ChamferMode.NONE,
+    val surfaceCornerFrame: SurfaceCornerFrame = SurfaceCornerFrame.NONE,
+    val cornerFrameAccentColor: Color = Color.Unspecified,
 )
 
 fun resolveProjectedWorldLabelFrameStyle(
@@ -110,16 +113,31 @@ fun resolveProjectedWorldLabelFrameStyle(
                 glassEnabled = glassEnabled,
                 translucentAlpha = HOVER_TEXT_PILL_ALPHA,
             )
+            val borderBackgrounds = resolveProjectedOverlayBackdropEnvelope(nameplateFill) +
+                resolveProjectedOverlayBackdropEnvelope(hoverFill)
             val borderAlpha = if (effectiveGlassEnabled) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f
             val borderColor = if (look.highContrast || look.hudOverlaySurfaceAlpha >= 1f) {
                 resolveProjectedOverlayBorderColor(
                     rawBorder = extraColors.trackOutline,
-                    backgrounds = resolveProjectedOverlayBackdropEnvelope(nameplateFill) +
-                        resolveProjectedOverlayBackdropEnvelope(hoverFill),
+                    backgrounds = borderBackgrounds,
                     minRatio = look.chromeFloor,
                 ).copy(alpha = borderAlpha)
             } else {
                 extraColors.trackOutline.copy(alpha = borderAlpha)
+            }
+            val surfaceCornerFrame = if (look.toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.ART_DECO_STEPPED_FRAME) {
+                SurfaceCornerFrame.ART_DECO_STEPPED_FRAME
+            } else {
+                SurfaceCornerFrame.NONE
+            }
+            val cornerFrameAccentColor = if (surfaceCornerFrame == SurfaceCornerFrame.ART_DECO_STEPPED_FRAME) {
+                resolveProjectedOverlayBorderColor(
+                    rawBorder = colorScheme.primary,
+                    backgrounds = borderBackgrounds,
+                    minRatio = look.chromeFloor,
+                )
+            } else {
+                Color.Unspecified
             }
             ProjectedWorldLabelFrameStyle(
                 cornerStyle = HudOverlayCornerStyle.SHARP,
@@ -131,6 +149,8 @@ fun resolveProjectedWorldLabelFrameStyle(
                 bubbleCornerDp = 0.dp,
                 nameplateCornerDp = 0.dp,
                 hoverCornerDp = 0.dp,
+                surfaceCornerFrame = surfaceCornerFrame,
+                cornerFrameAccentColor = cornerFrameAccentColor,
             )
         }
 

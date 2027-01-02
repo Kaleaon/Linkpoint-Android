@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -41,6 +42,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -71,14 +73,20 @@ internal fun ResidentStoreGroup.summaryResId(): Int = when (this) {
     ResidentStoreGroup.WORLD_SCRIPTING -> FeatureSettingsR.string.settings_backup_store_world_summary
 }
 
-internal fun formatVaultByteSize(bytes: Long): String {
-    val safe = bytes.coerceAtLeast(0L)
-    return when {
-        safe >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", safe.toDouble() / (1024.0 * 1024.0))
-        safe >= 1024L -> String.format(Locale.US, "%.1f KB", safe.toDouble() / 1024.0)
-        else -> "$safe B"
-    }
-}
+internal fun formatVaultByteSize(
+    bytes: Long,
+    bytesTemplate: String = "%1\$s B",
+    kilobytesTemplate: String = "%1\$s KB",
+    megabytesTemplate: String = "%1\$s MB",
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String = LocaleFormatters.formatByteSize(
+    bytes = bytes,
+    bytesTemplate = bytesTemplate,
+    kilobytesTemplate = kilobytesTemplate,
+    megabytesTemplate = megabytesTemplate,
+    megabytesDecimals = 1,
+    locale = locale,
+)
 
 internal fun formatVaultError(
     ctx: Context,
@@ -206,13 +214,21 @@ fun ExportResidentVaultSheet(
                 }
             }
 
+            val bytesTemplate = stringResource(FeatureSettingsR.string.settings_backup_size_unit_bytes)
+            val kilobytesTemplate = stringResource(FeatureSettingsR.string.settings_backup_size_unit_kb)
+            val megabytesTemplate = stringResource(FeatureSettingsR.string.settings_backup_size_unit_mb)
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
                     ResidentStoreGroup.entries.forEachIndexed { index, group ->
                         if (index > 0) {
                             ThemedHorizontalDivider()
                         }
-                        val sizeText = formatVaultByteSize(storeGroupBytes[group] ?: 0L)
+                        val sizeText = formatVaultByteSize(
+                            bytes = storeGroupBytes[group] ?: 0L,
+                            bytesTemplate = bytesTemplate,
+                            kilobytesTemplate = kilobytesTemplate,
+                            megabytesTemplate = megabytesTemplate,
+                        )
                         val summaryText = "${stringResource(group.summaryResId())} · $sizeText"
                         ThemedCheckboxRow(
                             title = stringResource(group.titleResId()),
@@ -247,8 +263,9 @@ fun ExportResidentVaultSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = stringResource(
-                                    FeatureSettingsR.string.settings_backup_vault_settings_summary,
+                                text = pluralStringResource(
+                                    FeatureSettingsR.plurals.settings_backup_vault_settings_summary,
+                                    SettingsCategory.entries.size,
                                     selectedCategories.size,
                                     SettingsCategory.entries.size,
                                     totalSelectedSettingsEntries,
@@ -593,6 +610,9 @@ fun RestoreResidentVaultSheet(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
                 )
+                val bytesTemplate = stringResource(FeatureSettingsR.string.settings_backup_size_unit_bytes)
+                val kilobytesTemplate = stringResource(FeatureSettingsR.string.settings_backup_size_unit_kb)
+                val megabytesTemplate = stringResource(FeatureSettingsR.string.settings_backup_size_unit_mb)
                 ThemedCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
                         var first = true
@@ -603,10 +623,16 @@ fun RestoreResidentVaultSheet(
                             }
                             first = false
                             val summaryText = "${stringResource(group.summaryResId())} · ${
-                                stringResource(
-                                    FeatureSettingsR.string.settings_backup_vault_file_count_summary,
+                                pluralStringResource(
+                                    FeatureSettingsR.plurals.settings_backup_vault_file_count_summary,
                                     summary.fileCount,
-                                    formatVaultByteSize(summary.totalBytes),
+                                    summary.fileCount,
+                                    formatVaultByteSize(
+                                        bytes = summary.totalBytes,
+                                        bytesTemplate = bytesTemplate,
+                                        kilobytesTemplate = kilobytesTemplate,
+                                        megabytesTemplate = megabytesTemplate,
+                                    ),
                                 )
                             }"
                             ThemedCheckboxRow(

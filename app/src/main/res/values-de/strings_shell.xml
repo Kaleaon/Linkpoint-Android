@@ -133,7 +133,6 @@
     <string name="evidence_locker_captured_label">Aufgenommen</string>
     <string name="evidence_locker_captured_targets_header">Erfasste Ziele (%1$d)</string>
     <string name="evidence_locker_clip_action">Beweis sichern</string>
-    <string name="evidence_locker_clip_to_locker_action">In Beweisarchiv sichern</string>
     <string name="evidence_locker_clipped_chat_header">Gesicherter Chat (%1$d)</string>
     <string name="evidence_locker_delete_cd">Beweis löschen</string>
     <string name="evidence_locker_delete_dossier">Akte löschen</string>
@@ -1185,6 +1184,8 @@
     <string name="shell_subview_cache">Zwischenspeicher</string>
     <string name="shell_subview_destinations_categories">Kategorien</string>
     <string name="shell_subview_destinations_featured">Empfohlen</string>
+    <string name="shell_subview_gestures_editor">Schritt-Editor</string>
+    <string name="shell_subview_gestures_list">Gestenliste</string>
     <string name="shell_subview_world_camera_short">KAM</string>
     <string name="shell_subview_world_graphics_short">GRAF</string>
     <plurals name="shell_tab_unread_count">

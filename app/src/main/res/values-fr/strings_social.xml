@@ -649,7 +649,6 @@
     <string name="social_contacts_add_dialog_title">Ajouter un contact</string>
     <string name="social_contacts_add_error_empty_name">Saisissez un nom de résident.</string>
     <string name="social_contacts_add_error_invalid_uuid">Saisissez un UUID de résident valide.</string>
-    <string name="social_contacts_add_manual_section">Ou saisir les détails du résident</string>
     <string name="social_contacts_add_name_label">Nom du résident</string>
     <string name="social_contacts_add_note_label">Note (facultatif)</string>
     <string name="social_contacts_add_pick_section">Amis et résidents récents</string>

@@ -98,6 +98,7 @@ object WearCompanionTestTags {
     const val SECTION_PRESENCE_VOICE = "wear_section_presence_voice"
     const val SECTION_COMPANION = "wear_section_companion"
     const val SECTION_SAFETY_WATCH = "wear_section_safety_watch"
+    const val RULE_RAIL_HEADER_DIVIDER_PREFIX = "wear_rule_rail_divider_"
     const val CHIP_ICON_PREFIX = "wear_chip_icon_"
 
     const val IM_LIST = "wear_im_list"
@@ -458,7 +459,10 @@ fun WearCompanionScreen(
             null
         }
 
-    LinkpointWearTheme(paletteKey = norm.paletteKey) {
+    LinkpointWearTheme(
+        paletteKey = norm.paletteKey,
+        layoutPackKey = norm.layoutPackKey,
+    ) {
         val palette = LocalWearStatusColors.current
         AppScaffold(
             modifier = modifier.fillMaxSize(),
