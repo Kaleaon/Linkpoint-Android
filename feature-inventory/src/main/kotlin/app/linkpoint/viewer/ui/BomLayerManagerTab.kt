@@ -74,14 +74,13 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.resolveAdaptiveSheetSpec
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -464,7 +463,7 @@ fun BomLayerManagerTab(
                         modifier = buttonModifier.defaultMinSize(minHeight = 48.dp).testTag("bom_rebake_button"),
                     ) {
                         if (isSyncActive) {
-                            CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                            ThemedCircularProgressIndicator(modifier = Modifier.size(16.dp), contentDescription = null)
                             Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                             Text(
                                 stringResource(ViewerResourceBridge.stringResByName("settings_outfit_bom_dialogs_rebaking")),
@@ -513,7 +512,7 @@ fun BomLayerManagerTab(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         modifier = Modifier.linkpointPoliteStatus(syncingWearablesText, mergeDescendants = true),
                     ) {
-                        CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                        ThemedCircularProgressIndicator(modifier = Modifier.size(16.dp), contentDescription = null)
                         Text(syncingWearablesText, style = MaterialTheme.typography.labelMedium)
                     }
                 }
@@ -527,7 +526,7 @@ fun BomLayerManagerTab(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             modifier = Modifier.linkpointPoliteStatus(localizedMessage, mergeDescendants = true),
                         ) {
-                            CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                            ThemedCircularProgressIndicator(modifier = Modifier.size(16.dp), contentDescription = null)
                             Text(localizedMessage, style = MaterialTheme.typography.labelMedium, color = cs.primary)
                         }
                     }

@@ -1537,6 +1537,194 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
             live.run_workload_profile("dense-pbr", invalid_args)
         self.assertIn("--samples must be >= 1", str(ctx.exception))
 
+    def test_run_workload_profile_isolates_per_sample_latency_reports_and_prewarm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report_dir = os.path.join(tmp, "reports")
+            latency_dir = os.path.join(tmp, "latency-reports")
+            # Pre-seed a stale sample-6 directory to verify stale sample cleanup when samples > 1.
+            stale_dir = os.path.join(latency_dir, "sample-6")
+            os.makedirs(stale_dir, exist_ok=True)
+            with open(os.path.join(stale_dir, "stale.json"), "w", encoding="utf-8") as fh:
+                fh.write("{}\n")
+
+            args = live.build_arg_parser().parse_args([
+                "--profile", "sparse-baseline",
+                "--samples", "5",
+                "--report-dir", report_dir,
+                "--latency-report-dir", latency_dir,
+            ])
+            self.assertEqual(args.latency_report_dir, latency_dir)
+
+            sample_latency_dirs = []
+
+            def fake_gradle(*gargs, env=None):
+                if env and "OPENSIM_WORKLOAD_REPORT" in env:
+                    with open(env["OPENSIM_WORKLOAD_REPORT"], "w", encoding="utf-8") as fh:
+                        fh.write('{"profile":"sparse-baseline","totalAsset404Count":0}\n')
+                    lat_dir = env.get("OPENSIM_LATENCY_REPORT_DIR")
+                    sample_latency_dirs.append(lat_dir)
+                    os.makedirs(lat_dir, exist_ok=True)
+                    with open(
+                        os.path.join(lat_dir, "OpenSimWorkloadBenchmarkTest-sparse-baseline.json"),
+                        "w",
+                        encoding="utf-8",
+                    ) as fh:
+                        fh.write(live.json.dumps({
+                            "suite": "OpenSimWorkloadBenchmarkTest",
+                            "testName": "sparse-baseline",
+                            "operations": [{"name": "login", "elapsedMs": 80 + len(sample_latency_dirs)}],
+                        }) + "\n")
+                return 0
+
+            fake_sim = mock.MagicMock()
+            fake_sim.logfile = os.path.join(tmp, "opensim.log")
+            with mock.patch.object(live, "WORK", os.path.join(tmp, "work")), \
+                 mock.patch.object(live, "gradle", side_effect=fake_gradle), \
+                 mock.patch.object(live, "OpenSim", return_value=fake_sim):
+                rc, _, _ = live.run_workload_profile("sparse-baseline", args)
+
+            self.assertEqual(rc, 0)
+            self.assertFalse(os.path.exists(stale_dir))
+            expected_dirs = [
+                os.path.abspath(os.path.join(latency_dir, f"sample-{idx}"))
+                for idx in range(1, 6)
+            ]
+            self.assertEqual(sample_latency_dirs, expected_dirs)
+            for lat_dir in expected_dirs:
+                self.assertTrue(
+                    os.path.isfile(os.path.join(lat_dir, "OpenSimWorkloadBenchmarkTest-sparse-baseline.json"))
+                )
+
+            # Verify PBR pre-warm pass writes outside the measured latency directory.
+            pbr_latency_dir = os.path.join(tmp, "pbr-latency-reports")
+            pbr_args = live.build_arg_parser().parse_args([
+                "--profile", "dense-pbr",
+                "--samples", "3",
+                "--report-dir", report_dir,
+                "--latency-report-dir", pbr_latency_dir,
+            ])
+            prewarm_latency_dirs = []
+            measured_pbr_latency_dirs = []
+
+            def fake_pbr_gradle(*gargs, env=None):
+                if env and env.get("OPENSIM_PBR_PREWARM_ONLY") == "1":
+                    prewarm_latency_dirs.append(env.get("OPENSIM_LATENCY_REPORT_DIR"))
+                elif env and "OPENSIM_WORKLOAD_REPORT" in env:
+                    with open(env["OPENSIM_WORKLOAD_REPORT"], "w", encoding="utf-8") as fh:
+                        fh.write('{"profile":"dense-pbr","totalAsset404Count":0}\n')
+                    measured_pbr_latency_dirs.append(env.get("OPENSIM_LATENCY_REPORT_DIR"))
+                return 0
+
+            with mock.patch.object(live, "WORK", os.path.join(tmp, "work-pbr")), \
+                 mock.patch.object(live, "gradle", side_effect=fake_pbr_gradle), \
+                 mock.patch.object(live, "OpenSim", return_value=fake_sim):
+                rc_pbr, _, _ = live.run_workload_profile("dense-pbr", pbr_args)
+
+            self.assertEqual(rc_pbr, 0)
+            self.assertEqual(len(prewarm_latency_dirs), 1)
+            self.assertIsNotNone(prewarm_latency_dirs[0])
+            self.assertNotIn(os.path.abspath(pbr_latency_dir), prewarm_latency_dirs[0])
+            self.assertIn("prewarm-live-latency", prewarm_latency_dirs[0])
+            self.assertEqual(
+                measured_pbr_latency_dirs,
+                [os.path.abspath(os.path.join(pbr_latency_dir, f"sample-{idx}")) for idx in range(1, 4)],
+            )
+
+            # Single-sample run writes directly into the requested --latency-report-dir.
+            single_latency_dir = os.path.join(tmp, "single-sample-latency")
+            single_args = live.build_arg_parser().parse_args([
+                "--profile", "sparse-baseline",
+                "--samples", "1",
+                "--report-dir", report_dir,
+                "--latency-report-dir", single_latency_dir,
+            ])
+            single_dirs = []
+
+            def fake_single_gradle(*gargs, env=None):
+                if env and "OPENSIM_WORKLOAD_REPORT" in env:
+                    with open(env["OPENSIM_WORKLOAD_REPORT"], "w", encoding="utf-8") as fh:
+                        fh.write('{"profile":"sparse-baseline","totalAsset404Count":0}\n')
+                    single_dirs.append(env.get("OPENSIM_LATENCY_REPORT_DIR"))
+                return 0
+
+            with mock.patch.object(live, "WORK", os.path.join(tmp, "work-single")), \
+                 mock.patch.object(live, "gradle", side_effect=fake_single_gradle), \
+                 mock.patch.object(live, "OpenSim", return_value=fake_sim):
+                rc_single, _, _ = live.run_workload_profile("sparse-baseline", single_args)
+
+            self.assertEqual(rc_single, 0)
+            self.assertEqual(single_dirs, [os.path.abspath(single_latency_dir)])
+
+    def test_opensim_report_junit_wrapper_forwards_test_name_and_min_latency_samples(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            junit_dir = os.path.join(tmp, "junit")
+            os.makedirs(junit_dir)
+            with open(os.path.join(junit_dir, "TEST-workload.xml"), "w", encoding="utf-8") as fh:
+                fh.write('<testsuite name="OpenSimWorkloadBenchmarkTest" tests="1" failures="0" errors="0" skipped="0"><testcase classname="OpenSimWorkloadBenchmarkTest" name="sparse-baseline" time="1.0"/></testsuite>\n')
+
+            lat_dir = os.path.join(tmp, "latency")
+            for idx, login_ms in enumerate((80.0, 90.0), start=1):
+                sample_dir = os.path.join(lat_dir, f"sample-{idx}")
+                os.makedirs(sample_dir)
+                with open(os.path.join(sample_dir, "OpenSimWorkloadBenchmarkTest-sparse-baseline.json"), "w", encoding="utf-8") as fh:
+                    fh.write(live.json.dumps({
+                        "suite": "OpenSimWorkloadBenchmarkTest",
+                        "testName": "sparse-baseline",
+                        "status": "PASS",
+                        "totalElapsedMs": login_ms,
+                        "lastPingRttMs": 12.0,
+                        "packetLossRatio": 0.0,
+                        "operations": [{"name": "login", "elapsedMs": login_ms}],
+                    }) + "\n")
+
+            baseline_path = os.path.join(tmp, "baseline.json")
+            with open(baseline_path, "w", encoding="utf-8") as fh:
+                fh.write(live.json.dumps({
+                    "schemaVersion": 1,
+                    "defaults": {
+                        "softThresholdPct": 50.0,
+                        "hardThresholdPct": 150.0,
+                        "minDeltaMs": 250.0,
+                        "minDeltaRelCap": 0.15,
+                        "minAbsNoiseFloorMs": 1.0,
+                    },
+                    "metrics": {
+                        "OpenSimWorkloadBenchmarkTest.sparse-baseline::login": {"elapsedMs": 85.0},
+                        "OpenSimWorkloadBenchmarkTest.dense-pbr::login": {"elapsedMs": 120.0},
+                    },
+                    "telemetry": {
+                        "OpenSimWorkloadBenchmarkTest.sparse-baseline": {
+                            "lastPingRttMs": 12.0,
+                            "packetLossRatio": 0.0,
+                        },
+                        "OpenSimWorkloadBenchmarkTest.dense-pbr": {
+                            "lastPingRttMs": 15.0,
+                            "packetLossRatio": 0.0,
+                        },
+                    },
+                }) + "\n")
+
+            rc_pass = report_junit.main([
+                "--results-dir", junit_dir,
+                "--latency-dir", lat_dir,
+                "--latency-baseline", baseline_path,
+                "--test-name", "sparse-baseline",
+                "--min-latency-samples", "2",
+                "--fail-on-latency-regression",
+                "--fail-on-new",
+            ])
+            self.assertEqual(rc_pass, 0)
+
+            rc_fail = report_junit.main([
+                "--results-dir", junit_dir,
+                "--latency-dir", lat_dir,
+                "--latency-baseline", baseline_path,
+                "--test-name", "sparse-baseline",
+                "--min-latency-samples", "3",
+                "--fail-on-latency-regression",
+            ])
+            self.assertEqual(rc_fail, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
