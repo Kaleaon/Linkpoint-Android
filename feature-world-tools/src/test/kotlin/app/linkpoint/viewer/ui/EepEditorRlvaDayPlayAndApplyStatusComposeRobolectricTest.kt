@@ -21,6 +21,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.SessionNoticeReason
@@ -28,14 +29,19 @@ import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -281,5 +287,77 @@ class EepEditorRlvaDayPlayAndApplyStatusComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("eep_editor_error")
             .assertIsDisplayed()
             .assertTextEquals(app.getString(FeatureWorldToolsR.string.phototools_action_locked_rlva))
+    }
+
+    @Test
+    fun dayCycleTrackFill_flattensToOpaqueColorUnderFlatWireframeChromeAndPreservesGradientOtherwise() {
+        val standardCs = buildLinkpointColorScheme(Palettes.ALL.first(), LayoutPacks.DEFAULT)
+        val standardTrack = resolveEepDayCycleTrackFill(
+            colorScheme = standardCs,
+            useFlatWireframeChrome = false,
+        )
+        assertNull(standardTrack.flatFillColor)
+        assertEquals(
+            listOf(
+                standardCs.surfaceContainerLowest,
+                standardCs.surfaceContainerHighest,
+                standardCs.surfaceContainerLowest,
+            ),
+            standardTrack.gradientStops,
+        )
+
+        val failures = mutableListOf<String>()
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+            val flatTrack = resolveEepDayCycleTrackFill(
+                colorScheme = cs,
+                useFlatWireframeChrome = true,
+            )
+            val expectedOpaque = cs.surfaceContainerLowest.copy(alpha = 1f)
+            val fill = flatTrack.flatFillColor
+            if (fill == null || fill.alpha != 1f || fill != expectedOpaque) {
+                failures += "${palette.key}: expected opaque flat track fill $expectedOpaque, got $fill"
+                continue
+            }
+            if (flatTrack.gradientStops != listOf(expectedOpaque, expectedOpaque)) {
+                failures += "${palette.key}: expected flat gradientStops"
+            }
+            val playheadContrast = ColorContrast.contrastRatio(cs.primary, fill)
+            if (playheadContrast < ColorContrast.WCAG_AA_CHROME) {
+                failures += "${palette.key}: playhead cs.primary contrast $playheadContrast < ${ColorContrast.WCAG_AA_CHROME}"
+            }
+        }
+        assertTrue(
+            "Brutalist EEP day-cycle track fill failures:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun dayCycleTimelineCard_rendersUnderBrutalistLayoutPack() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.BRUTALIST,
+            ) {
+                EepDayCycleTimelineCard(
+                    draft = EepDraftState.fromEnvironment(RegionEnvironment.FALLBACK, nowSeconds = 0.0),
+                    isPlaying = false,
+                    working = false,
+                    envLockedByRlva = false,
+                    onTogglePlay = {},
+                    onScrub = {},
+                    onSelectKeyframe = {},
+                    onMoveKeyframe = { _, _ -> },
+                    onAddKeyframe = {},
+                    onLoadAssetToKeyframe = {},
+                    onDeleteKeyframe = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("eep_day_timeline").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_day_timeline_track").assertIsDisplayed()
     }
 }

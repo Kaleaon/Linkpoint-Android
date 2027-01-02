@@ -9,6 +9,7 @@ on:
       - "app/src/test/resources/navigation/navigation-taxonomy.v1.json"
       - "app/src/test/resources/navigation/declutter-contracts.v1.json"
       - "app/src/test/resources/screen-catalog.json"
+      - "app/src/test/resources/android-overlay-allowlist.json"
       - "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/**"
       - "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaderSources.kt"
       - "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinCheckboxControl.kt"

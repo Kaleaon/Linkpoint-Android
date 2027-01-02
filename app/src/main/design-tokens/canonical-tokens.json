@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v7.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 7,
-  "sourceCommit": "454c4f4875f8443d608e73d2223ef91d5ed6765c",
-  "contentHash": "sha256:41303afa827be305735ea5c64747dad1c17143ce56936673fcef73c5713e095b",
+  "sourceCommit": "3fc119bf7850320e986bff0eeeb0cab4774f134b",
+  "contentHash": "sha256:63fee3bbf3e89c4669e689b08dd5acfaaf5f8e8343311d0ee6122af0ce83b663",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -2318,7 +2318,7 @@
       "canonicalName": "Mac OS Aqua",
       "subtitle": "Brushed pinstripe chrome, liquid-gel controls, and floating glass dock",
       "navChrome": "MAC_AQUA",
-      "sliderTrackStyle": "TACTILE_GROOVE",
+      "sliderTrackStyle": "ROUNDED",
       "loginHeaderStyle": "MAC_AQUA_TITLEBAR",
       "previewCardChrome": "MAC_AQUA_PINSTRIPE",
       "cornerSmallDp": 8,

@@ -253,7 +253,7 @@ class InventoryPropertiesSheetTest {
         composeRule.onNodeWithTag("inventory_prop_sale_${InventorySaleType.CONTENTS}").assertIsEnabled()
         composeRule.onNodeWithTag("inventory_properties_sale_price_input").assertIsEnabled()
         composeRule.onNodeWithTag("inventory_properties_save")
-            .performScrollTo()
+            .assertIsDisplayed()
             .assertIsEnabled()
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
@@ -485,7 +485,7 @@ class InventoryPropertiesSheetTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("inventory_properties_save")
-            .performScrollTo()
+            .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertEquals(InventoryPermissions.PERM_MOVE or InventoryPermissions.PERM_TRANSFER, savedNextOwnerMask)

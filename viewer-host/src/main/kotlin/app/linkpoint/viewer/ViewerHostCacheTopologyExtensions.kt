@@ -145,6 +145,8 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
     clearParcelLandResourcesReport()
     clearParcelBudgetFocusLocalId()
     voiceLiveCaptions.resetForDisconnect()
+    voiceActionCoordinator.reset()
+    parcelVideo.dismissPopOut()
     griefGuard.onSessionOrRegionReset()
     griefPanicShieldController.reset()
     mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
@@ -481,6 +483,8 @@ internal suspend fun ViewerHost.clearActiveGridCachesLocked() {
             chatIntelligenceController.resetSessionState()
             clearParcelLandResourcesReport()
             clearParcelBudgetFocusLocalId()
+            voiceActionCoordinator.reset()
+            parcelVideo.dismissPopOut()
             invalidateInMemoryAssetFetchers(clearStagedSoundFiles = true)
             try {
                 caches.clearAll()
@@ -544,6 +548,8 @@ internal suspend fun ViewerHost.clearAllGridCachesLocked() {
             chatIntelligenceController.resetSessionState()
             clearParcelLandResourcesReport()
             clearParcelBudgetFocusLocalId()
+            voiceActionCoordinator.reset()
+            parcelVideo.dismissPopOut()
             invalidateInMemoryAssetFetchers(clearStagedSoundFiles = true)
             try {
                 caches.clearAllGrids()
