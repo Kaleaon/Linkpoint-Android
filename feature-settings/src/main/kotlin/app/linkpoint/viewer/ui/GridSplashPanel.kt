@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -321,14 +322,13 @@ fun GridSplashPanel(
                         color = cs.onSurfaceVariant,
                     )
                 } else {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.CARD,
+                    ThemedCard(
                         containerColor = cs.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         val contentCs = MaterialTheme.colorScheme
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(
@@ -367,14 +367,13 @@ fun GridSplashPanel(
                         color = cs.onSurfaceVariant,
                     )
                 } else {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.CARD,
+                    ThemedCard(
                         containerColor = cs.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         val frostedCs = MaterialTheme.colorScheme
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(

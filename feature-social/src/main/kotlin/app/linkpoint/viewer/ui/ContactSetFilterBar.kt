@@ -44,17 +44,21 @@ import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.resolveTintedSurfaceText
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.hairlineChipTabUnderline
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.feature.social.R as FeatureSocialR
 
@@ -189,13 +193,21 @@ fun ContactSetFilterBar(
                     null
                 }
                 val performUiAudio = rememberUiAudioPerformer()
+                val requestedContainerColor = chipColors?.containerColor ?: cs.surfaceContainerHigh
+                val resolvedContainerColor = resolveThemedSurfaceContainerColor(
+                    look = look,
+                    colorScheme = cs,
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = requestedContainerColor,
+                    parentTonalTier = LocalTonalContainerTier.current,
+                )
                 ThemedSurface(
                     onClick = {
                         performUiAudio(UiInteractionSound.SELECTION_TICK)
                         onSelectSet(if (selected) null else set.id)
                     },
                     shape = look.badgeShape,
-                    containerColor = chipColors?.containerColor ?: cs.surfaceContainerHigh,
+                    containerColor = requestedContainerColor,
                     border = chipColors?.borderColor?.let {
                         look.borderStroke(
                             color = it,
@@ -214,7 +226,14 @@ fun ContactSetFilterBar(
                 ) {
                     val contentCs = MaterialTheme.colorScheme
                     Row(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                        modifier = Modifier.padding(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = look,
+                                defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                                containerColor = resolvedContainerColor,
+                            ),
+                            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                     ) {

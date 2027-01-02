@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
@@ -60,6 +61,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -364,14 +367,23 @@ fun <T> ProfileSelectableEntryList(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
             for (item in loadedItems) {
+                val look = LocalLinkpointLook.current
+                val requestedContainerColor = if (isSelected(item)) {
+                    cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+                } else {
+                    cs.surfaceContainerLow
+                }
+                val resolvedContainerColor = resolveThemedSurfaceContainerColor(
+                    look = look,
+                    colorScheme = cs,
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = requestedContainerColor,
+                    parentTonalTier = LocalTonalContainerTier.current,
+                )
                 ThemedSurface(
                     onClick = { onSelect(item) },
                     role = ThemedSurfaceRole.CARD,
-                    containerColor = if (isSelected(item)) {
-                        cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
-                    } else {
-                        cs.surfaceContainerLow
-                    },
+                    containerColor = requestedContainerColor,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -379,7 +391,14 @@ fun <T> ProfileSelectableEntryList(
                         .testTag(itemTestTag(item)),
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                        Modifier.fillMaxWidth().padding(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = look,
+                                defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                                containerColor = resolvedContainerColor,
+                            ),
+                            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(

@@ -70,6 +70,7 @@ import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -82,6 +83,7 @@ import app.linkpoint.viewer.ui.components.cappedFractionalWidth
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import kotlinx.coroutines.Dispatchers
@@ -349,18 +351,23 @@ fun NotificationHubSummaryBanner(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(sectionSpacing),
     ) {
-        ThemedSurface( // guardrail-allow-non-overlay-surface: inner summary card inside NotificationHubSummaryBanner
-            role = ThemedSurfaceRole.CARD,
+        ThemedCard( // guardrail-allow-non-overlay-surface: inner summary card inside NotificationHubSummaryBanner
             containerColor = cs.surfaceContainerLow,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("notices_summary_banner"),
+            contentPadding = PaddingValues(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = densityTokens.cardPadding,
+                ),
+                vertical = bannerVerticalPadding,
+            ),
         ) {
             val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = densityTokens.cardPadding, vertical = bannerVerticalPadding),
+                    .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(sectionSpacing),
             ) {
                 ThemedFlowActionRow(

@@ -52,6 +52,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SegmentedMeter
@@ -64,8 +65,11 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.time.ZoneId
 import java.util.Locale
@@ -474,13 +478,23 @@ fun SoundExplorerSection(
                     }
                 }
 
+                val entryLook = LocalLinkpointLook.current
+                val entryCs = MaterialTheme.colorScheme
+                val requestedEntryContainerColor = if (isExpanded) {
+                    entryCs.themedSurfaceTint(entryCs.surfaceVariant, alpha = 0.45f)
+                } else {
+                    entryCs.surface
+                }
+                val resolvedEntryContainerColor = resolveThemedSurfaceContainerColor(
+                    look = entryLook,
+                    colorScheme = entryCs,
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = requestedEntryContainerColor,
+                    parentTonalTier = LocalTonalContainerTier.current,
+                )
                 ThemedSurface(
-                    containerColor = if (isExpanded) {
-                        MaterialTheme.colorScheme.themedSurfaceTint(MaterialTheme.colorScheme.surfaceVariant, alpha = 0.45f)
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
-                    shape = LocalLinkpointLook.current.tileShape,
+                    containerColor = requestedEntryContainerColor,
+                    shape = entryLook.tileShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -563,12 +577,17 @@ fun SoundExplorerSection(
                         }
 
                         if (isExpanded) {
+                            val expandedHorizontalPadding = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = entryLook,
+                                defaultHorizontal = density.cardPadding,
+                                containerColor = resolvedEntryContainerColor,
+                            )
                             FlowRow(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(
-                                        start = density.cardPadding,
-                                        end = density.cardPadding,
+                                        start = expandedHorizontalPadding,
+                                        end = expandedHorizontalPadding,
                                         bottom = density.cardPadding,
                                     )
                                     .testTag("sound_explorer_actions_${entry.id}"),

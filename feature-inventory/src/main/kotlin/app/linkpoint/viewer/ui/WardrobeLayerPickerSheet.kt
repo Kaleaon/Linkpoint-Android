@@ -46,6 +46,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
@@ -58,7 +59,10 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -444,15 +448,31 @@ private fun WardrobeCandidateRow(
     attachBlockReason: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val canStack = candidate.wearableType?.allowsMultipleLayers == true
+    val requestedContainerColor = if (candidate.isAlreadyWorn) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
+    val resolvedContainerColor = resolveThemedSurfaceContainerColor(
+        look = look,
+        colorScheme = cs,
+        role = ThemedSurfaceRole.CARD,
+        containerColor = requestedContainerColor,
+        parentTonalTier = LocalTonalContainerTier.current,
+    )
     ThemedSurface(
-        shape = LocalLinkpointLook.current.tileShape,
-        containerColor = if (candidate.isAlreadyWorn) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+        shape = look.tileShape,
+        containerColor = requestedContainerColor,
         borderColor = if (candidate.isAlreadyWorn) cs.primary else null,
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+            modifier = Modifier.fillMaxWidth().padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = look,
+                    defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                    containerColor = resolvedContainerColor,
+                ),
+                vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(

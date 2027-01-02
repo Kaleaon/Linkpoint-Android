@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -1008,7 +1009,13 @@ private fun InspectedAttachmentCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(density.cardPadding),
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = density.cardPadding,
+                        ),
+                        vertical = density.cardPadding,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Column(

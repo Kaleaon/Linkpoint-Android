@@ -78,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -375,7 +376,13 @@ fun EstateCovenantViewer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .compactChromeAdaptiveVerticalScroll()
-                            .padding(LocalLinkpointDensity.current.cardPadding),
+                            .padding(
+                                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = LocalLinkpointLook.current,
+                                    defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                                ),
+                                vertical = LocalLinkpointDensity.current.cardPadding,
+                            ),
                     )
                 }
             }
@@ -483,7 +490,13 @@ internal fun LandTierImpactCard(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(density.cardPadding),
+                                    .padding(
+                                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                            look = LocalLinkpointLook.current,
+                                            defaultHorizontal = density.cardPadding,
+                                        ),
+                                        vertical = density.cardPadding,
+                                    ),
                                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                             ) {
                                 Row(
@@ -554,7 +567,13 @@ internal fun LandTierImpactCard(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(density.cardPadding),
+                                    .padding(
+                                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                            look = LocalLinkpointLook.current,
+                                            defaultHorizontal = density.cardPadding,
+                                        ),
+                                        vertical = density.cardPadding,
+                                    ),
                                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                             ) {
                                 Row(
@@ -630,7 +649,13 @@ internal fun LandTierImpactCard(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(density.cardPadding),
+                                    .padding(
+                                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                            look = LocalLinkpointLook.current,
+                                            defaultHorizontal = density.cardPadding,
+                                        ),
+                                        vertical = density.cardPadding,
+                                    ),
                                 verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                             ) {
                                 Row(

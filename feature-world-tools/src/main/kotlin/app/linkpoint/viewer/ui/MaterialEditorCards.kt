@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ViewportBoundedPreviewContainer
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.util.Locale
 import java.util.UUID
@@ -253,7 +254,13 @@ fun MaterialSurfacePropertiesCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(density.screenPadding),
+                .padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.screenPadding,
+                    ),
+                    vertical = density.screenPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
@@ -394,7 +401,13 @@ fun MaterialAlphaRenderingCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(density.screenPadding),
+                .padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.screenPadding,
+                    ),
+                    vertical = density.screenPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
@@ -471,7 +484,13 @@ fun MaterialTexturesCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(density.screenPadding),
+                .padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.screenPadding,
+                    ),
+                    vertical = density.screenPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
         ) {
             Text(
@@ -612,7 +631,13 @@ fun MaterialUvTransformsCard(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 52.dp)
                     .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onToggleExpanded)
-                    .padding(horizontal = density.screenPadding, vertical = density.listSpacing)
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = density.screenPadding,
+                        ),
+                        vertical = density.listSpacing,
+                    )
                     .testTag("material_editor_uv_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
@@ -634,7 +659,13 @@ fun MaterialUvTransformsCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(density.screenPadding),
+                        .padding(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = density.screenPadding,
+                            ),
+                            vertical = density.screenPadding,
+                        ),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     // Per-slot selector chips

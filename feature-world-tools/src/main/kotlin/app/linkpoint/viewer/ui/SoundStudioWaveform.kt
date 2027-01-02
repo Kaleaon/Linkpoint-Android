@@ -57,6 +57,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -64,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import java.util.Locale
 import kotlin.math.roundToInt
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
@@ -468,8 +470,7 @@ internal fun SoundStudioAutoSplitCard(
     val chunkCount = chunkPlans.size
     val avgDurationSec = chunkPlans.firstOrNull()?.durationSec ?: 0f
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         containerColor = cs.surfaceContainerLow,
         modifier = modifier
             .fillMaxWidth()
@@ -477,8 +478,7 @@ internal fun SoundStudioAutoSplitCard(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
@@ -609,7 +609,13 @@ fun SoundStudioLslPreviewDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .horizontalScroll(rememberScrollState())
-                    .padding(density.cardPadding),
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = density.cardPadding,
+                        ),
+                        vertical = density.cardPadding,
+                    ),
             ) {
                 Text(
                     text = scriptSource,

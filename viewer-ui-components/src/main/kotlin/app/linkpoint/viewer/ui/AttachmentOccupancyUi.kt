@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -80,6 +81,7 @@ import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.UUID
@@ -412,8 +414,7 @@ private fun HudAnchorsGridCard(
     val expandedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded"))
     val collapsedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed"))
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         borderColor = null,
         useDefaultBorder = look.cardTopRuleWidth > 0.dp || look.cardBottomRuleWidth > 0.dp,
         modifier = Modifier
@@ -422,9 +423,7 @@ private fun HudAnchorsGridCard(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(densityTokens.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             AdaptiveContentActionRow(
@@ -634,7 +633,12 @@ private fun BodyRegionOccupancyCard(
     onInspectItem: ((OccupiedAttachmentEntry) -> Unit)?,
 ) {
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
+    val cardHorizontalPadding = resolveThemedCardRuleAwareHorizontalPadding(
+        look = look,
+        defaultHorizontal = densityTokens.cardPadding,
+    )
     val regionLabel = bodyRegionLabel(region)
     val occupiedSlots = remember(slots) { slots.filter { it.isOccupied } }
 
@@ -662,7 +666,7 @@ private fun BodyRegionOccupancyCard(
                         expandedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded")),
                         collapsedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed")),
                     )
-                    .padding(horizontal = densityTokens.cardPadding, vertical = densityTokens.rowVerticalPadding)
+                    .padding(horizontal = cardHorizontalPadding, vertical = densityTokens.rowVerticalPadding)
                     .testTag("slot_region_header_${region.name.lowercase()}"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -699,7 +703,7 @@ private fun BodyRegionOccupancyCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = densityTokens.cardPadding, end = densityTokens.cardPadding, bottom = densityTokens.cardPadding),
+                        .padding(start = cardHorizontalPadding, end = cardHorizontalPadding, bottom = densityTokens.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
                 ) {
                     if (occupiedSlots.isEmpty()) {
@@ -745,8 +749,7 @@ private fun UnknownPointOccupancyCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         borderColor = null,
         modifier = Modifier
             .fillMaxWidth()
@@ -754,9 +757,7 @@ private fun UnknownPointOccupancyCard(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(densityTokens.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
         ) {
             Text(

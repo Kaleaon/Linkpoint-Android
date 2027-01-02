@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -1064,7 +1065,10 @@ private fun TryOnHandoffPromptBar(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 56.dp)
                     .padding(
-                        horizontal = LocalLinkpointDensity.current.screenPadding,
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                        ),
                         vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1130,7 +1134,10 @@ private fun TryOnHandoffPromptBar(
                         .fillMaxWidth()
                         .background(errorColors.container)
                         .padding(
-                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                            ),
                             vertical = LocalLinkpointDensity.current.compactSpacing,
                         )
                         .linkpointAssertiveAlert()

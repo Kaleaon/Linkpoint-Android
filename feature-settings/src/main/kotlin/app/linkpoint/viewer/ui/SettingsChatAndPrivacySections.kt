@@ -54,6 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -373,8 +374,7 @@ fun DisplayAccessibilityDyslexiaSection(
         onCheckedChange = onToggle,
         modifier = Modifier.testTag("settings_dyslexia_reading_mode_toggle"),
     )
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         containerColor = cs.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
@@ -383,8 +383,7 @@ fun DisplayAccessibilityDyslexiaSection(
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
             Text(

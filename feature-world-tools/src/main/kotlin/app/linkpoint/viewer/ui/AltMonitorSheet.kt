@@ -65,6 +65,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccountRoleBadgePill
@@ -93,6 +94,8 @@ import app.linkpoint.viewer.ui.components.rememberResolvedAccountAccentColor
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.resolveAccountAccentContainerColor
 import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import java.util.UUID
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
@@ -744,7 +747,13 @@ private fun InventoryOfferInboxCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(density.screenPadding),
+                .padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.screenPadding,
+                    ),
+                    vertical = density.screenPadding,
+                ),
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             verticalAlignment = Alignment.Top,
         ) {
@@ -827,7 +836,13 @@ private fun GroupNoticeInboxCard(item: CompanionInboxItem.GroupNoticeItem) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(density.screenPadding),
+                .padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.screenPadding,
+                    ),
+                    vertical = density.screenPadding,
+                ),
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             verticalAlignment = Alignment.Top,
         ) {
@@ -898,16 +913,24 @@ private fun InstantMessageInboxCard(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
+    val requestedContainerColor = when {
+        item.isOutgoing -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+        isSelectedReplyTarget -> cs.surfaceContainerHigh
+        else -> cs.surfaceContainer
+    }
+    val resolvedContainerColor = resolveThemedSurfaceContainerColor(
+        look = look,
+        colorScheme = cs,
+        role = ThemedSurfaceRole.CARD,
+        containerColor = requestedContainerColor,
+        parentTonalTier = LocalTonalContainerTier.current,
+    )
 
     ThemedSurface(
         onClick = onSelectReply,
         enabled = !item.isOutgoing,
         role = ThemedSurfaceRole.CARD,
-        containerColor = when {
-            item.isOutgoing -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
-            isSelectedReplyTarget -> cs.surfaceContainerHigh
-            else -> cs.surfaceContainer
-        },
+        containerColor = requestedContainerColor,
         borderColor = if (isSelectedReplyTarget || item.isOutgoing) cs.primary else null,
         modifier = Modifier
             .fillMaxWidth()
@@ -918,7 +941,14 @@ private fun InstantMessageInboxCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(density.screenPadding),
+                .padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = look,
+                        defaultHorizontal = density.screenPadding,
+                        containerColor = resolvedContainerColor,
+                    ),
+                    vertical = density.screenPadding,
+                ),
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             verticalAlignment = Alignment.Top,
         ) {

@@ -77,6 +77,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -577,7 +578,10 @@ private fun AutoReplaceListCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    start = densityTokens.cardPadding,
+                    start = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = densityTokens.cardPadding,
+                    ),
                     top = densityTokens.cardPadding,
                     bottom = densityTokens.cardPadding,
                     end = densityTokens.microSpacing,

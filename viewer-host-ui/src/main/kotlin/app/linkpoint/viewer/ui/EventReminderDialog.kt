@@ -59,6 +59,7 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.time.Instant
 import java.time.ZoneId
@@ -604,7 +605,13 @@ private fun ReadyKitAccordionSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(look.tileShape)
                     .themedAudioClickable(shape = look.tileShape, drawBorder = false, role = Role.Button, onClick = onToggleExpanded)
-                    .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding)
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = density.cardPadding,
+                        ),
+                        vertical = density.rowVerticalPadding,
+                    )
                     .testTag("event_reminder_ready_kit_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -665,7 +672,12 @@ private fun ReadyKitAccordionSection(
                         checked = sendOfflineSlurl,
                         onCheckedChange = onSendOfflineSlurlChange,
                         modifier = Modifier
-                            .padding(horizontal = density.cardPadding)
+                            .padding(
+                                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = LocalLinkpointLook.current,
+                                    defaultHorizontal = density.cardPadding,
+                                ),
+                            )
                             .testTag("event_reminder_ready_kit_offline_switch"),
                     )
                 }

@@ -17,6 +17,7 @@ import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
@@ -44,8 +45,7 @@ fun TelemetryVerbositySettingsCard(
     val isSimple = telemetryVerbosity == TelemetryVerbosity.SIMPLE
     val roundedDistance = drawDistanceMeters.roundToInt()
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         shape = look.panelShape,
         containerColor = cs.surfaceContainer,
         contentColor = cs.onSurface,
@@ -56,8 +56,7 @@ fun TelemetryVerbositySettingsCard(
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
