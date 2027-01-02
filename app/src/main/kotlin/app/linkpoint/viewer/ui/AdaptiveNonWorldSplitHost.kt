@@ -54,6 +54,7 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -996,6 +997,7 @@ internal fun NonWorldDetailSidePane(
                     accentColor = cs.primary,
                     headerActions = headerActions,
                     bodyPaddingOverride = bodyPaddingOverride,
+                    suppressOuterBorder = LocalLinkpointLook.current.look.card == CardStyle.RULE,
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     Column(
