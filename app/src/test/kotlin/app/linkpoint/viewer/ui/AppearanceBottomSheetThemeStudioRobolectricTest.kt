@@ -80,9 +80,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AppearanceBottomSheetThemeStudioRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -94,7 +96,6 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
     fun threeTabsRenderWith48dpTouchTargetsAndSwitchBetweenCustomizePalettesAndLayouts() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.resetCustomTheme()
-
         composeRule.setContent {
             val paletteKey by app.host.palette.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey(paletteKey), layout = LayoutPacks.DEFAULT) {
@@ -149,7 +150,6 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.setPalette("ink")
         app.host.resetCustomTheme()
-
         composeRule.setContent {
             val paletteKey by app.host.palette.collectAsStateWithLifecycle()
             val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
