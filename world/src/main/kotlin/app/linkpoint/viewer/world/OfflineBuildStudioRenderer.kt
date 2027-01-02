@@ -286,6 +286,7 @@ class OfflineBuildStudioRenderer(
         assetCacheManager = assetCacheManager,
         effectiveGridKeyProvider = ::effectiveGridKey,
         deviceTierProvider = { this.deviceTier },
+        memoryBudgetProfile = memoryBudgetProfile,
     )
     internal var textureLoadJob: Job? = null
     internal var assetResolutionJob: Job? = null
@@ -471,6 +472,7 @@ class OfflineBuildStudioRenderer(
     /** Marks prim geometry/materials/linkset membership dirty (triggers a prim scene rebuild on next frame). */
     override fun markSceneGeometryDirty() {
         sceneGeometryDirty = true
+        assetResolver.pruneUnreferenced(session.scene.snapshot())
         assetResolver.clearMisses()
         framePacer.markDirty(started = started, destroyed = destroyed)
         scheduleAsyncAssetResolution()
@@ -691,12 +693,17 @@ class OfflineBuildStudioRenderer(
         profileDirty = true
         syncRenderProfile()
         syncVSyncAndDisplayInfo()
+        val prioritizedPrims = prioritizedDrawnPrims()
         val prioritizedTextureIds = collectActiveBuildStudioTextureIds(
-            objects = prioritizedDrawnPrims(),
+            objects = prioritizedPrims,
             overridesForObject = session.scene::overridesFor,
             baseMaterialLookup = ::lookupCachedBaseMaterial,
             legacyMaterialsForObject = session.scene::localLegacyMaterialsFor,
             particlePreviewOverride = particlePreviewOverride,
+        )
+        assetResolver.enforceBudget(
+            deviceTier = nextTier,
+            prioritizedObjects = prioritizedPrims,
         )
         val evictedTextures = textureBudgetController.enforceTierCap(
             deviceTier = nextTier,

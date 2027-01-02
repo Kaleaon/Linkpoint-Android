@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -218,12 +219,13 @@ internal fun WearSectionHeader(
         transformation = transformation,
     ) {
         if (chrome.isRuleRail) {
+            val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.ROOT
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = title.uppercase(Locale.getDefault()),
+                    text = title.uppercase(activeLocale),
                     color = palette.primary,
                     letterSpacing = chrome.headerLetterSpacing,
                     textAlign = TextAlign.Center,

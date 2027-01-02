@@ -163,11 +163,36 @@ import java.io.OutputStream
 class ViewerHostSettingsBackupController(
     private val host: ViewerHost,
 ) {
+    private data class AccountChannelSnapshot(
+        val scopes: Set<String> = emptySet(),
+        val toneUris: Set<String> = emptySet(),
+    )
+
+    private fun snapshotSavedAccountChannels(): AccountChannelSnapshot {
+        val accounts = host.prefs.loadSavedAccounts()
+        val scopes = LinkedHashSet<String>(accounts.size)
+        val toneUris = LinkedHashSet<String>()
+        for (profile in accounts) {
+            val scope = host.prefs.canonicalAccountScope(profile.gridKey, profile.residentName).trim()
+            if (scope.isNotEmpty()) {
+                val _ = scopes.add(scope)
+            }
+            val uri = profile.notificationToneUri?.trim()
+            if (!uri.isNullOrEmpty()) {
+                val _ = toneUris.add(uri)
+            }
+        }
+        return AccountChannelSnapshot(scopes = scopes, toneUris = toneUris)
+    }
+
     fun reloadPreferencesFromStore(
         syncActiveGrid: Boolean = false,
         syncNotificationTones: Boolean = true,
         targetToneChannelKey: String? = null,
         previousPersistedTones: Map<String, String?>? = null,
+        reconcileAccountNotificationChannels: Boolean = syncNotificationTones,
+        previousAccountScopes: Set<String> = emptySet(),
+        previousAccountToneUris: Set<String> = emptySet(),
     ) {
         val prefs = host.prefs
 
@@ -461,6 +486,12 @@ class ViewerHostSettingsBackupController(
                 previousPersistedTones = previousPersistedTones,
             )
         }
+        if (reconcileAccountNotificationChannels) {
+            host.toneRequestCoordinator.reconcileAccountNotificationChannels(
+                candidateRetiredAccountScopes = previousAccountScopes,
+                previousAccountToneUris = previousAccountToneUris,
+            )
+        }
         val reloadedRlvaPolicy = prefs.loadRlvaTrustPolicy(activeGridScope)
         host.rlvaTrustPolicy.value = reloadedRlvaPolicy
         host.session.setRlvaTrustPolicy(reloadedRlvaPolicy)
@@ -690,11 +721,18 @@ class ViewerHostSettingsBackupController(
         document: SettingsBackupDocument,
         selectedCategories: Set<SettingsCategory>,
     ): SettingsImportResult {
-        val (result, previousPersistedTones) = host.withToneRotationLock {
+        val mayAffectAccountChannels = SettingsCategory.GRIDS_NAVIGATION in selectedCategories ||
+            SettingsCategory.SOCIAL_AO in selectedCategories
+        val (result, previousPersistedTones, previousAccountSnapshot) = host.withToneRotationLock {
             val before = if (SettingsCategory.SOCIAL_AO in selectedCategories) {
                 host.toneRequestCoordinator.snapshotPersistedTones()
             } else {
                 null
+            }
+            val accountSnapshot = if (mayAffectAccountChannels) {
+                snapshotSavedAccountChannels()
+            } else {
+                AccountChannelSnapshot()
             }
             val imported = host.prefs.importSettingsBackup(
                 document = document,
@@ -708,12 +746,17 @@ class ViewerHostSettingsBackupController(
             if (SettingsCategory.SOCIAL_AO in imported.appliedCategories) {
                 host.advanceAllToneRequestSeqs()
             }
-            imported to before
+            Triple(imported, before, accountSnapshot)
         }
+        val affectsAccountChannels = SettingsCategory.GRIDS_NAVIGATION in result.appliedCategories ||
+            SettingsCategory.SOCIAL_AO in result.appliedCategories
         reloadPreferencesFromStore(
             syncActiveGrid = SettingsCategory.GRIDS_NAVIGATION in result.appliedCategories,
             syncNotificationTones = SettingsCategory.SOCIAL_AO in result.appliedCategories,
             previousPersistedTones = previousPersistedTones,
+            reconcileAccountNotificationChannels = affectsAccountChannels,
+            previousAccountScopes = previousAccountSnapshot.scopes,
+            previousAccountToneUris = previousAccountSnapshot.toneUris,
         )
         host.bugReporter.recordBreadcrumb(
             "settings",
@@ -724,11 +767,17 @@ class ViewerHostSettingsBackupController(
 
     fun resetSettingsCategories(categories: Set<SettingsCategory>): SettingsRollbackSnapshot {
         val affectsTones = SettingsCategory.SOCIAL_AO in categories
-        val (rollback, previousPersistedTones) = host.withToneRotationLock {
+        val affectsAccountChannels = SettingsCategory.GRIDS_NAVIGATION in categories || affectsTones
+        val (rollback, previousPersistedTones, previousAccountSnapshot) = host.withToneRotationLock {
             val before = if (affectsTones) {
                 host.toneRequestCoordinator.snapshotPersistedTones()
             } else {
                 null
+            }
+            val accountSnapshot = if (affectsAccountChannels) {
+                snapshotSavedAccountChannels()
+            } else {
+                AccountChannelSnapshot()
             }
             val snapshot = host.prefs.resetSettingsCategories(
                 categories = categories,
@@ -741,12 +790,15 @@ class ViewerHostSettingsBackupController(
             if (affectsTones) {
                 host.advanceAllToneRequestSeqs()
             }
-            snapshot to before
+            Triple(snapshot, before, accountSnapshot)
         }
         reloadPreferencesFromStore(
             syncActiveGrid = SettingsCategory.GRIDS_NAVIGATION in categories,
             syncNotificationTones = affectsTones,
             previousPersistedTones = previousPersistedTones,
+            reconcileAccountNotificationChannels = affectsAccountChannels,
+            previousAccountScopes = previousAccountSnapshot.scopes,
+            previousAccountToneUris = previousAccountSnapshot.toneUris,
         )
         host.bugReporter.recordBreadcrumb(
             "settings",
@@ -757,11 +809,17 @@ class ViewerHostSettingsBackupController(
 
     fun restoreSettingsRollback(snapshot: SettingsRollbackSnapshot) {
         val affectsTones = SettingsCategory.SOCIAL_AO in snapshot.categories
-        val previousPersistedTones = host.withToneRotationLock {
+        val affectsAccountChannels = SettingsCategory.GRIDS_NAVIGATION in snapshot.categories || affectsTones
+        val (previousPersistedTones, previousAccountSnapshot) = host.withToneRotationLock {
             val before = if (affectsTones) {
                 host.toneRequestCoordinator.snapshotPersistedTones()
             } else {
                 null
+            }
+            val accountSnapshot = if (affectsAccountChannels) {
+                snapshotSavedAccountChannels()
+            } else {
+                AccountChannelSnapshot()
             }
             host.prefs.restoreSettingsRollback(
                 snapshot = snapshot,
@@ -770,12 +828,15 @@ class ViewerHostSettingsBackupController(
             if (affectsTones) {
                 host.advanceAllToneRequestSeqs()
             }
-            before
+            before to accountSnapshot
         }
         reloadPreferencesFromStore(
             syncActiveGrid = SettingsCategory.GRIDS_NAVIGATION in snapshot.categories,
             syncNotificationTones = affectsTones,
             previousPersistedTones = previousPersistedTones,
+            reconcileAccountNotificationChannels = affectsAccountChannels,
+            previousAccountScopes = previousAccountSnapshot.scopes,
+            previousAccountToneUris = previousAccountSnapshot.toneUris,
         )
         host.safUriGrantReleaser.releaseRollbackHold(snapshot)
         host.bugReporter.recordBreadcrumb(
@@ -797,8 +858,14 @@ class ViewerHostSettingsBackupController(
         value: TypedPrefValue,
     ): DebugSettingWriteResult {
         val toneChannelKey = host.toneRequestCoordinator.channelKeyForDebugPrefKey(key)
-        val (result, previousPersistedTones) = host.withToneRotationLock {
+        val affectsAccountChannels = key == SAVED_ACCOUNT_PROFILES_KEY
+        val (result, previousPersistedTones, previousAccountSnapshot) = host.withToneRotationLock {
             val before = toneChannelKey?.let { host.toneRequestCoordinator.snapshotPersistedTones(it) }
+            val accountSnapshot = if (affectsAccountChannels) {
+                snapshotSavedAccountChannels()
+            } else {
+                AccountChannelSnapshot()
+            }
             val written = host.prefs.writeDebugSetting(
                 key = key,
                 value = value,
@@ -813,7 +880,7 @@ class ViewerHostSettingsBackupController(
                     host.toneRequestCoordinator.advanceToneRequestSeq(toneChannelKey)
                 }
             }
-            written to before
+            Triple(written, before, accountSnapshot)
         }
         if (result is DebugSettingWriteResult.Success) {
             reloadPreferencesFromStore(
@@ -821,6 +888,9 @@ class ViewerHostSettingsBackupController(
                 syncNotificationTones = toneChannelKey != null,
                 targetToneChannelKey = toneChannelKey,
                 previousPersistedTones = previousPersistedTones,
+                reconcileAccountNotificationChannels = affectsAccountChannels,
+                previousAccountScopes = previousAccountSnapshot.scopes,
+                previousAccountToneUris = previousAccountSnapshot.toneUris,
             )
             host.bugReporter.recordBreadcrumb(
                 "debug_settings",
@@ -832,8 +902,14 @@ class ViewerHostSettingsBackupController(
 
     fun resetDebugSetting(key: String): DebugSettingResetResult {
         val toneChannelKey = host.toneRequestCoordinator.channelKeyForDebugPrefKey(key)
-        val (result, previousPersistedTones) = host.withToneRotationLock {
+        val affectsAccountChannels = key == SAVED_ACCOUNT_PROFILES_KEY
+        val (result, previousPersistedTones, previousAccountSnapshot) = host.withToneRotationLock {
             val before = toneChannelKey?.let { host.toneRequestCoordinator.snapshotPersistedTones(it) }
+            val accountSnapshot = if (affectsAccountChannels) {
+                snapshotSavedAccountChannels()
+            } else {
+                AccountChannelSnapshot()
+            }
             val reset = host.prefs.resetDebugSetting(
                 key = key,
                 syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
@@ -847,7 +923,7 @@ class ViewerHostSettingsBackupController(
                     host.toneRequestCoordinator.advanceToneRequestSeq(toneChannelKey)
                 }
             }
-            reset to before
+            Triple(reset, before, accountSnapshot)
         }
         if (result is DebugSettingResetResult.Success) {
             reloadPreferencesFromStore(
@@ -855,6 +931,9 @@ class ViewerHostSettingsBackupController(
                 syncNotificationTones = toneChannelKey != null,
                 targetToneChannelKey = toneChannelKey,
                 previousPersistedTones = previousPersistedTones,
+                reconcileAccountNotificationChannels = affectsAccountChannels,
+                previousAccountScopes = previousAccountSnapshot.scopes,
+                previousAccountToneUris = previousAccountSnapshot.toneUris,
             )
             host.bugReporter.recordBreadcrumb(
                 "debug_settings",
@@ -866,8 +945,14 @@ class ViewerHostSettingsBackupController(
 
     fun restoreDebugSettingRollback(rollback: DebugSettingRollback): Boolean {
         val toneChannelKey = host.toneRequestCoordinator.channelKeyForDebugPrefKey(rollback.key)
-        val (restored, previousPersistedTones) = host.withToneRotationLock {
+        val affectsAccountChannels = rollback.key == SAVED_ACCOUNT_PROFILES_KEY
+        val (restored, previousPersistedTones, previousAccountSnapshot) = host.withToneRotationLock {
             val before = toneChannelKey?.let { host.toneRequestCoordinator.snapshotPersistedTones(it) }
+            val accountSnapshot = if (affectsAccountChannels) {
+                snapshotSavedAccountChannels()
+            } else {
+                AccountChannelSnapshot()
+            }
             val applied = host.prefs.restoreDebugSettingRollback(
                 rollback = rollback,
                 syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
@@ -875,7 +960,7 @@ class ViewerHostSettingsBackupController(
             if (applied && toneChannelKey != null) {
                 host.toneRequestCoordinator.advanceToneRequestSeq(toneChannelKey)
             }
-            applied to before
+            Triple(applied, before, accountSnapshot)
         }
         if (restored) {
             reloadPreferencesFromStore(
@@ -883,6 +968,9 @@ class ViewerHostSettingsBackupController(
                 syncNotificationTones = toneChannelKey != null,
                 targetToneChannelKey = toneChannelKey,
                 previousPersistedTones = previousPersistedTones,
+                reconcileAccountNotificationChannels = affectsAccountChannels,
+                previousAccountScopes = previousAccountSnapshot.scopes,
+                previousAccountToneUris = previousAccountSnapshot.toneUris,
             )
             host.bugReporter.recordBreadcrumb(
                 "debug_settings",
@@ -895,6 +983,10 @@ class ViewerHostSettingsBackupController(
 
     fun finalizeDebugSettingRollback(rollback: DebugSettingRollback) {
         host.safUriGrantReleaser.releaseRollbackHold(rollback)
+    }
+
+    private companion object {
+        private const val SAVED_ACCOUNT_PROFILES_KEY = "saved_account_profiles"
     }
 }
 
