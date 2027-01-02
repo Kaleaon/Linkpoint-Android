@@ -535,13 +535,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 ) {
                     FriendDetailSheetContent(
                         host = host,
-                        friend = Friend(
-                            id = OverlayFixtureFactory.PARTNER_ID,
-                            name = "Maya Linden",
-                            rightsGiven = 0,
-                            rightsHas = 0,
-                            online = true,
-                        ),
+                        friend = Friend(OverlayFixtureFactory.PARTNER_ID, "Maya Linden", 0, 0, true),
                         isConnected = true,
                         contacts = emptyList(),
                         contactSetState = ContactSetState(),
