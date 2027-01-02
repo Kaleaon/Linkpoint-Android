@@ -599,7 +599,7 @@ jobs:
       (github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'instrumentation')
     environment: physical-device-lab
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 100
     permissions:
       contents: read
       id-token: write
@@ -710,12 +710,13 @@ jobs:
 
       - name: Run PSS Soak and Thermal Stability on Firebase Test Lab (Physical ARM64)
         id: ftl-instrumentation
-        timeout-minutes: 30
+        timeout-minutes: 90
         env:
           FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
           DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
           DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
           DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
+          REFRESH_BASELINES: ${{ inputs.refresh_baselines || false }}
         run: |
           set -euo pipefail
           APP_APK="$(find ftl-apks/instrumentation/app -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
@@ -724,29 +725,71 @@ jobs:
             echo "::error::Expected ARM64 debug APK and androidTest APK before Firebase Test Lab submission."
             exit 1
           fi
+          FTL_ENV_VARS="linkpoint.requireHardwareVulkan=true,linkpoint.enableLiveThermalSoak=true"
+          if [ "${REFRESH_BASELINES}" = "true" ]; then
+            FTL_ENV_VARS="${FTL_ENV_VARS},linkpoint.baselineCaptureMode=true"
+          fi
           RESULTS_DIR="physical-lab/instrumentation/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          PSS_RESULTS_DIR="${RESULTS_DIR}/pss-soak"
+          THERMAL_RESULTS_DIR="${RESULTS_DIR}/thermal-stability"
           echo "results_dir=${RESULTS_DIR}" >> "${GITHUB_OUTPUT}"
+          echo "pss_results_dir=${PSS_RESULTS_DIR}" >> "${GITHUB_OUTPUT}"
+          echo "thermal_results_dir=${THERMAL_RESULTS_DIR}" >> "${GITHUB_OUTPUT}"
+          PSS_RC=0
           gcloud firebase test android run \
             --type instrumentation \
             --app "${APP_APK}" \
             --test "${TEST_APK}" \
             --device "model=${DEVICE_MODEL},version=${DEVICE_OS_VERSION},locale=en,orientation=portrait" \
             --timeout "${DEVICE_TIMEOUT}" \
-            --environment-variables "linkpoint.requireHardwareVulkan=true,linkpoint.enableLiveThermalSoak=true" \
-            --test-targets "class app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest,class app.linkpoint.viewer.ThermalStabilityInstrumentationTest" \
+            --environment-variables "${FTL_ENV_VARS}" \
+            --test-targets "class app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest" \
             --directories-to-pull "/sdcard/Android/data/app.linkpoint.viewer/files" \
             --results-bucket "gs://${FTL_RESULTS_BUCKET}" \
-            --results-dir "${RESULTS_DIR}"
+            --results-dir "${PSS_RESULTS_DIR}" || PSS_RC=$?
+          THERMAL_RC=0
+          gcloud firebase test android run \
+            --type instrumentation \
+            --app "${APP_APK}" \
+            --test "${TEST_APK}" \
+            --device "model=${DEVICE_MODEL},version=${DEVICE_OS_VERSION},locale=en,orientation=portrait" \
+            --timeout "${DEVICE_TIMEOUT}" \
+            --environment-variables "${FTL_ENV_VARS}" \
+            --test-targets "class app.linkpoint.viewer.ThermalStabilityInstrumentationTest" \
+            --directories-to-pull "/sdcard/Android/data/app.linkpoint.viewer/files" \
+            --results-bucket "gs://${FTL_RESULTS_BUCKET}" \
+            --results-dir "${THERMAL_RESULTS_DIR}" || THERMAL_RC=$?
+          if [ "${PSS_RC}" -ne 0 ]; then
+            exit "${PSS_RC}"
+          fi
+          if [ "${THERMAL_RC}" -ne 0 ]; then
+            exit "${THERMAL_RC}"
+          fi
 
       - name: Download Firebase Test Lab instrumentation artifacts
         if: ${{ !cancelled() && steps.ftl-instrumentation.outputs.results_dir != '' }}
         env:
           FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
-          RESULTS_DIR: ${{ steps.ftl-instrumentation.outputs.results_dir }}
+          PSS_RESULTS_DIR: ${{ steps.ftl-instrumentation.outputs.pss_results_dir }}
+          THERMAL_RESULTS_DIR: ${{ steps.ftl-instrumentation.outputs.thermal_results_dir }}
         run: |
           set -euo pipefail
-          mkdir -p build/reports/physical-lab/instrumentation
-          gcloud storage cp -r "gs://${FTL_RESULTS_BUCKET}/${RESULTS_DIR}/*" build/reports/physical-lab/instrumentation/
+          mkdir -p build/reports/physical-lab/instrumentation/pss-soak build/reports/physical-lab/instrumentation/thermal-stability
+          DOWNLOADED=0
+          if [ -n "${PSS_RESULTS_DIR}" ] && gcloud storage cp -r "gs://${FTL_RESULTS_BUCKET}/${PSS_RESULTS_DIR}/*" build/reports/physical-lab/instrumentation/pss-soak/; then
+            DOWNLOADED=1
+          else
+            echo "::warning::No Firebase Test Lab artifacts found under gs://${FTL_RESULTS_BUCKET}/${PSS_RESULTS_DIR}/"
+          fi
+          if [ -n "${THERMAL_RESULTS_DIR}" ] && gcloud storage cp -r "gs://${FTL_RESULTS_BUCKET}/${THERMAL_RESULTS_DIR}/*" build/reports/physical-lab/instrumentation/thermal-stability/; then
+            DOWNLOADED=1
+          else
+            echo "::warning::No Firebase Test Lab artifacts found under gs://${FTL_RESULTS_BUCKET}/${THERMAL_RESULTS_DIR}/"
+          fi
+          if [ "${DOWNLOADED}" -eq 0 ]; then
+            echo "::error::Failed to download Firebase Test Lab instrumentation artifacts for both pss-soak and thermal-stability shards."
+            exit 1
+          fi
 
       - name: Upload raw Firebase Test Lab instrumentation results
         id: upload-raw-results
@@ -825,7 +868,18 @@ jobs:
           fi
           if [ "${REFRESH_BASELINES}" = "true" ]; then
             PSS_SOAK_ARGS+=(--no-fail-on-regression)
+            PSS_SOAK_ARGS+=(--allow-ceiling-breach-candidate)
             THERMAL_ARGS+=(--no-fail-on-regression)
+            THERMAL_ARGS+=(--allow-ceiling-breach-candidate)
+          else
+            PSS_SOAK_RATCHET_ENABLED="$(python3 tools/ci/device_baseline_ratchet.py tools/ci/device_baseline_ratchet.json tools/ci/pss_soak_baseline_physical.json physicalPssSoakFailOnNew)"
+            if [ "${PSS_SOAK_RATCHET_ENABLED}" = "1" ]; then
+              PSS_SOAK_ARGS+=(--fail-on-new)
+            fi
+            THERMAL_RATCHET_ENABLED="$(python3 tools/ci/device_baseline_ratchet.py tools/ci/device_baseline_ratchet.json tools/ci/thermal_stability_baseline_physical.json physicalThermalStabilityFailOnNew)"
+            if [ "${THERMAL_RATCHET_ENABLED}" = "1" ]; then
+              THERMAL_ARGS+=(--fail-on-new)
+            fi
           fi
           python3 tools/ci/report_junit.py \
             --title "Physical Device Lab — Instrumentation (PSS Soak & Thermal)" \

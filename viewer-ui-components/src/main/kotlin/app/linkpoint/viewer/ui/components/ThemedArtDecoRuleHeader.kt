@@ -27,6 +27,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.MetallicEffect
+import app.linkpoint.viewer.theme.ShimmerEffect
 
 data class ArtDecoRuleHeaderColors(
     val eyebrow: Color,
@@ -63,6 +64,7 @@ fun ThemedArtDecoRuleHeader(
     val density = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current
     val metallic = LocalLinkpoint.current.metallic
+    val shimmer = LocalLinkpoint.current.shimmer
     val eyebrowTracking = headerLetterSpacing.coerceAtMost(LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING).sp
     val colors = resolveArtDecoRuleHeaderColors(
         colorScheme = cs,
@@ -76,6 +78,7 @@ fun ThemedArtDecoRuleHeader(
         ArtDecoRuleHeaderDivider(
             modifier = Modifier.testTag("art_deco_rule_header_top_divider"),
             metallic = metallic,
+            shimmer = shimmer,
             fallbackAccent = cs.primary,
             showSteppedTicks = true,
             surfaceBackground = surfaceBackground,
@@ -131,10 +134,19 @@ fun ArtDecoRuleHeaderDivider(
     showSteppedTicks: Boolean = true,
     isFocused: Boolean = true,
     surfaceBackground: Color = LocalThemedSurfaceBackdropColor.current ?: MaterialTheme.colorScheme.surface,
+    shimmer: ShimmerEffect? = LocalLinkpoint.current.shimmer,
 ) {
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val highContrast = rememberHighContrastEnabled()
-    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast, isFocused, surfaceBackground) {
+    val style = remember(
+        metallic,
+        shimmer,
+        fallbackAccent,
+        reducedMotion,
+        highContrast,
+        isFocused,
+        surfaceBackground,
+    ) {
         resolveArtDecoMetallicStyle(
             metallic = metallic,
             fallbackAccent = fallbackAccent,
@@ -142,8 +154,13 @@ fun ArtDecoRuleHeaderDivider(
             highContrast = highContrast,
             isFocused = isFocused,
             surfaceBackground = surfaceBackground,
+            shimmer = shimmer,
         )
     }
+    val shimmerPhaseState = rememberArtDecoShimmerPhase(
+        style = style,
+        isFocused = isFocused,
+    )
     Canvas(
         modifier = modifier
             .fillMaxWidth()
@@ -154,7 +171,7 @@ fun ArtDecoRuleHeaderDivider(
         if (w <= 2f || h <= 2f) return@Canvas
         val primaryStroke = 1.5.dp.toPx().coerceAtLeast(1f)
         val secondaryStroke = 1.dp.toPx().coerceAtLeast(1f)
-        val brush = style.horizontalBrush(w)
+        val brush = style.horizontalBrush(w, shimmerPhaseState.value)
         val topY = primaryStroke / 2f
         val bottomY = (h - secondaryStroke / 2f).coerceAtLeast(topY + primaryStroke)
 

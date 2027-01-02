@@ -7,7 +7,9 @@ import android.util.Log
 import app.linkpoint.core.diagnostics.NetworkDiagnosticsTelemetry
 import app.linkpoint.core.diagnostics.TextureDecodeTelemetry
 import app.linkpoint.core.env.WeatherSettings
+import app.linkpoint.core.mcp.AutomationContextSnapshot
 import app.linkpoint.core.mcp.AutomationRule
+import app.linkpoint.core.mcp.AutomationRuleSimulationReport
 import app.linkpoint.core.mcp.AutomationStorageCodec
 import app.linkpoint.core.mcp.AutomationTriggerPayload
 import app.linkpoint.core.mcp.BuiltInRoutines
@@ -27,6 +29,7 @@ import app.linkpoint.core.mcp.OutboundWebhookEndpoint
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStatus
+import app.linkpoint.core.mcp.RoutineSimulationReport
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.data.applyGraphicsSnapshot
@@ -893,6 +896,32 @@ class ViewerHostMcpController(
         host.automationRulesState.value = updated
         host.prefs.saveAutomationRules(updated)
     }
+
+    /**
+     * Pure, side-effect-free dry-run of [routine] against the active [McpPolicyController] and
+     * JSON `inputSchema` validators. Never executes live tools or mutates avatar/audit state.
+     */
+    fun simulateQuickRoutine(
+        routine: QuickRoutine,
+        userInitiated: Boolean = true,
+    ): RoutineSimulationReport = host.quickRoutineRunner.simulate(
+        routine = routine,
+        userInitiated = userInitiated,
+    )
+
+    /**
+     * Pure, side-effect-free dry-run of [rule] against a sample context snapshot. Never schedules
+     * live execution or mutates cooldown/hysteresis state.
+     */
+    fun simulateAutomationRule(
+        rule: AutomationRule,
+        previousContext: AutomationContextSnapshot,
+        sampleContext: AutomationContextSnapshot,
+    ): AutomationRuleSimulationReport = host.automationRuleEngine.simulate(
+        rule = rule,
+        previousContext = previousContext,
+        sampleContext = sampleContext,
+    )
 
     private fun captureUndoSnapshotSafely(operation: String): AutomationUndoSnapshot? = try {
         undoSnapshotProvider?.invoke() ?: captureUndoSnapshot()

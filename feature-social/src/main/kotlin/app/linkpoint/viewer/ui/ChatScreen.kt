@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPersistedTranscriptSearchState
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -761,6 +762,7 @@ fun BubbleChatPanel(
     deepLinkVersion: Int = 0,
     chatNavigationState: ChatNavigationStateStore = remember(host) { ChatNavigationStateStore() },
     onActiveConversationChanged: ((String?) -> Unit)? = null,
+    onClose: (() -> Unit)? = null,
 ) {
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val conferenceSessions by host.session.conferenceSessions.collectAsStateWithLifecycle()
@@ -846,6 +848,43 @@ fun BubbleChatPanel(
     }
     val headerTitle = activeDeepLink.displayName?.takeIf { it.isNotBlank() }?.let { LocaleFormatters.isolateBidi(it) }
         ?: stringResource(FeatureSocialR.string.bubble_chat_title_default)
+    val openInAppLabel = stringResource(FeatureSocialR.string.bubble_chat_open_in_app)
+    val selectSoftKeyLabel = viewerStringResource("shell_soft_key_select", "Select")
+    val closeSoftKeyLabel = viewerStringResource("shell_soft_key_close", "Close")
+    val backSoftKeyLabel = viewerStringResource("shell_soft_key_back", "Back")
+    val rightSoftKeyAction = when {
+        onClose != null -> SoftKeyAction(
+            label = closeSoftKeyLabel,
+            allowDuringTextInput = true,
+            onInvoke = onClose,
+        )
+
+        isGroup && bubbleNavState.activeGroup != null -> SoftKeyAction(
+            label = backSoftKeyLabel,
+            allowDuringTextInput = true,
+            onInvoke = { chatNavigationState.clearActiveGroup() },
+        )
+
+        !isGroup && (bubbleNavState.activeImPeer != null || bubbleNavState.activeConferenceId != null) -> SoftKeyAction(
+            label = backSoftKeyLabel,
+            allowDuringTextInput = true,
+            onInvoke = { chatNavigationState.clearActiveImOrConference() },
+        )
+
+        else -> null
+    }
+    RegisterSoftKeys(
+        left = SoftKeyAction(
+            label = openInAppLabel,
+            onInvoke = { onOpenInFullApp(activeDeepLink) },
+        ),
+        center = SoftKeyAction(
+            label = selectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = rightSoftKeyAction,
+        priority = SoftKeyPriority.TOP_OVERLAY,
+    )
 
     Column(
         modifier = modifier

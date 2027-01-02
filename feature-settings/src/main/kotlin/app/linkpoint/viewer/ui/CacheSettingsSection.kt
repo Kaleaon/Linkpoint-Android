@@ -719,6 +719,9 @@ fun sharedContributorLabel(contributorId: String): String = when (contributorId)
     AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL ->
         viewerStringResource("settings_cache_shared_bulk_upload_spool_label", "Bulk Upload Staging")
 
+    AssetCacheManager.CONTRIBUTOR_SOUND_STUDIO_CHUNKS ->
+        viewerStringResource("settings_cache_shared_sound_studio_chunks_label", "Sound Studio Staging")
+
     AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP ->
         viewerStringResource("settings_cache_shared_video_clip_temp_label", "Temporary Video Clips")
 

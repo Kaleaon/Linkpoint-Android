@@ -1014,4 +1014,145 @@ class HopItineraryStoreAndControllerTest {
             super.clearGrid(gridCacheKey)
         }
     }
+
+    @Test
+    fun huntStopArrivalAutoArmsAreaSearchAndPrizeClaimUpdatesProgress() {
+        val dir = tempFolder.newFolder("hop_hunt_auto_arm")
+        val store = HopItineraryStore(dir)
+        var now = 20_000L
+
+        val controller = HopItineraryController(
+            store = store,
+            activeGridScopeProvider = { "secondlife" },
+            launchTeleport = {},
+            cancelActiveTeleport = {},
+            clock = { now++ },
+        )
+        controller.bindAccount("secondlife:alice.resident")
+
+        val tour = controller.createItinerary(
+            name = "Autumn Grid Hunt",
+            eventEndsAtMs = 1_800_000_000_000L,
+        )
+        val _ = controller.addStop(
+            tour.id,
+            HopItineraryStop(
+                id = "hunt-1",
+                title = "Velvet Fox Booth",
+                regionName = "Moonlit Market",
+                x = 128,
+                y = 64,
+                z = 25,
+                gridScope = "secondlife",
+                clueText = "Check behind the lantern",
+                primSearchKeyword = "Pumpkin #12",
+                maxPriceLinden = 1,
+            ),
+        )
+        val _ = controller.addStop(
+            tour.id,
+            HopItineraryStop(
+                id = "hunt-2",
+                title = "Starlight Plaza",
+                regionName = "Starlight",
+                x = 100,
+                y = 100,
+                z = 25,
+                gridScope = "secondlife",
+                primSearchKeyword = "Pumpkin #13",
+                maxPriceLinden = 0,
+            ),
+        )
+        controller.startItinerary(tour.id)
+        assertTrue(controller.teleportToNextStop())
+
+        // Arriving at Moonlit Market auto-arms Area Search for hunt-1 without explicitTrigger.
+        controller.onTeleportSessionStateChanged(
+            TeleportSessionState(
+                attemptId = 10L,
+                destination = "Moonlit Market",
+                regionName = "Moonlit Market",
+                phase = TeleportPhase.COMPLETED,
+            ),
+        )
+
+        val stateAfterArrival = controller.state.value
+        assertEquals("hunt-1", stateAfterArrival.arrivedStopId)
+        assertEquals("hunt-1", stateAfterArrival.activeDisplayStop?.id)
+        val armed = stateAfterArrival.armedHuntSearch
+        assertNotNull(armed)
+        assertEquals("hunt-1", armed!!.stopId)
+        assertEquals("Pumpkin #12", armed.keyword)
+        assertEquals(1, armed.maxPriceLinden)
+        assertEquals("Check behind the lantern", armed.clueText)
+        assertFalse(armed.explicitTrigger)
+
+        // Claiming prize updates claimedPrizeCount while keeping arrived stop visible until Next.
+        controller.toggleStopPrizeClaimed(tour.id, "hunt-1")
+        val afterClaim = controller.state.value
+        assertEquals(1, afterClaim.activeItinerary!!.claimedPrizeCount)
+        assertTrue(afterClaim.activeItinerary!!.stops[0].prizeClaimed)
+        assertEquals("hunt-1", afterClaim.activeDisplayStop?.id)
+        assertEquals("hunt-2", afterClaim.activeItinerary!!.nextActionableStop()?.id)
+
+        // Explicit Hunt Prim tap arms search with explicitTrigger = true.
+        val explicitArmed = controller.armHuntPrimSearch(stopId = "hunt-2", explicitTrigger = true)
+        assertNotNull(explicitArmed)
+        assertTrue(explicitArmed!!.explicitTrigger)
+        assertEquals("Pumpkin #13", explicitArmed.keyword)
+        assertEquals(0, explicitArmed.maxPriceLinden)
+
+        controller.clearArmedHuntSearch()
+        assertNull(controller.state.value.armedHuntSearch)
+    }
+
+    @Test
+    fun storeDecodesLegacyItineraryJsonWithoutHuntFields() {
+        val dir = tempFolder.newFolder("hop_legacy_decode")
+        val store = HopItineraryStore(dir)
+        val legacyJson = """
+            {
+              "schemaVersion": 1,
+              "activeItineraryId": "tour-legacy",
+              "activePaused": false,
+              "itineraries": [
+                {
+                  "id": "tour-legacy",
+                  "name": "Classic Crawl",
+                  "stops": [
+                    {
+                      "id": "s1",
+                      "title": "Gallery One",
+                      "regionName": "Ahern",
+                      "x": 128,
+                      "y": 128,
+                      "z": 25,
+                      "slurl": "secondlife://Ahern/128/128/25",
+                      "gridScope": "secondlife",
+                      "status": "PENDING"
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        val scope = "secondlife_legacy"
+        val accountFile = File(dir, "secondlife/hop_itineraries_${scope.hashCode()}.json")
+        // Verify codec directly via store save/load round-trip and HopItineraryStoreCodec.decode.
+        val decoded = requireNotNull(HopItineraryStore.decode(legacyJson))
+        assertEquals(1, decoded.itineraries.size)
+        val itinerary = decoded.itineraries.single()
+        assertNull(itinerary.eventEndsAtMs)
+        assertFalse(itinerary.isHunt)
+        val stop = itinerary.stops.single()
+        assertNull(stop.clueText)
+        assertNull(stop.primSearchKeyword)
+        assertNull(stop.maxPriceLinden)
+        assertFalse(stop.prizeClaimed)
+        assertNull(stop.eventEndsAtMs)
+        assertFalse(accountFile.exists())
+        // Round-trip save/load preserves hunt fields cleanly.
+        store.save(scope, decoded)
+        assertEquals(1, store.load(scope).itineraries.size)
+    }
 }

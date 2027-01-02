@@ -466,6 +466,136 @@ class QuickRoutineRunner(
     }
 
     /**
+     * Pure, side-effect-free dry-run simulation of [routine].
+     *
+     * Validates every step's tool eligibility and arguments against [McpCatalog.TOOLS] `inputSchema`,
+     * inspects [McpPolicyController.killSwitchEngaged], [McpPolicyController.permissionFor], and
+     * session approvals, and returns a deterministic [RoutineSimulationReport].
+     *
+     * Never invokes [McpSessionBridge.executeTool], never mutates [status] or [policy.auditLog],
+     * and never alters avatar state.
+     */
+    fun simulate(
+        routine: QuickRoutine,
+        userInitiated: Boolean = true,
+    ): RoutineSimulationReport {
+        val killSwitchActive = policy.killSwitchEngaged.value
+        if (routine.steps.isEmpty()) {
+            return RoutineSimulationReport(
+                routineId = routine.id,
+                routineName = routine.name,
+                killSwitchEngaged = killSwitchActive,
+                steps = emptyList(),
+                overallOutcome = RoutineSimulationStepOutcome.BLOCKED,
+                summary = "Routine has no steps to simulate.",
+            )
+        }
+
+        val stepResults = routine.steps.mapIndexed { idx, step ->
+            val def = McpCatalog.TOOLS_BY_NAME[step.toolName]
+            val validation = McpSchemaValidator.validateStep(step)
+            if (!validation.isValid) {
+                val firstIssue = validation.issues.firstOrNull()?.message
+                    ?: "Invalid arguments for '${step.toolName}'."
+                RoutineStepSimulationResult(
+                    stepIndex = idx,
+                    step = step,
+                    toolCategory = def?.category,
+                    outcome = RoutineSimulationStepOutcome.BLOCKED,
+                    policyPermission = def?.let { policy.permissionFor(it.name) },
+                    reason = firstIssue,
+                    validationIssues = validation.issues,
+                )
+            } else if (killSwitchActive) {
+                RoutineStepSimulationResult(
+                    stepIndex = idx,
+                    step = step,
+                    toolCategory = def?.category,
+                    outcome = RoutineSimulationStepOutcome.BLOCKED,
+                    policyPermission = policy.permissionFor(step.toolName),
+                    reason = KILL_SWITCH_REASON,
+                )
+            } else {
+                val permission = policy.permissionFor(step.toolName)
+                val sessionApproved = policy.isToolSessionApproved(step.toolName)
+                when {
+                    permission == McpToolPermission.OFF -> RoutineStepSimulationResult(
+                        stepIndex = idx,
+                        step = step,
+                        toolCategory = def?.category,
+                        outcome = RoutineSimulationStepOutcome.BLOCKED,
+                        policyPermission = permission,
+                        reason = "Blocked: tool '${step.toolName}' permission is Off.",
+                    )
+
+                    permission == McpToolPermission.ALLOW || sessionApproved -> RoutineStepSimulationResult(
+                        stepIndex = idx,
+                        step = step,
+                        toolCategory = def?.category,
+                        outcome = RoutineSimulationStepOutcome.READY,
+                        policyPermission = permission,
+                        reason = "Ready to execute.",
+                    )
+
+                    else -> RoutineStepSimulationResult(
+                        stepIndex = idx,
+                        step = step,
+                        toolCategory = def?.category,
+                        outcome = RoutineSimulationStepOutcome.NEEDS_APPROVAL,
+                        policyPermission = permission,
+                        reason = if (userInitiated) {
+                            "Ask Policy: requires tap confirmation or manual routine launch."
+                        } else {
+                            "Ask Policy: requires live confirmation before automated execution."
+                        },
+                    )
+                }
+            }
+        }
+
+        val overall = when {
+            stepResults.any { it.outcome == RoutineSimulationStepOutcome.BLOCKED } ->
+                RoutineSimulationStepOutcome.BLOCKED
+
+            stepResults.any { it.outcome == RoutineSimulationStepOutcome.WARNING } ->
+                RoutineSimulationStepOutcome.WARNING
+
+            stepResults.any { it.outcome == RoutineSimulationStepOutcome.NEEDS_APPROVAL } ->
+                RoutineSimulationStepOutcome.NEEDS_APPROVAL
+
+            else -> RoutineSimulationStepOutcome.READY
+        }
+
+        val stepCount = stepResults.size
+        val summary = when (overall) {
+            RoutineSimulationStepOutcome.READY ->
+                "Dry-Run Complete: $stepCount steps checked · Zero live actions"
+
+            RoutineSimulationStepOutcome.NEEDS_APPROVAL -> {
+                val askCount = stepResults.count { it.outcome == RoutineSimulationStepOutcome.NEEDS_APPROVAL }
+                "Dry-Run Complete: $stepCount steps checked ($askCount ask policy) · Zero live actions"
+            }
+
+            RoutineSimulationStepOutcome.WARNING ->
+                "Dry-Run Complete: $stepCount steps checked with warnings · Zero live actions"
+
+            RoutineSimulationStepOutcome.BLOCKED -> {
+                val blockedCount = stepResults.count { it.outcome == RoutineSimulationStepOutcome.BLOCKED }
+                "Dry-Run Blocked: $blockedCount of $stepCount steps blocked · Zero live actions"
+            }
+        }
+
+        return RoutineSimulationReport(
+            routineId = routine.id,
+            routineName = routine.name,
+            killSwitchEngaged = killSwitchActive,
+            steps = stepResults,
+            overallOutcome = overall,
+            summary = summary,
+        )
+    }
+
+    /**
      * Cancel any in-progress routine, halt avatar movement, and log the cancellation in
      * [McpPolicyController.auditLog].
      */

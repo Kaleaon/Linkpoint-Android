@@ -55,7 +55,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.NotecardParser
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.TextInputFocusController
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -65,6 +64,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.SearchHighlightColors
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.searchHighlightColors
+import app.linkpoint.viewer.ui.BackHandlerWithSoftKey
+import app.linkpoint.viewer.ui.SoftKeyPriority
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 private const val EMBEDDED_TOKEN_PREFIX = "[[Embedded #"
@@ -597,13 +598,11 @@ fun NotecardSearchHeaderButton(
     supportsReplace: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
-    val stateLabel = stringResource(
-        if (isOpen) {
-            ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded")
-        } else {
-            ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed")
-        },
-    )
+    val stateLabel = if (isOpen) {
+        viewerStringResource("a11y_state_expanded", "Expanded")
+    } else {
+        viewerStringResource("a11y_state_collapsed", "Collapsed")
+    }
     ThemedIconButton(
         onClick = onClick,
         stateDescription = stateLabel,
@@ -614,13 +613,11 @@ fun NotecardSearchHeaderButton(
     ) {
         Icon(
             imageVector = LinkpointIcons.Action.Search,
-            contentDescription = stringResource(
-                when {
-                    isOpen -> ViewerResourceBridge.stringResByName("chat_inline_search_close_cd", "Close search")
-                    supportsReplace -> UiComponentsR.string.notecard_find_replace_open_cd
-                    else -> UiComponentsR.string.notecard_find_open_cd
-                },
-            ),
+            contentDescription = when {
+                isOpen -> viewerStringResource("chat_inline_search_close_cd", "Close search")
+                supportsReplace -> stringResource(UiComponentsR.string.notecard_find_replace_open_cd)
+                else -> stringResource(UiComponentsR.string.notecard_find_open_cd)
+            },
             tint = if (isOpen) cs.primary else cs.onSurfaceVariant,
         )
     }
@@ -672,6 +669,14 @@ fun NotecardFindReplaceBar(
             totalMatches,
         )
     }
+
+    BackHandlerWithSoftKey(
+        enabled = visible,
+        softKeyRightLabel = viewerStringResource("shell_soft_key_close", "Close"),
+        softKeyRightSound = UiInteractionSound.DRAWER_CLOSE,
+        priority = if (LocalInsideModalWindow.current) SoftKeyPriority.MODAL else SoftKeyPriority.SCREEN,
+        onBack = onClose,
+    )
 
     LaunchedEffect(visible) {
         if (visible) {
@@ -998,13 +1003,11 @@ private fun NotecardFindControls(
 ) {
     val cs = MaterialTheme.colorScheme
     val matchCaseCd = stringResource(UiComponentsR.string.notecard_find_match_case_cd)
-    val matchCaseState = stringResource(
-        if (matchCase) {
-            ViewerResourceBridge.stringResByName("a11y_state_on", "On")
-        } else {
-            ViewerResourceBridge.stringResByName("a11y_state_off", "Off")
-        },
-    )
+    val matchCaseState = if (matchCase) {
+        viewerStringResource("a11y_state_on", "On")
+    } else {
+        viewerStringResource("a11y_state_off", "Off")
+    }
 
     ThemedIconButton(
         onClick = onToggleMatchCase,

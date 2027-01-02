@@ -10,6 +10,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -18,6 +19,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.mcp.AutomationStepKind
 import app.linkpoint.core.mcp.OutboundDeliveryChannel
 import app.linkpoint.core.mcp.OutboundDeliveryResult
 import app.linkpoint.core.mcp.OutboundDeliveryStatus
@@ -35,6 +37,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import kotlinx.coroutines.launch
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
@@ -388,4 +391,98 @@ private fun OutboundTestResultBanner(result: OutboundDeliveryResult) {
         liveRegionMode = LiveRegionMode.Polite,
         modifier = Modifier.testTag("routine_outbound_test_result_banner"),
     )
+}
+
+@Composable
+internal fun RoutineOutboundStepEditorHost(
+    selectedStepKind: AutomationStepKind,
+    availableOutboundPackages: List<OutboundPackageTarget>,
+    availableOutboundWebhooks: List<OutboundWebhookEndpoint>,
+    outboundTargetId: String,
+    effectiveWebhookId: String,
+    eventName: String,
+    includeContext: Boolean,
+    signWithHmac: Boolean,
+    isTesting: Boolean,
+    lastTestResult: OutboundDeliveryResult?,
+    onTargetIdChange: (String) -> Unit,
+    onEventNameChange: (String) -> Unit,
+    onIncludeContextChange: (Boolean) -> Unit,
+    onSignWithHmacChange: (Boolean) -> Unit,
+    onTestingChange: (Boolean) -> Unit,
+    onLastTestResultChange: (OutboundDeliveryResult?) -> Unit,
+    onTestOutboundBroadcast: (suspend (packageName: String, eventName: String, includeContext: Boolean, signWithHmac: Boolean) -> OutboundDeliveryResult)?,
+    onTestOutboundWebhook: (suspend (endpointId: String, eventName: String, includeContext: Boolean, signWithHmac: Boolean) -> OutboundDeliveryResult)?,
+) {
+    val coroutineScope = rememberCoroutineScope()
+    when (selectedStepKind) {
+        AutomationStepKind.EXTERNAL_BROADCAST -> {
+            RoutineExternalBroadcastStepEditor(
+                availablePackages = availableOutboundPackages,
+                selectedPackageName = outboundTargetId,
+                eventName = eventName,
+                includeContext = includeContext,
+                signWithHmac = signWithHmac,
+                isTesting = isTesting,
+                lastTestResult = lastTestResult,
+                onSelectPackageName = onTargetIdChange,
+                onEventNameChange = onEventNameChange,
+                onIncludeContextChange = onIncludeContextChange,
+                onSignWithHmacChange = onSignWithHmacChange,
+                onSendTestEvent = onTestOutboundBroadcast?.let { testFn ->
+                    {
+                        if (!isTesting) {
+                            onTestingChange(true)
+                            val pkg = outboundTargetId.ifBlank {
+                                availableOutboundPackages.firstOrNull()?.packageName.orEmpty()
+                            }
+                            val _ = coroutineScope.launch {
+                                try {
+                                    onLastTestResultChange(
+                                        testFn(pkg, eventName.trim(), includeContext, signWithHmac),
+                                    )
+                                } finally {
+                                    onTestingChange(false)
+                                }
+                            }
+                        }
+                    }
+                },
+            )
+        }
+
+        AutomationStepKind.LOCAL_WEBHOOK -> {
+            RoutineLocalWebhookStepEditor(
+                availableWebhooks = availableOutboundWebhooks,
+                selectedEndpointId = effectiveWebhookId,
+                eventName = eventName,
+                includeContext = includeContext,
+                signWithHmac = signWithHmac,
+                isTesting = isTesting,
+                lastTestResult = lastTestResult,
+                onSelectEndpoint = { endpoint -> onTargetIdChange(endpoint.id) },
+                onEventNameChange = onEventNameChange,
+                onIncludeContextChange = onIncludeContextChange,
+                onSignWithHmacChange = onSignWithHmacChange,
+                onSendTestEvent = onTestOutboundWebhook?.let { testFn ->
+                    {
+                        if (!isTesting && effectiveWebhookId.isNotBlank()) {
+                            onTestingChange(true)
+                            val _ = coroutineScope.launch {
+                                try {
+                                    onLastTestResultChange(
+                                        testFn(effectiveWebhookId, eventName.trim(), includeContext, signWithHmac),
+                                    )
+                                } finally {
+                                    onTestingChange(false)
+                                }
+                            }
+                        }
+                    }
+                },
+            )
+        }
+
+        else -> Unit
+    }
 }
