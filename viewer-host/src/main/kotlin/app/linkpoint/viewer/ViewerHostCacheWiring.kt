@@ -213,24 +213,6 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
             ),
             ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_SOUND_STUDIO_CHUNKS,
-                purgePriority = -4,
-                bytesUsedProvider = {
-                    with(runtime.host) {
-                        SoundStudioChunkStager.stagedBytesUsed(app.cacheDir)
-                    }
-                },
-                reclaimer = { bytesToFree ->
-                    with(runtime.host) {
-                        SoundStudioChunkStager.reclaimStaleBytes(
-                            cacheDir = app.cacheDir,
-                            bytesToFree = bytesToFree,
-                        )
-                    }
-                },
-                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
-            ),
-            ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_UPDATE_APKS,
                 purgePriority = -3,
                 bytesUsedProvider = {
@@ -646,11 +628,30 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
-        ) + localPersistenceExternalStorageContributors(),
+        ) + soundStudioChunkStorageContributor() + localPersistenceExternalStorageContributors(),
         onStreamingDirDeleted = { dir -> with(runtime.host) { streamingCacheRef?.deleteStreamingDirectory(dir) } },
         initialExternalLocation = effectiveInitialExternal,
     )
 }
+
+private fun ViewerHostRuntime.soundStudioChunkStorageContributor(): ExternalStorageContributor = ExternalStorageContributor(
+    id = AssetCacheManager.CONTRIBUTOR_SOUND_STUDIO_CHUNKS,
+    purgePriority = -4,
+    bytesUsedProvider = {
+        with(host) {
+            SoundStudioChunkStager.stagedBytesUsed(app.cacheDir)
+        }
+    },
+    reclaimer = { bytesToFree ->
+        with(host) {
+            SoundStudioChunkStager.reclaimStaleBytes(
+                cacheDir = app.cacheDir,
+                bytesToFree = bytesToFree,
+            )
+        }
+    },
+    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+)
 
 private fun ViewerHostRuntime.localPersistenceExternalStorageContributors(): List<ExternalStorageContributor> = listOf(
     ExternalStorageContributor(
