@@ -943,16 +943,11 @@ object QuickPrefsCatalog {
                 readState = { host ->
                     val anisotropyLevel by host.anisotropyLevel.collectAsStateWithLifecycle()
                     val controlCap = rememberGraphicsControlCapabilities(host)
-                    val clamped = RenderSettingBounds.clampAnisotropyLevel(anisotropyLevel)
-                    val effective = if (controlCap.anisotropyEnabled) {
-                        RenderSettingBounds.ANISOTROPY_LEVEL_TIERS.minBy { abs(it - clamped) }
-                    } else {
-                        RenderSettingBounds.MIN_ANISOTROPY_LEVEL
-                    }
+                    val effective = controlCap.effectiveAnisotropyLevel(anisotropyLevel)
                     QuickPrefsChoiceState(
                         selectedId = "${effective.toInt()}x",
                         enabled = controlCap.anisotropyEnabled,
-                        summary = stringResource(R.string.settings_graphics_anisotropy_summary),
+                        summary = anisotropySummaryText(controlCap.anisotropySummaryKey),
                         badgeLabel = controlCap.anisotropyBadgeKey?.localizedLabel(),
                     )
                 },
