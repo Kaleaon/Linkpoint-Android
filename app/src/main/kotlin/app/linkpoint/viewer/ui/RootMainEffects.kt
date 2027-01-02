@@ -9,6 +9,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.dismissShoppingWishlist
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 
 @Composable
@@ -25,6 +26,7 @@ internal fun RootMainNavigationEffects(
     onSetZenMode: (Boolean) -> Unit,
     onApplyDeepLinkNavigation: (DeepLinkNavResult) -> Unit,
     onApplyProgrammaticNavigation: (NavDestination, Pair<Long, String?>?) -> Unit,
+    onDockBackCompanionPane: (SplitCockpitPane) -> Unit = {},
 ) {
     val imTarget by host.imTarget.collectAsStateWithLifecycle()
     DeepLinkNavigationEffect(
@@ -111,6 +113,14 @@ internal fun RootMainNavigationEffects(
         onSetZenMode(false)
         onSetDestination(NavDestination.WORLD)
     }
+    val dockBackReq by host.companionWindowRegistry.pendingDockBackPane.collectAsStateWithLifecycle()
+    LaunchedEffect(dockBackReq) {
+        val req = dockBackReq ?: return@LaunchedEffect
+        SplitCockpitPane.entries
+            .firstOrNull { it.name.equals(req.second, ignoreCase = true) }
+            ?.let(onDockBackCompanionPane)
+        host.companionWindowRegistry.consumeDockBack(req.first)
+    }
     LaunchedEffect(destination) {
         if (destination != NavDestination.MORE && returnDestination != null) onSetReturnDestination(null)
         val reportedTab = if (destination == NavDestination.RADAR) "RADAR" else destination.toTelemetryTabName()
@@ -170,5 +180,20 @@ internal fun RootMainSnackbarEffects(
         host.consumeUnsupportedUriNotice()
         val message = rootContext.getString(R.string.uri_unsupported_command_notice, command)
         val _ = snack.showSnackbar(message)
+    }
+}
+
+@Composable
+internal fun GuestHandoffResetEffect(
+    guestHandoffActive: Boolean,
+    host: ViewerHost,
+    onResetUiState: () -> Unit,
+) {
+    LaunchedEffect(guestHandoffActive) {
+        if (guestHandoffActive) {
+            onResetUiState()
+            host.layoutPackController.closeAllInventoryFloaters()
+            host.dismissShoppingWishlist()
+        }
     }
 }

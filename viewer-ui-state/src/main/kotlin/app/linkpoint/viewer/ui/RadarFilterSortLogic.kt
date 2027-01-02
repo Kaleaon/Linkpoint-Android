@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.SafetyWatchlistEntry
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
@@ -32,6 +33,7 @@ import kotlin.math.sin
 
 enum class RadarAvatarFilter {
     ALL,
+    WATCHLIST,
     CHAT_RANGE,
     FRIENDS,
     SAME_PARCEL,
@@ -72,13 +74,18 @@ object RadarFilterSortLogic {
 
     fun effectiveAvatarSearchQuery(query: String, hideNames: Boolean): String = if (hideNames) "" else query.trim()
 
-    fun effectiveAvatarFilter(filter: RadarAvatarFilter, hideLocation: Boolean): RadarAvatarFilter = if (
+    fun effectiveAvatarFilter(
+        filter: RadarAvatarFilter,
+        hideLocation: Boolean,
+        hideNames: Boolean = false,
+    ): RadarAvatarFilter = when {
+        hideNames && filter == RadarAvatarFilter.WATCHLIST -> RadarAvatarFilter.ALL
+
         hideLocation &&
-        (filter == RadarAvatarFilter.SAME_ALTITUDE || filter == RadarAvatarFilter.SAME_PARCEL)
-    ) {
-        RadarAvatarFilter.ALL
-    } else {
-        filter
+            (filter == RadarAvatarFilter.SAME_ALTITUDE || filter == RadarAvatarFilter.SAME_PARCEL) ->
+            RadarAvatarFilter.ALL
+
+        else -> filter
     }
 
     fun effectiveAvatarSort(
@@ -141,9 +148,10 @@ object RadarFilterSortLogic {
         locale: Locale = Locale.getDefault(),
         complexityReports: Map<UUID, AvatarComplexityReport> = emptyMap(),
         maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
+        watchlistEntries: Map<UUID, SafetyWatchlistEntry> = emptyMap(),
     ): List<NearbyAvatar> {
         val needle = effectiveAvatarSearchQuery(query, hideNames).lowercase()
-        val activeFilter = effectiveAvatarFilter(filter, hideLocation)
+        val activeFilter = effectiveAvatarFilter(filter, hideLocation, hideNames)
         val activeSort = effectiveAvatarSort(sort, hideNames, hideLocation)
 
         val filtered = avatars.filter { avatar ->
@@ -153,6 +161,8 @@ object RadarFilterSortLogic {
 
             when (activeFilter) {
                 RadarAvatarFilter.ALL -> true
+
+                RadarAvatarFilter.WATCHLIST -> avatar.id in watchlistEntries
 
                 RadarAvatarFilter.CHAT_RANGE ->
                     avatarDistanceMeters(avatar, selfX, selfY) <= RadarAccessibility.SAY_RANGE_METERS
@@ -281,7 +291,18 @@ object RadarFilterSortLogic {
             }
         }
 
-        return filtered.sortedWith(comparator)
+        val effectiveComparator = if (activeFilter == RadarAvatarFilter.WATCHLIST && !hideNames) {
+            Comparator<NearbyAvatar> { a, b ->
+                val rankA = watchlistEntries[a.id]?.tier?.severityRank ?: -1
+                val rankB = watchlistEntries[b.id]?.tier?.severityRank ?: -1
+                val rankCmp = rankB.compareTo(rankA)
+                if (rankCmp != 0) rankCmp else comparator.compare(a, b)
+            }
+        } else {
+            comparator
+        }
+
+        return filtered.sortedWith(effectiveComparator)
     }
 
     fun buildObjectAreaSearchQuery(

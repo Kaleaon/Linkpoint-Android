@@ -410,6 +410,8 @@
     <string name="automation_hint_pick_or_enter_hud_macro">اختر ماكرو HUD مثبتًا أو أدخل اسم ماكرو لإضافة هذه الخطوة.</string>
     <string name="automation_hint_pick_or_enter_landmark">اختر المنزل أو معلماً أو أدخل اسم منطقة أو SLURL.</string>
     <string name="automation_hint_pick_or_enter_outfit">اختر زياً محفوظاً أو أدخل اسم مجلد زي.</string>
+    <string name="automation_hint_pick_outbound_broadcast">أدخل اسم الحدث للبث الخارجي.</string>
+    <string name="automation_hint_pick_outbound_webhook">اختر نقطة نهاية ويب هوك محفوظة وأدخل اسم الحدث.</string>
     <string name="automation_icon_club">نادي</string>
     <string name="automation_icon_custom">مخصص</string>
     <string name="automation_icon_safety">الأمان</string>
@@ -427,6 +429,23 @@
     <string name="automation_new_button">جديد</string>
     <string name="automation_nfc_write_button">كتابة NFC</string>
     <string name="automation_nfc_write_dialog_summary">قرّب وسم NDEF قابلًا للكتابة لبرمجة %1$s (%2$s).</string>
+    <string name="automation_outbound_all_allowlisted_packages">جميع الحزم المسموح بها</string>
+    <string name="automation_outbound_broadcast_card_title">بث خارجي</string>
+    <string name="automation_outbound_event_name_label">اسم الحدث</string>
+    <string name="automation_outbound_include_context_label">تضمين سياق المنطقة والازدحام</string>
+    <string name="automation_outbound_no_packages_hint">أضف حزمة أندرويد مسموح بها في مركز تحكم MCP أولاً.</string>
+    <string name="automation_outbound_no_webhooks_hint">أضف نقطة نهاية ويب هوك محفوظة في مركز تحكم MCP أولاً.</string>
+    <string name="automation_outbound_saved_endpoint_label">نقطة النهاية المحفوظة</string>
+    <string name="automation_outbound_saved_package_label">الحزمة المستهدفة</string>
+    <string name="automation_outbound_scope_explicit_pkg">حزمة صريحة</string>
+    <string name="automation_outbound_scope_local_lan">شبكة محلية</string>
+    <string name="automation_outbound_send_test_button">إرسال حدث تجريبي</string>
+    <string name="automation_outbound_sending_test">جارٍ إرسال الاختبار…</string>
+    <string name="automation_outbound_sign_hmac_label">التوقيع باستخدام Keystore HMAC</string>
+    <string name="automation_outbound_test_delivered_broadcast">تم إرسال البث التجريبي (%1$d مللي ثانية)</string>
+    <string name="automation_outbound_test_delivered_http">تم تسليم الاختبار · HTTP %1$d (%2$d مللي ثانية)</string>
+    <string name="automation_outbound_test_failed">فشل الاختبار: %1$s</string>
+    <string name="automation_outbound_webhook_card_title">ويب هوك المنزل الذكي</string>
     <string name="automation_param_ao_set_label">اسم مجموعة AO</string>
     <string name="automation_param_hud_macro_label">اسم ماكرو HUD</string>
     <string name="automation_param_landmark_label">اسم المنطقة أو SLURL</string>
@@ -439,6 +458,9 @@
     <string name="automation_rule_editor_edit_title">تعديل القاعدة التلقائية</string>
     <string name="automation_rule_editor_new_title">قاعدة تلقائية جديدة</string>
     <string name="automation_rule_enabled_label">القاعدة مفعلة</string>
+    <string name="automation_rule_mirror_outbound_badge">جسر صادر</string>
+    <string name="automation_rule_mirror_outbound_label">عكس إلى جسر الأحداث الصادرة</string>
+    <string name="automation_rule_mirror_outbound_summary">أرسل أيضاً حدثاً موقعاً إلى التطبيقات المسموح بها ونقاط الويب هوك عند تشغيل هذه القاعدة.</string>
     <string name="automation_rule_missing_routine">الروتين المرتبط غير متاح</string>
     <string name="automation_rule_name_label">اسم القاعدة</string>
     <string name="automation_rules_empty_body">انقر جديد لربط روتين بمنطقة أو قطعة أو توفير البطارية/الحرارة أو الخلفية.</string>
@@ -460,8 +482,10 @@
     <string name="automation_step_ao_set">مجموعة AO</string>
     <string name="automation_step_camera">الكاميرا</string>
     <string name="automation_step_eep">سماء EEP</string>
+    <string name="automation_step_external_broadcast">بث خارجي</string>
     <string name="automation_step_hud_tap">نقرة HUD</string>
     <string name="automation_step_landmark">معلم</string>
+    <string name="automation_step_local_webhook">ويب هوك المنزل الذكي</string>
     <string name="automation_step_look">مظهر سينمائي</string>
     <string name="automation_step_outfit">الزي</string>
     <string name="automation_step_pose">وضعية الأفاتار</string>
@@ -995,11 +1019,11 @@
     </plurals>
     <string name="conflict_resolver_slot_title">تعارض الموضع: %1$s</string>
     <string name="conflict_resolver_temp_destroy_warning">استبدال المرفق المؤقت يدمره نهائيًا لعدم وجود نسخة في المخزون.</string>
-    <string name="core_disconnect_capabilities_expired">انتهت صلاحية جلسة المنطقة — أعادت نقطة نهاية القدرات رمز HTTP 404/410</string>
-    <string name="core_disconnect_capabilities_unreachable">تعذر الوصول إلى قدرات المنطقة</string>
-    <string name="core_disconnect_capabilities_unreachable_detail">تعذر الوصول إلى قدرات المنطقة (%1$s)</string>
-    <string name="core_disconnect_event_queue_expired">انتهت صلاحية قائمة أحداث المنطقة (HTTP 404/410)</string>
-    <string name="core_disconnect_event_queue_unresponsive">توقفت قائمة أحداث المنطقة عن الاستجابة</string>
+    <string name="core_disconnect_capabilities_expired">انتهت صلاحية جلسة المنطقة. أعد الاتصال للمتابعة.</string>
+    <string name="core_disconnect_capabilities_unreachable">تعذر الوصول إلى خدمات المنطقة. تحقق من اتصالك وحاول إعادة الاتصال.</string>
+    <string name="core_disconnect_capabilities_unreachable_detail">تعذر الوصول إلى خدمات المنطقة (%1$s). تحقق من اتصالك وحاول إعادة الاتصال.</string>
+    <string name="core_disconnect_event_queue_expired">انتهت صلاحية جلسة المنطقة. أعد الاتصال للاستئناف.</string>
+    <string name="core_disconnect_event_queue_unresponsive">توقفت تحديثات المنطقة عن الاستجابة. أعد الاتصال للاستئناف.</string>
     <string name="core_disconnect_in_region">%1$s في %2$s.</string>
     <string name="core_disconnect_kicked_detail">تم فصل الاتصال بواسطة المحاكي: %1$s</string>
     <string name="core_disconnect_kicked_generic">تم فصل اتصالك بواسطة المحاكي</string>
@@ -1034,7 +1058,7 @@
     <string name="core_login_tos_not_accepted">يرجى قبول شروط الخدمة لـ %1$s قبل تسجيل الدخول</string>
     <string name="core_login_tos_required">يجب عليك قبول شروط خدمة الشبكة قبل تسجيل الدخول</string>
     <string name="core_login_update_required">تتطلب هذه الشبكة إصداراً أحدث من العارض</string>
-    <string name="core_login_xmlrpc_fault">خطأ XML-RPC في خادم تسجيل الدخول: %1$s</string>
+    <string name="core_login_xmlrpc_fault">أرجع خادم تسجيل الدخول خطأً: %1$s. حاول مرة أخرى بعد قليل.</string>
     <string name="core_notice_ancestor_contains_protected_folder">يحتوي المجلد %1$s على المجلد المحمي %2$s ولا يمكن تعديله.</string>
     <string name="core_notice_ancestor_contains_worn_item">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن نقله إلى سلة المهملات. انزعه أو افصله أولاً.</string>
     <string name="core_notice_ancestor_contains_worn_item_add_object">يحتوي المجلد %1$s على العنصر المرتدى غير القابل للنسخ %2$s ولا يمكن إضافته إلى كائن. اخلعه أو افصله أولاً.</string>
@@ -1072,8 +1096,8 @@
     <string name="core_notice_cannot_target_avatar_take">لا يمكن أخذ أفاتار.</string>
     <string name="core_notice_cannot_target_avatar_take_copy">لا يمكن أخذ نسخة من أفاتار.</string>
     <string name="core_notice_cannot_target_avatar_trash">لا يمكن نقل أفاتار إلى سلة المهملات.</string>
-    <string name="core_notice_capabilities_expired_restoring">انتهت صلاحية قدرات الجلسة. جارٍ استعادة الاتصال…</string>
-    <string name="core_notice_circuit_unanswered">لم يستجب المحاكي لطلب الدائرة</string>
+    <string name="core_notice_capabilities_expired_restoring">انتهت صلاحية جلسة المنطقة. جارٍ استعادة الاتصال…</string>
+    <string name="core_notice_circuit_unanswered">لم تستجب المنطقة لطلب الاتصال. حاول إعادة الاتصال.</string>
     <string name="core_notice_cof_folder_cannot_remove">لا يمكن إزالة مجلد الزي الحالي.</string>
     <string name="core_notice_cof_folder_cannot_update">لا يمكن تحديث مجلد الزي الحالي مباشرة.</string>
     <string name="core_notice_cof_folder_cannot_wear">لا يمكن ارتداء مجلد الزي الحالي مباشرة.</string>
@@ -1691,7 +1715,7 @@
         <item quantity="many">تم تحديث أذونات المحتوى لـ %1$d عنصرًا عبر %2$s</item>
         <item quantity="other">تم تحديث أذونات المحتوى لـ %1$d عنصر عبر %2$s</item>
     </plurals>
-    <string name="core_syschat_updated_estate_settings">تم تحديث إعدادات العقار عبر قدرة EstateChangeInfo</string>
+    <string name="core_syschat_updated_estate_settings">تم تحديث إعدادات العقار.</string>
     <plurals name="core_syschat_updated_group_ban_list">
         <item quantity="zero">تم تحديث قائمة حظر المجموعة (%1$d محظور)</item>
         <item quantity="one">تم تحديث قائمة حظر المجموعة (محظور واحد: %1$d)</item>
@@ -1723,7 +1747,7 @@
     </plurals>
     <string name="core_syschat_updated_parcel_sale">تم تحديث بيع القطعة \"%1$s\" (%2$s)</string>
     <string name="core_syschat_updated_pbr_terrain">تم تحديث مواد التضاريس PBR للمنطقة</string>
-    <string name="core_syschat_updated_region_combat">تم تحديث إعدادات القتال للمنطقة عبر قدرة DispatchRegionInfo</string>
+    <string name="core_syschat_updated_region_combat">تم تحديث إعدادات القتال في المنطقة.</string>
     <string name="core_syschat_updated_resident_profile">تم تحديث الملف الشخصي للمقيم</string>
     <string name="core_syschat_updated_wearable_layer_order">تم تحديث ترتيب الطبقات لـ %1$s</string>
     <string name="core_syschat_uploaded_asset">تم رفع %1$s \"%2$s\"</string>
@@ -1911,7 +1935,7 @@
     <string name="enum_bom_channel_skirt">التنورة</string>
     <string name="enum_bom_channel_upper_body">الجزء العلوي</string>
     <string name="enum_bug_report_severity_fatal_crash">تعطل فادح</string>
-    <string name="enum_bug_report_severity_native_or_anr">أصلي / ANR</string>
+    <string name="enum_bug_report_severity_native_or_anr">تجمّد / تعطل التطبيق</string>
     <string name="enum_bug_report_severity_network_error">الشبكة / الغريد</string>
     <string name="enum_bug_report_severity_non_fatal_error">خطأ غير فادح</string>
     <string name="enum_bug_report_severity_user_feedback">بلاغ مستخدم</string>
@@ -2940,7 +2964,7 @@
     <string name="script_dialog_shortcuts_heading">اختصارات لهذا الكائن</string>
     <string name="script_dialog_unpin_action_cd">إلغاء تثبيت %1$s</string>
     <string name="settings_auto_replace_import_empty">الملف المحدد فارغ.</string>
-    <string name="settings_auto_replace_import_invalid_schema">الملف ليس مستند LLSD صالحًا لملف autoreplace.xml من Firestorm.</string>
+    <string name="settings_auto_replace_import_invalid_schema">الملف المحدد ليس ملف XML صالحاً للاستبدال التلقائي من Firestorm. اختر ملف autoreplace.xml مُصدّراً وحاول مرة أخرى.</string>
     <string name="settings_auto_replace_import_malformed_generic">ملف الاستبدال التلقائي ليس بتنسيق XML صالح.</string>
     <string name="settings_auto_replace_import_no_lists">لم يتم العثور على قوائم استبدال صالحة في الملف المحدد.</string>
     <string name="settings_automation_default_rule_name">قاعدة تلقائية</string>
@@ -3311,7 +3335,7 @@
     <string name="settings_outfits_appearance_xml_import_empty_input">ملف XML المحدد فارغ.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">لا يحتوي ملف XML المحدد على معاملات شكل معروفة.</string>
     <string name="settings_outfits_appearance_xml_import_expand_cat_cd">توسيع %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_invalid_schema">ملف XML المحدد ليس ملف شكل Firestorm linden_genepool صالحاً.</string>
+    <string name="settings_outfits_appearance_xml_import_invalid_schema">الملف المحدد ليس ملف XML صالحاً لشكل الجسم من Firestorm. اختر ملف شكل مُصدّراً وحاول مرة أخرى.</string>
     <string name="settings_outfits_appearance_xml_import_malformed">الملف المحدد ليس ملف XML صالحاً.</string>
     <string name="settings_outfits_appearance_xml_import_no_changes">تتطابق جميع منزلقات الشكل في ملف XML هذا بالفعل مع مسودتك الحالية.</string>
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">الشكل المرتدى غير قابل للتعديل. طبّقه للمعاينة، ثم استخدم الحفظ كشكل جديد.</string>
@@ -3329,7 +3353,7 @@
         <item quantity="many">%1$d منزلقًا دون تغيير</item>
         <item quantity="other">%1$d منزلق دون تغيير</item>
     </plurals>
-    <string name="settings_outfits_appearance_xml_import_unsupported_version">إصدار linden_genepool XML غير مدعوم. الإصدار المتوقع هو 1.0.</string>
+    <string name="settings_outfits_appearance_xml_import_unsupported_version">إصدار ملف XML لشكل الجسم غير مدعوم. صدّر الشكل بصيغة الإصدار 1.0 وحاول مرة أخرى.</string>
     <string name="settings_outfits_discard_slot_undo">تم تجاهل تغييرات %1$s غير المحفوظة</string>
     <string name="settings_outfits_restored_shape_edits">تمت استعادة تعديلات الشكل السابقة</string>
     <string name="settings_outfits_restored_slot_edits">تمت استعادة تعديلات %1$s</string>

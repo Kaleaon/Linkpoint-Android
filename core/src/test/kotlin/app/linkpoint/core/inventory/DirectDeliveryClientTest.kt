@@ -1024,4 +1024,315 @@ class DirectDeliveryClientTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `syncMarketplaceListingStock excludes inventory links from countOnHand`() = runTest {
+        val fakeHttp = FakeHttp()
+        val session = createTestViewerSession(http = fakeHttp, scope = backgroundScope)
+        val rootId = UUID.randomUUID()
+        val mktRootId = UUID.randomUUID()
+        val listingFolderId = UUID.randomUUID()
+        val versionFolderId = UUID.randomUUID()
+        val stockFolderId = UUID.randomUUID()
+
+        session._inventory.value = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                mktRootId to InventoryFolder(mktRootId, rootId, "Marketplace Listings", ViewerSession.FT_MARKETPLACE_LISTINGS, 1),
+                listingFolderId to InventoryFolder(listingFolderId, mktRootId, "Limited Relic", -1, 1),
+                versionFolderId to InventoryFolder(versionFolderId, listingFolderId, "v1.0", ViewerSession.FT_MARKETPLACE_VERSION, 1),
+                stockFolderId to InventoryFolder(stockFolderId, versionFolderId, "Stock", ViewerSession.FT_MARKETPLACE_STOCK, 1),
+            ),
+            items = emptyMap(),
+            loaded = setOf(rootId, mktRootId),
+        )
+        session._gridCapabilityProfile.value = GridCapabilityProfile(
+            platform = GridPlatform.SECOND_LIFE,
+            capabilities = mapOf(Caps.CAP_DIRECT_DELIVERY to "https://sim.agni.lindenlab.com/cap/dd"),
+        )
+        session._marketplaceListings.value = MarketplaceListingsState(
+            merchantStatus = MarketplaceMerchantStatus.MERCHANT,
+            listings = listOf(
+                MarketplaceListing(
+                    listingId = 556,
+                    listingUuid = listingFolderId,
+                    versionFolderUuid = versionFolderId,
+                    isListed = true,
+                    countOnHand = 10,
+                    title = "Limited Relic",
+                ),
+            ),
+        )
+
+        val stockContents = listOf(
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = stockFolderId,
+                name = "Relic #1",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = null,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = stockFolderId,
+                name = "Relic #2",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = null,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = stockFolderId,
+                name = "Shortcut Item Link",
+                assetType = 24, // AT_LINK
+                invType = 6,
+                description = "",
+                assetId = null,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = stockFolderId,
+                name = "Shortcut Folder Link",
+                assetType = 25, // AT_LINK_FOLDER
+                invType = 8,
+                description = "",
+                assetId = null,
+            ),
+        )
+        session.directDeliveryFolderFetcherOverride = { folderId, _ ->
+            val cur = session._inventory.value
+            session._inventory.value = cur.copy(
+                items = if (folderId == stockFolderId) cur.items + (stockFolderId to stockContents) else cur.items,
+                loaded = cur.loaded + folderId,
+            )
+        }
+
+        val transport = RecordingDirectDeliveryTransport { method, url, body, _ ->
+            assertEquals("PUT", method)
+            assertTrue(url.endsWith("/listing/556"))
+            assertTrue(body.orEmpty().contains("\"count_on_hand\":2"))
+            DirectDeliveryHttpResponse(200, """{"listing":{"id":556,"is_listed":true}}""")
+        }
+        session.directDeliveryTransportOverride = transport
+
+        val updated = session.syncMarketplaceListingStock(listingId = 556)
+        assertEquals(2, updated.countOnHand)
+        assertEquals(1, transport.calls.size)
+    }
+
+    @Test
+    fun `createMarketplaceListing hydrates unloaded folder chain, excludes links, avoids redundant fetches, and fails closed`() = runTest {
+        val fakeHttp = FakeHttp()
+        val session = createTestViewerSession(http = fakeHttp, scope = backgroundScope)
+        val rootId = UUID.randomUUID()
+        val mktRootId = UUID.randomUUID()
+        val listingFolderId = UUID.randomUUID()
+        val versionFolderId = UUID.randomUUID()
+        val stockFolderId = UUID.randomUUID()
+
+        session._gridCapabilityProfile.value = GridCapabilityProfile(
+            platform = GridPlatform.SECOND_LIFE,
+            capabilities = mapOf(Caps.CAP_DIRECT_DELIVERY to "https://sim.agni.lindenlab.com/cap/dd"),
+        )
+        session._inventory.value = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                mktRootId to InventoryFolder(mktRootId, rootId, "Marketplace Listings", ViewerSession.FT_MARKETPLACE_LISTINGS, 1),
+                listingFolderId to InventoryFolder(listingFolderId, mktRootId, "Limited Lantern", -1, 1),
+            ),
+            items = emptyMap(),
+            loaded = setOf(rootId, mktRootId),
+        )
+
+        val fetchedFolders = mutableListOf<Pair<UUID, Boolean>>()
+        val stockContents = listOf(
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = stockFolderId,
+                name = "Lantern #1",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = null,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = stockFolderId,
+                name = "Lantern #2",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = null,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = stockFolderId,
+                name = "Lantern #3",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = null,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = stockFolderId,
+                name = "Item Link",
+                assetType = 24,
+                invType = 6,
+                description = "",
+                assetId = null,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = stockFolderId,
+                name = "Folder Link",
+                assetType = 25,
+                invType = 8,
+                description = "",
+                assetId = null,
+            ),
+        )
+        session.directDeliveryFolderFetcherOverride = { folderId, force ->
+            fetchedFolders += folderId to force
+            val cur = session._inventory.value
+            when (folderId) {
+                listingFolderId -> session._inventory.value = cur.copy(
+                    folders = cur.folders + (
+                        versionFolderId to InventoryFolder(
+                            versionFolderId,
+                            listingFolderId,
+                            "v1.0",
+                            ViewerSession.FT_MARKETPLACE_VERSION,
+                            1,
+                        )
+                        ),
+                    loaded = cur.loaded + listingFolderId,
+                )
+
+                versionFolderId -> session._inventory.value = cur.copy(
+                    folders = cur.folders + (
+                        stockFolderId to InventoryFolder(
+                            stockFolderId,
+                            versionFolderId,
+                            "Stock",
+                            ViewerSession.FT_MARKETPLACE_STOCK,
+                            1,
+                        )
+                        ),
+                    loaded = cur.loaded + versionFolderId,
+                )
+
+                stockFolderId -> session._inventory.value = cur.copy(
+                    items = cur.items + (stockFolderId to stockContents),
+                    loaded = cur.loaded + stockFolderId,
+                )
+            }
+        }
+
+        val transport = RecordingDirectDeliveryTransport { method, url, body, _ ->
+            assertEquals("POST", method)
+            assertTrue(url.endsWith("/listings"))
+            assertTrue(body.orEmpty().contains("\"listing_folder_id\":\"$listingFolderId\""))
+            assertTrue(body.orEmpty().contains("\"version_folder_id\":\"$versionFolderId\""))
+            assertTrue(body.orEmpty().contains("\"title\":\"Limited Lantern\""))
+            assertTrue(body.orEmpty().contains("\"count_on_hand\":3"))
+            DirectDeliveryHttpResponse(
+                201,
+                """{"listing":{"id":888001,"title":"Limited Lantern","is_listed":false,"count_on_hand":3,"inventory_info":{"listing_folder_id":"$listingFolderId","version_folder_id":"$versionFolderId"}}}""",
+            )
+        }
+        session.directDeliveryTransportOverride = transport
+
+        // 1. Unloaded chain is hydrated and POST /listings gets non-null version_folder_id and non-link count_on_hand
+        val created = session.createMarketplaceListing(listingFolderId)
+        assertEquals(888001, created.listingId)
+        assertEquals(3, created.countOnHand)
+        assertEquals(
+            listOf(listingFolderId to true, versionFolderId to true, stockFolderId to true),
+            fetchedFolders,
+        )
+        assertEquals(1, transport.calls.size)
+
+        // 2. Calling again when folders are already loaded does not trigger redundant fetches
+        fetchedFolders.clear()
+        val _ = session.createMarketplaceListing(listingFolderId)
+        assertTrue(fetchedFolders.isEmpty())
+        assertEquals(2, transport.calls.size)
+
+        // 3. Explicit versionFolderId == listingFolderId only fetches once when unloaded
+        val selfVersionListingId = UUID.randomUUID()
+        session._inventory.value = session._inventory.value.copy(
+            folders = session._inventory.value.folders + (
+                selfVersionListingId to InventoryFolder(selfVersionListingId, mktRootId, "Flat Listing", -1, 1)
+                ),
+        )
+        val selfFetched = mutableListOf<UUID>()
+        session.directDeliveryFolderFetcherOverride = { folderId, _ ->
+            selfFetched += folderId
+            session._inventory.value = session._inventory.value.copy(
+                loaded = session._inventory.value.loaded + folderId,
+            )
+        }
+        val selfTransport = RecordingDirectDeliveryTransport { method, url, body, _ ->
+            assertEquals("POST", method)
+            assertTrue(url.endsWith("/listings"))
+            assertTrue(body.orEmpty().contains("\"version_folder_id\":\"$selfVersionListingId\""))
+            assertFalse(body.orEmpty().contains("count_on_hand"))
+            DirectDeliveryHttpResponse(
+                201,
+                """{"listing":{"id":888002,"title":"Flat Listing","is_listed":false}}""",
+            )
+        }
+        session.directDeliveryTransportOverride = selfTransport
+        val _ = session.createMarketplaceListing(
+            listingFolderId = selfVersionListingId,
+            versionFolderId = selfVersionListingId,
+        )
+        assertEquals(listOf(selfVersionListingId), selfFetched)
+        assertEquals(1, selfTransport.calls.size)
+
+        // 4. Fetch failure fails closed with StockFolderFetchFailed and 0 HTTP calls
+        val failingListingId = UUID.randomUUID()
+        val failTransport = RecordingDirectDeliveryTransport { _, _, _, _ ->
+            DirectDeliveryHttpResponse(201, "{}")
+        }
+        session.directDeliveryTransportOverride = failTransport
+        session.directDeliveryFolderFetcherOverride = { _, _ ->
+            throw java.io.IOException("FetchInventoryDescendents2 failed")
+        }
+        try {
+            val _ = session.createMarketplaceListing(failingListingId)
+            fail("Expected DirectDeliveryHttpException when listing folder fetch fails")
+        } catch (e: DirectDeliveryHttpException) {
+            assertEquals(DirectDeliveryError.StockFolderFetchFailed, e.error)
+        }
+        assertTrue(failTransport.calls.isEmpty())
+
+        // 5. Unloaded after fetch fails closed with StockFolderFetchFailed and 0 HTTP calls
+        session.directDeliveryFolderFetcherOverride = { _, _ -> }
+        try {
+            val _ = session.createMarketplaceListing(failingListingId)
+            fail("Expected DirectDeliveryHttpException when listing folder remains unloaded")
+        } catch (e: DirectDeliveryHttpException) {
+            assertEquals(DirectDeliveryError.StockFolderFetchFailed, e.error)
+        }
+        assertTrue(failTransport.calls.isEmpty())
+
+        // 6. CancellationException propagates without wrapping
+        session.directDeliveryFolderFetcherOverride = { _, _ ->
+            throw kotlinx.coroutines.CancellationException("cancelled")
+        }
+        try {
+            val _ = session.createMarketplaceListing(failingListingId)
+            fail("Expected CancellationException to propagate")
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            // Expected
+        }
+        assertTrue(failTransport.calls.isEmpty())
+    }
 }

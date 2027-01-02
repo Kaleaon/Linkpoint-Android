@@ -398,6 +398,8 @@
     <string name="automation_hint_pick_or_enter_hud_macro">Elige una macro de HUD fijada o escribe un nombre de macro para añadir este paso.</string>
     <string name="automation_hint_pick_or_enter_landmark">Elige Inicio, un hito o introduce un nombre de región o SLURL.</string>
     <string name="automation_hint_pick_or_enter_outfit">Elige un atuendo guardado o introduce el nombre de una carpeta de atuendo.</string>
+    <string name="automation_hint_pick_outbound_broadcast">Introduce un nombre de evento para la difusión externa.</string>
+    <string name="automation_hint_pick_outbound_webhook">Selecciona un punto final de webhook guardado e introduce un nombre de evento.</string>
     <string name="automation_icon_club">Fiesta</string>
     <string name="automation_icon_custom">Personalizado</string>
     <string name="automation_icon_safety">Seguridad</string>
@@ -415,6 +417,23 @@
     <string name="automation_new_button">Nuevo</string>
     <string name="automation_nfc_write_button">Escribir NFC</string>
     <string name="automation_nfc_write_dialog_summary">Acerca una etiqueta NDEF grabable para programar %1$s (%2$s).</string>
+    <string name="automation_outbound_all_allowlisted_packages">Todos los paquetes permitidos</string>
+    <string name="automation_outbound_broadcast_card_title">Difusión externa</string>
+    <string name="automation_outbound_event_name_label">Nombre del evento</string>
+    <string name="automation_outbound_include_context_label">Incluir contexto de región y aforo</string>
+    <string name="automation_outbound_no_packages_hint">Añade primero un paquete de Android permitido en el Centro de control MCP.</string>
+    <string name="automation_outbound_no_webhooks_hint">Añade primero un punto final de webhook en el Centro de control MCP.</string>
+    <string name="automation_outbound_saved_endpoint_label">Punto final guardado</string>
+    <string name="automation_outbound_saved_package_label">Paquete de destino</string>
+    <string name="automation_outbound_scope_explicit_pkg">Paquete explícito</string>
+    <string name="automation_outbound_scope_local_lan">LAN local</string>
+    <string name="automation_outbound_send_test_button">Enviar evento de prueba</string>
+    <string name="automation_outbound_sending_test">Enviando prueba…</string>
+    <string name="automation_outbound_sign_hmac_label">Firmar con HMAC de Keystore</string>
+    <string name="automation_outbound_test_delivered_broadcast">Difusión de prueba enviada (%1$d ms)</string>
+    <string name="automation_outbound_test_delivered_http">Prueba entregada · HTTP %1$d (%2$d ms)</string>
+    <string name="automation_outbound_test_failed">Prueba fallida: %1$s</string>
+    <string name="automation_outbound_webhook_card_title">Webhook de hogar inteligente</string>
     <string name="automation_param_ao_set_label">Nombre del conjunto AO</string>
     <string name="automation_param_hud_macro_label">Nombre de la macro de HUD</string>
     <string name="automation_param_landmark_label">Nombre de región o SLURL</string>
@@ -427,6 +446,9 @@
     <string name="automation_rule_editor_edit_title">Editar regla automática</string>
     <string name="automation_rule_editor_new_title">Nueva regla automática</string>
     <string name="automation_rule_enabled_label">Regla activada</string>
+    <string name="automation_rule_mirror_outbound_badge">Puente saliente</string>
+    <string name="automation_rule_mirror_outbound_label">Reflejar en el puente de eventos salientes</string>
+    <string name="automation_rule_mirror_outbound_summary">Envía también un evento firmado a las apps permitidas y webhooks cuando se active esta regla.</string>
     <string name="automation_rule_missing_routine">Rutina vinculada no disponible</string>
     <string name="automation_rule_name_label">Nombre de la regla</string>
     <string name="automation_rules_empty_body">Toca Nuevo para vincular una rutina a una región, parcela, estado térmico/batería o segundo plano.</string>
@@ -448,8 +470,10 @@
     <string name="automation_step_ao_set">Conjunto AO</string>
     <string name="automation_step_camera">Cámara</string>
     <string name="automation_step_eep">Cielo EEP</string>
+    <string name="automation_step_external_broadcast">Difusión externa</string>
     <string name="automation_step_hud_tap">Toque de HUD</string>
     <string name="automation_step_landmark">Hito</string>
+    <string name="automation_step_local_webhook">Webhook de hogar inteligente</string>
     <string name="automation_step_look">Estilo cinemático</string>
     <string name="automation_step_outfit">Atuendo</string>
     <string name="automation_step_pose">Pose de avatar</string>
@@ -959,11 +983,11 @@
     </plurals>
     <string name="conflict_resolver_slot_title">Conflicto de espacio: %1$s</string>
     <string name="conflict_resolver_temp_destroy_warning">Reemplazar un adjunto temporal lo destruye permanentemente porque no existe copia en el inventario.</string>
-    <string name="core_disconnect_capabilities_expired">La sesión de la región expiró — el punto de capacidades devolvió HTTP 404/410</string>
-    <string name="core_disconnect_capabilities_unreachable">No se puede acceder a las capacidades de la región</string>
-    <string name="core_disconnect_capabilities_unreachable_detail">No se puede acceder a las capacidades de la región (%1$s)</string>
-    <string name="core_disconnect_event_queue_expired">La cola de eventos de la región expiró (HTTP 404/410)</string>
-    <string name="core_disconnect_event_queue_unresponsive">La cola de eventos de la región dejó de responder</string>
+    <string name="core_disconnect_capabilities_expired">La sesión de la región expiró. Vuelve a conectarte para continuar.</string>
+    <string name="core_disconnect_capabilities_unreachable">No se pudo conectar con los servicios de la región. Revisa tu conexión e intenta reconectarte.</string>
+    <string name="core_disconnect_capabilities_unreachable_detail">No se pudo conectar con los servicios de la región (%1$s). Revisa tu conexión e intenta reconectarte.</string>
+    <string name="core_disconnect_event_queue_expired">La sesión de la región expiró. Vuelve a conectarte para reanudar.</string>
+    <string name="core_disconnect_event_queue_unresponsive">Las actualizaciones de la región dejaron de responder. Vuelve a conectarte para reanudar.</string>
     <string name="core_disconnect_in_region">%1$s en %2$s.</string>
     <string name="core_disconnect_kicked_detail">Desconectado por el simulador: %1$s</string>
     <string name="core_disconnect_kicked_generic">El simulador te desconectó</string>
@@ -998,7 +1022,7 @@
     <string name="core_login_tos_not_accepted">Acepta los Términos de Servicio de %1$s antes de iniciar sesión</string>
     <string name="core_login_tos_required">Debes aceptar los Términos de Servicio de la red antes de iniciar sesión</string>
     <string name="core_login_update_required">Esta red requiere una versión más reciente del visor</string>
-    <string name="core_login_xmlrpc_fault">Error XML-RPC del servidor de inicio de sesión: %1$s</string>
+    <string name="core_login_xmlrpc_fault">El servidor de inicio de sesión devolvió un error: %1$s. Inténtalo de nuevo en un momento.</string>
     <string name="core_notice_ancestor_contains_protected_folder">La carpeta %1$s contiene la carpeta protegida %2$s y no se puede modificar.</string>
     <string name="core_notice_ancestor_contains_worn_item">La carpeta %1$s contiene el elemento puesto %2$s y no se puede mover a la Papelera. Quítatelo o desconéctalo primero.</string>
     <string name="core_notice_ancestor_contains_worn_item_add_object">La carpeta %1$s contiene el objeto puesto sin copia %2$s y no se puede añadir a un objeto. Quítatelo o sepáralo primero.</string>
@@ -1036,8 +1060,8 @@
     <string name="core_notice_cannot_target_avatar_take">No se puede tomar un avatar.</string>
     <string name="core_notice_cannot_target_avatar_take_copy">No se puede tomar una copia de un avatar.</string>
     <string name="core_notice_cannot_target_avatar_trash">No se puede mover un avatar a la Papelera.</string>
-    <string name="core_notice_capabilities_expired_restoring">Las capacidades de la sesión caducaron. Restableciendo conexión…</string>
-    <string name="core_notice_circuit_unanswered">El simulador no respondió a la solicitud de circuito</string>
+    <string name="core_notice_capabilities_expired_restoring">La sesión de la región expiró. Restaurando la conexión…</string>
+    <string name="core_notice_circuit_unanswered">La región no respondió a tu solicitud de conexión. Intenta reconectarte.</string>
     <string name="core_notice_cof_folder_cannot_remove">No se puede quitar la carpeta Atuendo actual.</string>
     <string name="core_notice_cof_folder_cannot_update">No se puede actualizar directamente la carpeta Atuendo actual.</string>
     <string name="core_notice_cof_folder_cannot_wear">No se puede vestir directamente la carpeta Atuendo actual.</string>
@@ -1553,7 +1577,7 @@
         <item quantity="many">Permisos de contenido actualizados para %1$d elementos en %2$s</item>
         <item quantity="other">Permisos de contenido actualizados para %1$d elementos en %2$s</item>
     </plurals>
-    <string name="core_syschat_updated_estate_settings">Configuración de la finca actualizada mediante EstateChangeInfo</string>
+    <string name="core_syschat_updated_estate_settings">Se actualizaron los ajustes del estado.</string>
     <plurals name="core_syschat_updated_group_ban_list">
         <item quantity="one">Lista de vetos del grupo actualizada (%1$d vetado)</item>
         <item quantity="many">Lista de vetos del grupo actualizada (%1$d vetados)</item>
@@ -1576,7 +1600,7 @@
     </plurals>
     <string name="core_syschat_updated_parcel_sale">Venta actualizada para la parcela \"%1$s\" (%2$s)</string>
     <string name="core_syschat_updated_pbr_terrain">Materiales de terreno PBR de la región actualizados</string>
-    <string name="core_syschat_updated_region_combat">Configuración de combate de la región actualizada mediante DispatchRegionInfo</string>
+    <string name="core_syschat_updated_region_combat">Se actualizaron los ajustes de combate de la región.</string>
     <string name="core_syschat_updated_resident_profile">Perfil de residente actualizado</string>
     <string name="core_syschat_updated_wearable_layer_order">Orden de capas actualizado para %1$s</string>
     <string name="core_syschat_uploaded_asset">Se subió %1$s \"%2$s\"</string>
@@ -1761,7 +1785,7 @@
     <string name="enum_bom_channel_skirt">Falda</string>
     <string name="enum_bom_channel_upper_body">Torso superior</string>
     <string name="enum_bug_report_severity_fatal_crash">Fallo fatal</string>
-    <string name="enum_bug_report_severity_native_or_anr">Nativo / ANR</string>
+    <string name="enum_bug_report_severity_native_or_anr">Bloqueo / Cierre inesperado</string>
     <string name="enum_bug_report_severity_network_error">Red / Grid</string>
     <string name="enum_bug_report_severity_non_fatal_error">Error no fatal</string>
     <string name="enum_bug_report_severity_user_feedback">Informe de usuario</string>
@@ -2652,7 +2676,7 @@
     <string name="script_dialog_shortcuts_heading">Atajos para este objeto</string>
     <string name="script_dialog_unpin_action_cd">Desfijar %1$s</string>
     <string name="settings_auto_replace_import_empty">El archivo seleccionado está vacío.</string>
-    <string name="settings_auto_replace_import_invalid_schema">El archivo no es un documento LLSD autoreplace.xml válido de Firestorm.</string>
+    <string name="settings_auto_replace_import_invalid_schema">El archivo seleccionado no es un archivo XML de reemplazo automático de Firestorm válido. Elige un archivo autoreplace.xml exportado e inténtalo de nuevo.</string>
     <string name="settings_auto_replace_import_malformed_generic">El archivo de autorreemplazo no es un XML válido.</string>
     <string name="settings_auto_replace_import_no_lists">No se encontraron listas de reemplazo válidas en el archivo seleccionado.</string>
     <string name="settings_automation_default_rule_name">Regla automática</string>
@@ -2981,7 +3005,7 @@
     <string name="settings_outfits_appearance_xml_import_empty_input">El archivo XML seleccionado está vacío.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">El archivo XML seleccionado no contiene parámetros de forma reconocidos.</string>
     <string name="settings_outfits_appearance_xml_import_expand_cat_cd">Expandir %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_invalid_schema">El archivo XML seleccionado no es una forma linden_genepool de Firestorm válida.</string>
+    <string name="settings_outfits_appearance_xml_import_invalid_schema">El archivo seleccionado no es un archivo XML de forma corporal de Firestorm válido. Elige un archivo de forma exportado e inténtalo de nuevo.</string>
     <string name="settings_outfits_appearance_xml_import_malformed">El archivo seleccionado no es un XML válido.</string>
     <string name="settings_outfits_appearance_xml_import_no_changes">Todos los deslizadores de forma de este archivo XML ya coinciden con tu borrador actual.</string>
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">La forma equipada no es modificable. Aplícala para previsualizar y luego usa Guardar como nueva forma.</string>
@@ -2996,7 +3020,7 @@
         <item quantity="many">%1$d deslizadores sin cambios</item>
         <item quantity="other">%1$d deslizadores sin cambios</item>
     </plurals>
-    <string name="settings_outfits_appearance_xml_import_unsupported_version">Versión de XML linden_genepool no compatible. Se esperaba la versión 1.0.</string>
+    <string name="settings_outfits_appearance_xml_import_unsupported_version">Versión de XML de forma corporal no compatible. Exporta la forma en formato versión 1.0 e inténtalo de nuevo.</string>
     <string name="settings_outfits_discard_slot_undo">Se descartaron los cambios sin guardar de %1$s</string>
     <string name="settings_outfits_restored_shape_edits">Se restauraron las ediciones de forma anteriores</string>
     <string name="settings_outfits_restored_slot_edits">Se restauraron las ediciones de %1$s</string>

@@ -204,6 +204,7 @@ fun ChatSubViewTrailingActions(
                     icon = presenceIcon,
                     onClick = { showPresenceDialog = true },
                     testTag = "chat_chrome_presence_action",
+                    playInteractionSound = false,
                 ),
             )
             if (activeSubView == "local") {
@@ -261,6 +262,7 @@ fun ChatSubViewTrailingActions(
                 icon = LinkpointIcons.Nav.History,
                 onClick = { showLogsSheet = true },
                 testTag = "chat_open_logs_chip",
+                playInteractionSound = false,
             ),
         )
     }

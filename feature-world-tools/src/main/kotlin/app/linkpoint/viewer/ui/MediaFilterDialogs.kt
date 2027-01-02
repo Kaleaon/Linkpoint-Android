@@ -42,6 +42,8 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.AdaptiveInputActionRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -49,7 +51,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
@@ -241,10 +242,9 @@ fun ManageMediaSitesDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            ) {
+            AdaptiveActionButtonGroup(
+                horizontalSpacing = densityTokens.listSpacing,
+            ) { itemModifier ->
                 ThemedChip(
                     label = stringResource(
                         FeatureWorldToolsR.string.world_media_filter_tab_allowed,
@@ -256,9 +256,7 @@ fun ManageMediaSitesDialog(
                         selectedTab = 0
                         invalidInput = false
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("media_filter_tab_allowed"),
+                    modifier = itemModifier.testTag("media_filter_tab_allowed"),
                 )
                 ThemedChip(
                     label = stringResource(
@@ -270,73 +268,59 @@ fun ManageMediaSitesDialog(
                         selectedTab = 1
                         invalidInput = false
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("media_filter_tab_blocked"),
+                    modifier = itemModifier.testTag("media_filter_tab_blocked"),
                 )
             }
 
-            val stackDomainInput = currentEffectiveFontScale() >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
-            val domainInputField = rememberMovableSlot(transitionKey = stackDomainInput) { fieldModifier ->
-                ThemedTextField(
-                    value = domainInput,
-                    onValueChange = {
-                        domainInput = it
-                        if (invalidInput) invalidInput = false
-                    },
-                    label = { Text(stringResource(FeatureWorldToolsR.string.world_media_filter_domain_input_label)) },
-                    placeholder = { Text(stringResource(FeatureWorldToolsR.string.world_media_filter_domain_input_placeholder)) },
-                    singleLine = true,
-                    isError = invalidInput,
-                    errorMessage = if (invalidInput) invalidErrorMsg else null,
-                    supportingText = if (invalidInput) {
-                        { Text(invalidErrorMsg) }
-                    } else {
-                        null
-                    },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Uri,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { submitDomain() }),
-                    modifier = fieldModifier.testTag("media_filter_domain_input"),
-                )
-            }
-            val addDomainButton: @Composable (Modifier) -> Unit = { buttonModifier ->
-                ThemedButton(
-                    onClick = { submitDomain() },
-                    variant = ThemedButtonVariant.PRIMARY,
-                    modifier = buttonModifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("media_filter_add_domain_button"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
+            val actionTopPadding = LocalLinkpointDensity.current.microSpacing
+            AdaptiveInputActionRow(
+                horizontalSpacing = densityTokens.listSpacing,
+                verticalSpacing = densityTokens.listSpacing,
+                rowVerticalAlignment = Alignment.Top,
+                actionRowModifier = { Modifier.padding(top = actionTopPadding) },
+                input = { fieldModifier ->
+                    ThemedTextField(
+                        value = domainInput,
+                        onValueChange = {
+                            domainInput = it
+                            if (invalidInput) invalidInput = false
+                        },
+                        label = { Text(stringResource(FeatureWorldToolsR.string.world_media_filter_domain_input_label)) },
+                        placeholder = { Text(stringResource(FeatureWorldToolsR.string.world_media_filter_domain_input_placeholder)) },
+                        singleLine = true,
+                        isError = invalidInput,
+                        errorMessage = if (invalidInput) invalidErrorMsg else null,
+                        supportingText = if (invalidInput) {
+                            { Text(invalidErrorMsg) }
+                        } else {
+                            null
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { submitDomain() }),
+                        modifier = fieldModifier.testTag("media_filter_domain_input"),
                     )
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                    Text(stringResource(FeatureWorldToolsR.string.world_media_filter_action_add))
-                }
-            }
-            if (stackDomainInput) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                ) {
-                    domainInputField(Modifier.fillMaxWidth())
-                    addDomainButton(Modifier.fillMaxWidth())
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    domainInputField(Modifier.weight(1f))
-                    addDomainButton(Modifier.padding(top = LocalLinkpointDensity.current.microSpacing))
-                }
-            }
+                },
+                action = { buttonModifier ->
+                    ThemedButton(
+                        onClick = { submitDomain() },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = buttonModifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("media_filter_add_domain_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                        Text(stringResource(FeatureWorldToolsR.string.world_media_filter_action_add))
+                    }
+                },
+            )
 
             ThemedHorizontalDivider()
 

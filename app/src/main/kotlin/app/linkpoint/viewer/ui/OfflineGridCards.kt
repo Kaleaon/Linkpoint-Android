@@ -91,6 +91,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnFormRow
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -1000,30 +1001,31 @@ internal fun OfflineGridAssetUploadCard(
         accentColor = cs.primary,
         modifier = modifier.testTag("offline_grid_asset_upload_card"),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            verticalAlignment = Alignment.Top,
-        ) {
-            ThemedTextField(
-                value = assetTitleInput,
-                onValueChange = { assetTitleInput = it },
-                label = { Text(stringResource(R.string.offline_grid_asset_title_label)) },
-                singleLine = true,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("offline_grid_asset_title_input"),
-            )
-            ThemedTextField(
-                value = assetTypeInput,
-                onValueChange = { assetTypeInput = it },
-                label = { Text(stringResource(R.string.offline_grid_asset_type_label)) },
-                singleLine = true,
-                modifier = Modifier
-                    .weight(0.8f)
-                    .testTag("offline_grid_asset_type_input"),
-            )
-        }
+        AdaptiveTwoColumnFormRow(
+            firstWeight = 1f,
+            secondWeight = 0.8f,
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.listSpacing,
+            itemVerticalAlignment = Alignment.Top,
+            first = { fieldModifier ->
+                ThemedTextField(
+                    value = assetTitleInput,
+                    onValueChange = { assetTitleInput = it },
+                    label = { Text(stringResource(R.string.offline_grid_asset_title_label)) },
+                    singleLine = true,
+                    modifier = fieldModifier.testTag("offline_grid_asset_title_input"),
+                )
+            },
+            second = { fieldModifier ->
+                ThemedTextField(
+                    value = assetTypeInput,
+                    onValueChange = { assetTypeInput = it },
+                    label = { Text(stringResource(R.string.offline_grid_asset_type_label)) },
+                    singleLine = true,
+                    modifier = fieldModifier.testTag("offline_grid_asset_type_input"),
+                )
+            },
+        )
 
         FlowRow(
             modifier = Modifier.fillMaxWidth(),

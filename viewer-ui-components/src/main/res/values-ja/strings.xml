@@ -390,6 +390,8 @@
     <string name="automation_hint_pick_or_enter_hud_macro">ピン留めしたHUDマクロを選択するか、マクロ名を入力してこのステップを追加してください。</string>
     <string name="automation_hint_pick_or_enter_landmark">ホームやランドマークを選択するか、リージョン名またはSLURLを入力してください。</string>
     <string name="automation_hint_pick_or_enter_outfit">保存済みアウトフィットを選択するか、フォルダ名を入力してください。</string>
+    <string name="automation_hint_pick_outbound_broadcast">外部ブロードキャストのイベント名を入力してください。</string>
+    <string name="automation_hint_pick_outbound_webhook">保存済み Webhook エンドポイントを選択し、イベント名を入力してください。</string>
     <string name="automation_icon_club">クラブ</string>
     <string name="automation_icon_custom">カスタム</string>
     <string name="automation_icon_safety">セーフティ</string>
@@ -407,6 +409,23 @@
     <string name="automation_new_button">新規</string>
     <string name="automation_nfc_write_button">NFC 書き込み</string>
     <string name="automation_nfc_write_dialog_summary">書き込み可能な NDEF タグをかざして %1$s（%2$s）を書き込みます。</string>
+    <string name="automation_outbound_all_allowlisted_packages">許可済みの全パッケージ</string>
+    <string name="automation_outbound_broadcast_card_title">外部ブロードキャスト</string>
+    <string name="automation_outbound_event_name_label">イベント名</string>
+    <string name="automation_outbound_include_context_label">リージョンと混雑状況を含める</string>
+    <string name="automation_outbound_no_packages_hint">先に MCP コントロールセンターで許可する Android パッケージを追加してください。</string>
+    <string name="automation_outbound_no_webhooks_hint">先に MCP コントロールセンターで Webhook エンドポイントを保存してください。</string>
+    <string name="automation_outbound_saved_endpoint_label">保存済みエンドポイント</string>
+    <string name="automation_outbound_saved_package_label">対象パッケージ</string>
+    <string name="automation_outbound_scope_explicit_pkg">明示的パッケージ</string>
+    <string name="automation_outbound_scope_local_lan">ローカル LAN</string>
+    <string name="automation_outbound_send_test_button">テストイベントを送信</string>
+    <string name="automation_outbound_sending_test">テスト送信中…</string>
+    <string name="automation_outbound_sign_hmac_label">Keystore HMAC で署名</string>
+    <string name="automation_outbound_test_delivered_broadcast">テストブロードキャスト送信済み (%1$d ms)</string>
+    <string name="automation_outbound_test_delivered_http">テスト送信完了 · HTTP %1$d (%2$d ms)</string>
+    <string name="automation_outbound_test_failed">テスト失敗: %1$s</string>
+    <string name="automation_outbound_webhook_card_title">スマートホーム Webhook</string>
     <string name="automation_param_ao_set_label">AOセット名</string>
     <string name="automation_param_hud_macro_label">HUDマクロ名</string>
     <string name="automation_param_landmark_label">リージョン名またはSLURL</string>
@@ -419,6 +438,9 @@
     <string name="automation_rule_editor_edit_title">自動ルールを編集</string>
     <string name="automation_rule_editor_new_title">新しい自動ルール</string>
     <string name="automation_rule_enabled_label">ルールを有効化</string>
+    <string name="automation_rule_mirror_outbound_badge">アウトバウンド</string>
+    <string name="automation_rule_mirror_outbound_label">アウトバウンドイベントブリッジにミラーリング</string>
+    <string name="automation_rule_mirror_outbound_summary">このルールが発火した際、許可済みアプリと Webhook にも署名付きイベントを送信します。</string>
     <string name="automation_rule_missing_routine">関連付けられたルーチンが見つかりません</string>
     <string name="automation_rule_name_label">ルール名</string>
     <string name="automation_rules_empty_body">「新規」をタップして、リージョン・区画・省電力・バックグラウンドにルーチンを関連付けます。</string>
@@ -440,8 +462,10 @@
     <string name="automation_step_ao_set">AOセット</string>
     <string name="automation_step_camera">カメラ</string>
     <string name="automation_step_eep">EEP空</string>
+    <string name="automation_step_external_broadcast">外部ブロードキャスト</string>
     <string name="automation_step_hud_tap">HUDタップ</string>
     <string name="automation_step_landmark">ランドマーク</string>
+    <string name="automation_step_local_webhook">スマートホーム Webhook</string>
     <string name="automation_step_look">シネマティック</string>
     <string name="automation_step_outfit">衣装</string>
     <string name="automation_step_pose">アバターポーズ</string>
@@ -935,11 +959,11 @@
     </plurals>
     <string name="conflict_resolver_slot_title">スロット競合: %1$s</string>
     <string name="conflict_resolver_temp_destroy_warning">一時的な装着物を置き換えると、インベントリにコピーが存在しないため完全に削除されます。</string>
-    <string name="core_disconnect_capabilities_expired">リージョンセッションが期限切れです（機能エンドポイントが HTTP 404/410 を返しました）</string>
-    <string name="core_disconnect_capabilities_unreachable">リージョン機能に接続できません</string>
-    <string name="core_disconnect_capabilities_unreachable_detail">リージョン機能に接続できません (%1$s)</string>
-    <string name="core_disconnect_event_queue_expired">リージョンのイベントキューが期限切れです (HTTP 404/410)</string>
-    <string name="core_disconnect_event_queue_unresponsive">リージョンのイベントキューが応答を停止しました</string>
+    <string name="core_disconnect_capabilities_expired">リージョンセッションの有効期限が切れました。続行するには再接続してください。</string>
+    <string name="core_disconnect_capabilities_unreachable">リージョンサービスに接続できませんでした。接続を確認して再接続してください。</string>
+    <string name="core_disconnect_capabilities_unreachable_detail">リージョンサービスに接続できませんでした（%1$s）。接続を確認して再接続してください。</string>
+    <string name="core_disconnect_event_queue_expired">リージョンセッションの有効期限が切れました。再開するには再接続してください。</string>
+    <string name="core_disconnect_event_queue_unresponsive">リージョンからの更新応答が停止しました。再開するには再接続してください。</string>
     <string name="core_disconnect_in_region">%2$s で %1$s。</string>
     <string name="core_disconnect_kicked_detail">シミュレーターにより切断されました: %1$s</string>
     <string name="core_disconnect_kicked_generic">シミュレーターにより切断されました</string>
@@ -974,7 +998,7 @@
     <string name="core_login_tos_not_accepted">ログインする前に %1$s の利用規約に同意してください</string>
     <string name="core_login_tos_required">ログインする前にグリッドの利用規約に同意する必要があります</string>
     <string name="core_login_update_required">このグリッドには新しいバージョンのビューアーが必要です</string>
-    <string name="core_login_xmlrpc_fault">ログインサーバーの XML-RPC エラー: %1$s</string>
+    <string name="core_login_xmlrpc_fault">ログインサーバーがエラーを返しました: %1$s。しばらくしてから再試行してください。</string>
     <string name="core_notice_ancestor_contains_protected_folder">フォルダー「%1$s」には保護されたフォルダー「%2$s」が含まれているため変更できません。</string>
     <string name="core_notice_ancestor_contains_worn_item">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているためゴミ箱に移動できません。先に外してください。</string>
     <string name="core_notice_ancestor_contains_worn_item_add_object">フォルダー「%1$s」には装着中のコピー不可アイテム「%2$s」が含まれているためオブジェクトに追加できません。先に外してください。</string>
@@ -1012,8 +1036,8 @@
     <string name="core_notice_cannot_target_avatar_take">アバターは取得できません。</string>
     <string name="core_notice_cannot_target_avatar_take_copy">アバターのコピーは取得できません。</string>
     <string name="core_notice_cannot_target_avatar_trash">アバターはゴミ箱に移動できません。</string>
-    <string name="core_notice_capabilities_expired_restoring">セッション機能の有効期限が切れました。接続を復元しています…</string>
-    <string name="core_notice_circuit_unanswered">シミュレーターがサーキット要求に応答しませんでした</string>
+    <string name="core_notice_capabilities_expired_restoring">リージョンセッションの有効期限が切れました。接続を復元しています…</string>
+    <string name="core_notice_circuit_unanswered">リージョンが接続リクエストに応答しませんでした。再接続をお試しください。</string>
     <string name="core_notice_cof_folder_cannot_remove">現在のアウトフィットフォルダは取り外せません。</string>
     <string name="core_notice_cof_folder_cannot_update">現在のアウトフィットフォルダは直接更新できません。</string>
     <string name="core_notice_cof_folder_cannot_wear">現在のアウトフィットフォルダは直接着用できません。</string>
@@ -1461,7 +1485,7 @@
     <plurals name="core_syschat_updated_bulk_content_perms">
         <item quantity="other">%2$sにわたる%1$d件のコンテンツ権限を更新しました</item>
     </plurals>
-    <string name="core_syschat_updated_estate_settings">EstateChangeInfo経由でエステート設定を更新しました</string>
+    <string name="core_syschat_updated_estate_settings">エステート設定を更新しました。</string>
     <plurals name="core_syschat_updated_group_ban_list">
         <item quantity="other">グループのBANリストを更新しました（%1$d名BAN済み）</item>
     </plurals>
@@ -1478,7 +1502,7 @@
     </plurals>
     <string name="core_syschat_updated_parcel_sale">パーセル「%1$s」（%2$s）の販売設定を更新しました</string>
     <string name="core_syschat_updated_pbr_terrain">リージョンのPBR地形マテリアルを更新しました</string>
-    <string name="core_syschat_updated_region_combat">DispatchRegionInfo経由でリージョンの戦闘設定を更新しました</string>
+    <string name="core_syschat_updated_region_combat">リージョンの戦闘設定を更新しました。</string>
     <string name="core_syschat_updated_resident_profile">住人プロフィールを更新しました</string>
     <string name="core_syschat_updated_wearable_layer_order">%1$sのレイヤー順を更新しました</string>
     <string name="core_syschat_uploaded_asset">%1$s「%2$s」をアップロードしました</string>
@@ -1661,7 +1685,7 @@
     <string name="enum_bom_channel_skirt">スカート</string>
     <string name="enum_bom_channel_upper_body">上半身</string>
     <string name="enum_bug_report_severity_fatal_crash">致命的なクラッシュ</string>
-    <string name="enum_bug_report_severity_native_or_anr">ネイティブ / ANR</string>
+    <string name="enum_bug_report_severity_native_or_anr">アプリのフリーズ / クラッシュ</string>
     <string name="enum_bug_report_severity_network_error">ネットワーク / グリッド</string>
     <string name="enum_bug_report_severity_non_fatal_error">致命的でないエラー</string>
     <string name="enum_bug_report_severity_user_feedback">ユーザー報告</string>
@@ -2460,7 +2484,7 @@
     <string name="script_dialog_shortcuts_heading">このオブジェクトのショートカット</string>
     <string name="script_dialog_unpin_action_cd">%1$s のピン留めを解除</string>
     <string name="settings_auto_replace_import_empty">選択されたファイルは空です。</string>
-    <string name="settings_auto_replace_import_invalid_schema">有効な Firestorm autoreplace.xml LLSD ドキュメントではありません。</string>
+    <string name="settings_auto_replace_import_invalid_schema">選択したファイルは有効な Firestorm 自動置換 XML ファイルではありません。エクスポートした autoreplace.xml を選択して再試行してください。</string>
     <string name="settings_auto_replace_import_malformed_generic">自動置換ファイルは有効なXMLではありません。</string>
     <string name="settings_auto_replace_import_no_lists">選択されたファイルに有効な置換リストが見つかりませんでした。</string>
     <string name="settings_automation_default_rule_name">自動ルール</string>
@@ -2761,7 +2785,7 @@
     <string name="settings_outfits_appearance_xml_import_empty_input">選択した XML ファイルは空です。</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">選択した XML ファイルには認識可能なシェイプパラメータが含まれていません。</string>
     <string name="settings_outfits_appearance_xml_import_expand_cat_cd">%1$s を展開</string>
-    <string name="settings_outfits_appearance_xml_import_invalid_schema">選択した XML ファイルは有効な Firestorm linden_genepool シェイプではありません。</string>
+    <string name="settings_outfits_appearance_xml_import_invalid_schema">選択したファイルは有効な Firestorm 体型 XML ファイルではありません。エクスポートした体型ファイルを選択して再試行してください。</string>
     <string name="settings_outfits_appearance_xml_import_malformed">選択したファイルは有効な XML ではありません。</string>
     <string name="settings_outfits_appearance_xml_import_no_changes">この XML ファイル内のすべてのシェイプスライダーは、現在の下書きと一致しています。</string>
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">装着中のシェイプは変更不可です。プレビューに適用してから「新しい形として保存」を使用してください。</string>
@@ -2774,7 +2798,7 @@
     <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
         <item quantity="other">%1$d 件の未変更スライダー</item>
     </plurals>
-    <string name="settings_outfits_appearance_xml_import_unsupported_version">サポートされていない linden_genepool XML バージョンです。バージョン 1.0 が必要です。</string>
+    <string name="settings_outfits_appearance_xml_import_unsupported_version">サポートされていない体型 XML のバージョンです。バージョン 1.0 形式でエクスポートして再試行してください。</string>
     <string name="settings_outfits_discard_slot_undo">%1$sの未保存の変更を破棄しました</string>
     <string name="settings_outfits_restored_shape_edits">以前のシェイプ編集を復元しました</string>
     <string name="settings_outfits_restored_slot_edits">%1$sの編集を復元しました</string>

@@ -398,6 +398,8 @@
     <string name="automation_hint_pick_or_enter_hud_macro">Seleziona una macro HUD fissata o inserisci un nome macro per aggiungere questo passaggio.</string>
     <string name="automation_hint_pick_or_enter_landmark">Scegli Casa, un segnaposto o inserisci una regione o una SLURL.</string>
     <string name="automation_hint_pick_or_enter_outfit">Scegli un outfit salvato o inserisci il nome di una cartella outfit.</string>
+    <string name="automation_hint_pick_outbound_broadcast">Inserisci un nome evento per il broadcast esterno.</string>
+    <string name="automation_hint_pick_outbound_webhook">Seleziona un endpoint webhook salvato e inserisci un nome evento.</string>
     <string name="automation_icon_club">Locale</string>
     <string name="automation_icon_custom">Personalizzato</string>
     <string name="automation_icon_safety">Sicurezza</string>
@@ -415,6 +417,23 @@
     <string name="automation_new_button">Nuova</string>
     <string name="automation_nfc_write_button">Scrivi NFC</string>
     <string name="automation_nfc_write_dialog_summary">Avvicina un tag NDEF scrivibile per programmare %1$s (%2$s).</string>
+    <string name="automation_outbound_all_allowlisted_packages">Tutti i pacchetti consentiti</string>
+    <string name="automation_outbound_broadcast_card_title">Broadcast esterno</string>
+    <string name="automation_outbound_event_name_label">Nome evento</string>
+    <string name="automation_outbound_include_context_label">Includi contesto regione e affollamento</string>
+    <string name="automation_outbound_no_packages_hint">Aggiungi prima un pacchetto Android consentito nel Centro di controllo MCP.</string>
+    <string name="automation_outbound_no_webhooks_hint">Aggiungi prima un endpoint webhook nel Centro di controllo MCP.</string>
+    <string name="automation_outbound_saved_endpoint_label">Endpoint salvato</string>
+    <string name="automation_outbound_saved_package_label">Pacchetto di destinazione</string>
+    <string name="automation_outbound_scope_explicit_pkg">Pacchetto esplicito</string>
+    <string name="automation_outbound_scope_local_lan">LAN locale</string>
+    <string name="automation_outbound_send_test_button">Invia evento di test</string>
+    <string name="automation_outbound_sending_test">Invio test…</string>
+    <string name="automation_outbound_sign_hmac_label">Firma con HMAC Keystore</string>
+    <string name="automation_outbound_test_delivered_broadcast">Broadcast di test inviato (%1$d ms)</string>
+    <string name="automation_outbound_test_delivered_http">Test consegnato · HTTP %1$d (%2$d ms)</string>
+    <string name="automation_outbound_test_failed">Test non riuscito: %1$s</string>
+    <string name="automation_outbound_webhook_card_title">Webhook smart home</string>
     <string name="automation_param_ao_set_label">Nome set AO</string>
     <string name="automation_param_hud_macro_label">Nome macro HUD</string>
     <string name="automation_param_landmark_label">Nome regione o SLURL</string>
@@ -427,6 +446,9 @@
     <string name="automation_rule_editor_edit_title">Modifica regola automatica</string>
     <string name="automation_rule_editor_new_title">Nuova regola automatica</string>
     <string name="automation_rule_enabled_label">Regola attiva</string>
+    <string name="automation_rule_mirror_outbound_badge">Bridge uscita</string>
+    <string name="automation_rule_mirror_outbound_label">Duplica sul bridge eventi in uscita</string>
+    <string name="automation_rule_mirror_outbound_summary">Invia anche un evento firmato alle app consentite e ai webhook quando la regola si attiva.</string>
     <string name="automation_rule_missing_routine">Routine collegata non disponibile</string>
     <string name="automation_rule_name_label">Nome regola</string>
     <string name="automation_rules_empty_body">Tocca Nuova per associare una routine a una regione, terreno, batteria/calore o passaggio in background.</string>
@@ -448,8 +470,10 @@
     <string name="automation_step_ao_set">Set AO</string>
     <string name="automation_step_camera">Fotocamera</string>
     <string name="automation_step_eep">Cielo EEP</string>
+    <string name="automation_step_external_broadcast">Broadcast esterno</string>
     <string name="automation_step_hud_tap">Tocco HUD</string>
     <string name="automation_step_landmark">Segnaposto</string>
+    <string name="automation_step_local_webhook">Webhook smart home</string>
     <string name="automation_step_look">Stile cinematografico</string>
     <string name="automation_step_outfit">Abito</string>
     <string name="automation_step_pose">Posa avatar</string>
@@ -959,11 +983,11 @@
     </plurals>
     <string name="conflict_resolver_slot_title">Conflitto di posizione: %1$s</string>
     <string name="conflict_resolver_temp_destroy_warning">Sostituire un allegato temporaneo lo distrugge definitivamente perché non esiste alcuna copia nell\'inventario.</string>
-    <string name="core_disconnect_capabilities_expired">Sessione della regione scaduta — l\'endpoint delle capacità ha restituito HTTP 404/410</string>
-    <string name="core_disconnect_capabilities_unreachable">Le capacità della regione non sono raggiungibili</string>
-    <string name="core_disconnect_capabilities_unreachable_detail">Le capacità della regione non sono raggiungibili (%1$s)</string>
-    <string name="core_disconnect_event_queue_expired">La coda eventi della regione è scaduta (HTTP 404/410)</string>
-    <string name="core_disconnect_event_queue_unresponsive">La coda eventi della regione ha smesso di rispondere</string>
+    <string name="core_disconnect_capabilities_expired">La sessione della regione è scaduta. Riconnettiti per continuare.</string>
+    <string name="core_disconnect_capabilities_unreachable">Impossibile raggiungere i servizi della regione. Controlla la connessione e prova a riconnetterti.</string>
+    <string name="core_disconnect_capabilities_unreachable_detail">Impossibile raggiungere i servizi della regione (%1$s). Controlla la connessione e prova a riconnetterti.</string>
+    <string name="core_disconnect_event_queue_expired">La sessione della regione è scaduta. Riconnettiti per riprendere.</string>
+    <string name="core_disconnect_event_queue_unresponsive">Gli aggiornamenti della regione non rispondono più. Riconnettiti per riprendere.</string>
     <string name="core_disconnect_in_region">%1$s nella regione %2$s.</string>
     <string name="core_disconnect_kicked_detail">Disconnesso dal simulatore: %1$s</string>
     <string name="core_disconnect_kicked_generic">Sei stato disconnesso dal simulatore</string>
@@ -998,7 +1022,7 @@
     <string name="core_login_tos_not_accepted">Accetta i Termini di servizio per %1$s prima di accedere</string>
     <string name="core_login_tos_required">Devi accettare i Termini di servizio della griglia prima di accedere</string>
     <string name="core_login_update_required">Questa griglia richiede una versione più recente del viewer</string>
-    <string name="core_login_xmlrpc_fault">Errore XML-RPC del server di accesso: %1$s</string>
+    <string name="core_login_xmlrpc_fault">Il server di accesso ha restituito un errore: %1$s. Riprova tra poco.</string>
     <string name="core_notice_ancestor_contains_protected_folder">La cartella %1$s contiene la cartella protetta %2$s e non può essere modificata.</string>
     <string name="core_notice_ancestor_contains_worn_item">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere spostata nel Cestino. Toglilo o staccalo prima.</string>
     <string name="core_notice_ancestor_contains_worn_item_add_object">La cartella %1$s contiene l\'oggetto indossato non copiabile %2$s e non può essere aggiunta a un oggetto. Toglilo o staccalo prima.</string>
@@ -1036,8 +1060,8 @@
     <string name="core_notice_cannot_target_avatar_take">Impossibile prendere un avatar.</string>
     <string name="core_notice_cannot_target_avatar_take_copy">Impossibile prendere una copia di un avatar.</string>
     <string name="core_notice_cannot_target_avatar_trash">Impossibile spostare un avatar nel Cestino.</string>
-    <string name="core_notice_capabilities_expired_restoring">Le capacità della sessione sono scadute. Ripristino della connessione…</string>
-    <string name="core_notice_circuit_unanswered">Il simulatore non ha risposto alla richiesta del circuito</string>
+    <string name="core_notice_capabilities_expired_restoring">La sessione della regione è scaduta. Ripristino della connessione…</string>
+    <string name="core_notice_circuit_unanswered">La regione non ha risposto alla richiesta di connessione. Prova a riconnetterti.</string>
     <string name="core_notice_cof_folder_cannot_remove">Impossibile rimuovere la cartella Outfit attuale.</string>
     <string name="core_notice_cof_folder_cannot_update">Impossibile aggiornare direttamente la cartella Outfit attuale.</string>
     <string name="core_notice_cof_folder_cannot_wear">Impossibile indossare direttamente la cartella Outfit attuale.</string>
@@ -1553,7 +1577,7 @@
         <item quantity="many">Permessi di contenuto aggiornati per %1$d elementi su %2$s</item>
         <item quantity="other">Permessi di contenuto aggiornati per %1$d elementi su %2$s</item>
     </plurals>
-    <string name="core_syschat_updated_estate_settings">Impostazioni della tenuta aggiornate tramite EstateChangeInfo</string>
+    <string name="core_syschat_updated_estate_settings">Impostazioni della tenuta aggiornate.</string>
     <plurals name="core_syschat_updated_group_ban_list">
         <item quantity="one">Elenco ban del gruppo aggiornato (%1$d bannato)</item>
         <item quantity="many">Elenco ban del gruppo aggiornato (%1$d bannati)</item>
@@ -1576,7 +1600,7 @@
     </plurals>
     <string name="core_syschat_updated_parcel_sale">Vendita aggiornata per la particella \"%1$s\" (%2$s)</string>
     <string name="core_syschat_updated_pbr_terrain">Materiali terreno PBR della regione aggiornati</string>
-    <string name="core_syschat_updated_region_combat">Impostazioni di combattimento della regione aggiornate tramite DispatchRegionInfo</string>
+    <string name="core_syschat_updated_region_combat">Impostazioni di combattimento della regione aggiornate.</string>
     <string name="core_syschat_updated_resident_profile">Profilo del residente aggiornato</string>
     <string name="core_syschat_updated_wearable_layer_order">Ordine dei livelli aggiornato per %1$s</string>
     <string name="core_syschat_uploaded_asset">Caricato %1$s \"%2$s\"</string>
@@ -1761,7 +1785,7 @@
     <string name="enum_bom_channel_skirt">Gonna</string>
     <string name="enum_bom_channel_upper_body">Parte superiore</string>
     <string name="enum_bug_report_severity_fatal_crash">Arresto critico</string>
-    <string name="enum_bug_report_severity_native_or_anr">Nativo / ANR</string>
+    <string name="enum_bug_report_severity_native_or_anr">Blocco / Arresto anomalo</string>
     <string name="enum_bug_report_severity_network_error">Rete / Griglia</string>
     <string name="enum_bug_report_severity_non_fatal_error">Errore non fatale</string>
     <string name="enum_bug_report_severity_user_feedback">Segnalazione utente</string>
@@ -2652,7 +2676,7 @@
     <string name="script_dialog_shortcuts_heading">Scorciatoie per questo oggetto</string>
     <string name="script_dialog_unpin_action_cd">Rimuovi fissaggio di %1$s</string>
     <string name="settings_auto_replace_import_empty">Il file selezionato è vuoto.</string>
-    <string name="settings_auto_replace_import_invalid_schema">Il file non è un documento LLSD autoreplace.xml di Firestorm valido.</string>
+    <string name="settings_auto_replace_import_invalid_schema">Il file selezionato non è un file XML di sostituzione automatica Firestorm valido. Scegli un file autoreplace.xml esportato e riprova.</string>
     <string name="settings_auto_replace_import_malformed_generic">Il file di sostituzione automatica non è un XML valido.</string>
     <string name="settings_auto_replace_import_no_lists">Nessun elenco di sostituzione valido trovato nel file selezionato.</string>
     <string name="settings_automation_default_rule_name">Regola automatica</string>
@@ -2981,7 +3005,7 @@
     <string name="settings_outfits_appearance_xml_import_empty_input">Il file XML selezionato è vuoto.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Il file XML selezionato non contiene parametri di forma riconosciuti.</string>
     <string name="settings_outfits_appearance_xml_import_expand_cat_cd">Espandi %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_invalid_schema">Il file XML selezionato non è una forma Firestorm linden_genepool valida.</string>
+    <string name="settings_outfits_appearance_xml_import_invalid_schema">Il file selezionato non è un file XML di forma corporea Firestorm valido. Scegli un file di forma esportato e riprova.</string>
     <string name="settings_outfits_appearance_xml_import_malformed">Il file selezionato non è un XML valido.</string>
     <string name="settings_outfits_appearance_xml_import_no_changes">Tutti i cursori della forma in questo file XML corrispondono già alla bozza attuale.</string>
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">La forma indossata non è modificabile. Applica per l\'anteprima, poi usa Salva come nuova forma.</string>
@@ -2996,7 +3020,7 @@
         <item quantity="many">%1$d cursori invariati</item>
         <item quantity="other">%1$d cursori invariati</item>
     </plurals>
-    <string name="settings_outfits_appearance_xml_import_unsupported_version">Versione XML linden_genepool non supportata. È attesa la versione 1.0.</string>
+    <string name="settings_outfits_appearance_xml_import_unsupported_version">Versione XML della forma corporea non supportata. Esporta la forma nel formato versione 1.0 e riprova.</string>
     <string name="settings_outfits_discard_slot_undo">Modifiche non salvate a %1$s scartate</string>
     <string name="settings_outfits_restored_shape_edits">Modifiche forma precedenti ripristinate</string>
     <string name="settings_outfits_restored_slot_edits">Modifiche a %1$s ripristinate</string>

@@ -17,6 +17,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,8 +98,8 @@ fun FloorplanCanvas(
     val density = look.densityTokens
     val textMeasurer = rememberTextMeasurer()
 
-    var pixelsPerMeter by remember { mutableFloatStateOf(DEFAULT_PIXELS_PER_METER) }
-    var panOffsetPx by remember { mutableStateOf(Offset.Zero) }
+    var pixelsPerMeter by rememberSaveable { mutableFloatStateOf(DEFAULT_PIXELS_PER_METER) }
+    var panOffsetPx by rememberSaveable(stateSaver = FloorplanOffsetSaver) { mutableStateOf(Offset.Zero) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var isCanvasCaptured by remember { mutableStateOf(false) }
 
@@ -251,12 +254,19 @@ fun FloorplanCanvas(
                         stateDescription = canvasState
                     }
                     .pointerInput(Unit) {
-                        detectTransformGestures { _, pan, zoom, _ ->
+                        detectTransformGestures { centroid, pan, zoom, _ ->
                             val isZooming = zoom != 1f
                             if (isZooming || latestTool == FloorplanEditorTool.PAN) {
-                                pixelsPerMeter = (pixelsPerMeter * zoom)
-                                    .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
-                                panOffsetPx += pan
+                                val updated = applyFloorplanTransformGesture(
+                                    currentPixelsPerMeter = pixelsPerMeter,
+                                    currentPanOffsetPx = panOffsetPx,
+                                    canvasSize = canvasSize,
+                                    centroid = centroid,
+                                    pan = pan,
+                                    zoom = zoom,
+                                )
+                                pixelsPerMeter = updated.pixelsPerMeter
+                                panOffsetPx = updated.panOffsetPx
                             }
                         }
                     }
@@ -524,55 +534,114 @@ fun FloorplanCanvas(
             }
 
             // Bottom-right zoom & reset controls with 48dp minimum touch targets.
-            ThemedFlowActionRow(
-                horizontalSpacing = density.listSpacing,
-                verticalSpacing = density.listSpacing,
+            FloorplanViewportControls(
+                onZoomOut = {
+                    pixelsPerMeter = (pixelsPerMeter / 1.25f)
+                        .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
+                },
+                onZoomIn = {
+                    pixelsPerMeter = (pixelsPerMeter * 1.25f)
+                        .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
+                },
+                onResetView = {
+                    pixelsPerMeter = DEFAULT_PIXELS_PER_METER
+                    panOffsetPx = Offset.Zero
+                },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(density.listSpacing),
-            ) {
-                ThemedChip(
-                    label = "-",
-                    icon = LinkpointIcons.Action.Decrease,
-                    contentDescription = viewerStringResource(
-                        "world_build_floorplan_zoom_out_cd",
-                        "Zoom out floorplan",
-                    ),
-                    onClick = {
-                        pixelsPerMeter = (pixelsPerMeter / 1.25f)
-                            .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("floorplan_zoom_out"),
-                )
-                ThemedChip(
-                    label = "+",
-                    icon = LinkpointIcons.Action.Add,
-                    contentDescription = viewerStringResource(
-                        "world_build_floorplan_zoom_in_cd",
-                        "Zoom in floorplan",
-                    ),
-                    onClick = {
-                        pixelsPerMeter = (pixelsPerMeter * 1.25f)
-                            .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("floorplan_zoom_in"),
-                )
-                ThemedChip(
-                    label = viewerStringResource("world_build_floorplan_reset_view", "Fit"),
-                    icon = LinkpointIcons.Action.Refresh,
-                    onClick = {
-                        pixelsPerMeter = DEFAULT_PIXELS_PER_METER
-                        panOffsetPx = Offset.Zero
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("floorplan_reset_view"),
-                )
-            }
+            )
         }
     }
+}
+
+@Composable
+private fun FloorplanViewportControls(
+    onZoomOut: () -> Unit,
+    onZoomIn: () -> Unit,
+    onResetView: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedFlowActionRow(
+        horizontalSpacing = density.listSpacing,
+        verticalSpacing = density.listSpacing,
+        modifier = modifier,
+    ) {
+        ThemedChip(
+            label = "-",
+            icon = LinkpointIcons.Action.Decrease,
+            contentDescription = viewerStringResource(
+                "world_build_floorplan_zoom_out_cd",
+                "Zoom out floorplan",
+            ),
+            onClick = onZoomOut,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("floorplan_zoom_out"),
+        )
+        ThemedChip(
+            label = "+",
+            icon = LinkpointIcons.Action.Add,
+            contentDescription = viewerStringResource(
+                "world_build_floorplan_zoom_in_cd",
+                "Zoom in floorplan",
+            ),
+            onClick = onZoomIn,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("floorplan_zoom_in"),
+        )
+        ThemedChip(
+            label = viewerStringResource("world_build_floorplan_reset_view", "Fit"),
+            icon = LinkpointIcons.Action.Refresh,
+            onClick = onResetView,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("floorplan_reset_view"),
+        )
+    }
+}
+
+private val FloorplanOffsetSaver: Saver<Offset, Any> = listSaver(
+    save = { listOf(it.x, it.y) },
+    restore = { saved ->
+        if (saved.size >= 2 && saved[0].isFinite() && saved[1].isFinite()) {
+            Offset(saved[0], saved[1])
+        } else {
+            Offset.Zero
+        }
+    },
+)
+
+internal data class FloorplanViewportTransform(
+    val pixelsPerMeter: Float,
+    val panOffsetPx: Offset,
+)
+
+internal fun applyFloorplanTransformGesture(
+    currentPixelsPerMeter: Float,
+    currentPanOffsetPx: Offset,
+    canvasSize: IntSize,
+    centroid: Offset,
+    pan: Offset,
+    zoom: Float,
+    minPixelsPerMeter: Float = MIN_PIXELS_PER_METER,
+    maxPixelsPerMeter: Float = MAX_PIXELS_PER_METER,
+): FloorplanViewportTransform {
+    val oldScale = currentPixelsPerMeter.coerceIn(minPixelsPerMeter, maxPixelsPerMeter)
+    val safeZoom = if (zoom.isFinite() && zoom > 0f) zoom else 1f
+    val newScale = (oldScale * safeZoom).coerceIn(minPixelsPerMeter, maxPixelsPerMeter)
+    val effectiveZoom = newScale / oldScale
+    val newPan = if (canvasSize.width > 0 && canvasSize.height > 0 && effectiveZoom != 1f) {
+        val canvasCenter = Offset(canvasSize.width * 0.5f, canvasSize.height * 0.5f)
+        val focalFromCenter = centroid - canvasCenter
+        (focalFromCenter * (1f - effectiveZoom)) + (currentPanOffsetPx * effectiveZoom) + pan
+    } else {
+        currentPanOffsetPx + pan
+    }
+    return FloorplanViewportTransform(
+        pixelsPerMeter = newScale,
+        panOffsetPx = newPan,
+    )
 }
