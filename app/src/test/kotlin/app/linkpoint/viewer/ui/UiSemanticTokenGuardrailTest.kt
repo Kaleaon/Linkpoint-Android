@@ -4936,9 +4936,9 @@ class UiSemanticTokenGuardrailTest {
         relPath: String,
         lines: List<String>,
     ): List<String> {
-        val fileName = relPath.substringAfterLast('/')
-        if (fileName == "GeneratedWearDesignTokens.kt") return emptyList()
-        val exemptSpacing = fileName == "WearSpacingTokens.kt"
+        val path = relPath.replace('\\', '/')
+        if (Regex("""(?:^|.*/)(?:palettes/GeneratedWearDesignTokens[^/]*|GeneratedWearDesignTokens)\.kt$""").matches(path)) return emptyList()
+        val exemptSpacing = path.substringAfterLast('/') == "WearSpacingTokens.kt"
         val violations = mutableListOf<String>()
         lines.forEachIndexed { idx, line ->
             val trimmed = line.trim()

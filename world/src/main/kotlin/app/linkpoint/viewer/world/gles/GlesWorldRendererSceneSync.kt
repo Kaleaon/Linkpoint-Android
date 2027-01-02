@@ -41,6 +41,21 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.sqrt
 
+private fun GlesWorldRenderer.buildFrameAvatarVisibilityFilter(
+    maxAvatarDistanceMeters: Float?,
+    isolatedLocalId: Long?,
+    selfLocalId: Long?,
+    ownAvatarId: java.util.UUID?,
+): AvatarVisibilityFilter = AvatarVisibilityFilter(
+    renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
+    friendAvatarIds = friendAvatarIds,
+    maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+    isolatedLocalId = isolatedLocalId,
+    selfLocalId = selfLocalId,
+    ownAvatarId = ownAvatarId,
+    avatarOverrides = avatarTracker.avatarOverrides,
+)
+
 internal fun GlesWorldRenderer.updateSceneAndCamera(
     dt: Float,
     nowNanos: Long,
@@ -474,9 +489,7 @@ private fun GlesWorldRenderer.syncEnvironmentAndReflectionVolumes(
                 ),
                 softwareRendererCaps.maxTerrainChunksPerFrame,
             )
-        val terrainThermalThrottling =
-            displayPowerMonitor.telemetry.value.powerState.thermalThrottling ||
-                appliedThermalTier != ThermalHeadroomTier.NORMAL
+        val terrainThermalThrottling = effectiveThermalThrottling
         val terrainPbrEnabled = resolveTerrainPbrEnabled(
             pbrMaterialsEnabled = effectivePbrMaterialsEnabled(),
             allowSecondaryMaterialMaps = currentBudget.allowSecondaryMaterialMaps,
@@ -580,9 +593,7 @@ private fun GlesWorldRenderer.syncAvatarsObjectsAndLabels(
 ) {
     val frameAvatarQuality = resolveAvatarQualityPolicy()
     val frameIsolatedLocalId = renderDebugFilter.isolatedLocalId
-    val frameAvatarVisibilityFilter = AvatarVisibilityFilter(
-        renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
-        friendAvatarIds = friendAvatarIds,
+    val frameAvatarVisibilityFilter = buildFrameAvatarVisibilityFilter(
         maxAvatarDistanceMeters = frameAvatarQuality.effectiveAvatarDrawDistanceMeters,
         isolatedLocalId = frameIsolatedLocalId,
         selfLocalId = selfAv?.localId,
@@ -1051,12 +1062,11 @@ internal fun GlesWorldRenderer.patchActiveMovingTransforms(nowNanos: Long, skipI
 internal fun GlesWorldRenderer.currentGraphicsPreset(): GraphicsPreset = GraphicsPreset.byLevel(basePresetLevel)
 
 internal fun GlesWorldRenderer.syncAnisotropy(tex: GlesTextureCache) {
-    val powerState = displayPowerMonitor.telemetry.value.powerState
     val targetAnisotropy = WorldRenderOptimization.resolveAnisotropyLevel(
         requestedAnisotropyLevel = anisotropyLevel,
         batterySaverEnabled = effectiveBatterySaver,
-        thermalTier = powerState.thermalTier,
-        thermalThrottling = powerState.thermalThrottling,
+        thermalTier = appliedThermalTier,
+        thermalThrottling = effectiveThermalThrottling,
         deviceTier = deviceTier,
         conserveMode = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
         gpuOverloaded = framePacing.isGpuOverloaded,

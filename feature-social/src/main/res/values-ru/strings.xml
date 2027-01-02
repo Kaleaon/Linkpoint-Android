@@ -604,6 +604,18 @@
     <string name="social_chat_group_roster_unblock_personally_cd">Разблокировать %1$s лично</string>
     <string name="social_chat_group_roster_unmute_text_cd">Включить текст в группе для %1$s</string>
     <string name="social_chat_group_roster_unmute_voice_cd">Включить голос в группе для %1$s</string>
+    <plurals name="social_chat_hidden_object_messages">
+        <item quantity="one">Скрыто %1$d сообщение объекта</item>
+        <item quantity="few">Скрыто %1$d сообщения объектов</item>
+        <item quantity="many">Скрыто %1$d сообщений объектов</item>
+        <item quantity="other">Скрыто %1$d сообщений объектов</item>
+    </plurals>
+    <plurals name="social_chat_hidden_other_messages">
+        <item quantity="one">Скрыто %1$d другое сообщение</item>
+        <item quantity="few">Скрыто %1$d других сообщения</item>
+        <item quantity="many">Скрыто %1$d других сообщений</item>
+        <item quantity="other">Скрыто %1$d других сообщений</item>
+    </plurals>
     <string name="social_chat_history_next_cd">Следующее отправленное сообщение</string>
     <string name="social_chat_history_recalling">Вызов отправленного сообщения</string>
     <string name="social_chat_logs_loading">Загрузка журналов чата…</string>
@@ -615,12 +627,33 @@
         <item quantity="many">Упомянуть %1$s, в %2$d метрах от вас</item>
         <item quantity="other">Упомянуть %1$s, в %2$d м от вас</item>
     </plurals>
+    <string name="social_chat_mention_sender">Упомянуть отправителя</string>
     <string name="social_chat_open_profile">Открыть профиль</string>
+    <string name="social_chat_quote_reply">Ответить с цитатой</string>
     <string name="social_chat_remove_bookmark">Удалить закладку</string>
     <string name="social_chat_save_bookmark">Сохранить в закладки</string>
+    <plurals name="social_chat_search_hidden_object_matches">
+        <item quantity="one">%1$d совпадение в скрытых сообщениях объектов</item>
+        <item quantity="few">%1$d совпадения в скрытых сообщениях объектов</item>
+        <item quantity="many">%1$d совпадений в скрытых сообщениях объектов</item>
+        <item quantity="other">%1$d совпадений в скрытых сообщениях объектов</item>
+    </plurals>
+    <plurals name="social_chat_search_hidden_other_matches">
+        <item quantity="one">%1$d совпадение в скрытых сообщениях</item>
+        <item quantity="few">%1$d совпадения в скрытых сообщениях</item>
+        <item quantity="many">%1$d совпадений в скрытых сообщениях</item>
+        <item quantity="other">%1$d совпадений в скрытых сообщениях</item>
+    </plurals>
     <string name="social_chat_send_im">Отправить ЛС</string>
     <string name="social_chat_slash_command_chip_cd">Вставить команду %1$s (%2$s)</string>
     <string name="social_chat_slash_command_hint_cd">Синтаксис команды %1$s (%2$s)</string>
+    <string name="social_chat_source_filter_active_label">Фильтр: %1$s</string>
+    <string name="social_chat_source_filter_all">Все</string>
+    <string name="social_chat_source_filter_empty">Нет сообщений, соответствующих этому фильтру.</string>
+    <string name="social_chat_source_filter_group_cd">Фильтры источников ближайшего чата</string>
+    <string name="social_chat_source_filter_objects">Объекты</string>
+    <string name="social_chat_source_filter_residents">Резиденты</string>
+    <string name="social_chat_source_filter_show_all">Показать все</string>
     <string name="social_chat_unblock_resident">Разблокировать жителя</string>
     <string name="social_contact_set_color_swatch_cd">Образец цвета %1$d</string>
     <string name="social_contact_sets_alerts_muted">Уведомления отключены</string>
@@ -772,6 +805,8 @@
     <string name="social_presence_non_friends_auto_reply_label">Автоответ не друзьям</string>
     <string name="social_presence_non_friends_auto_response_summary">Автоматически отвечать на ЛС от резидентов не из списка друзей</string>
     <string name="social_presence_non_friends_auto_response_title">Автоответ не друзьям</string>
+    <string name="social_presence_reset_confirm_message">Сбросить автоответы «Нет на месте» и «Занят» и правила присутствия по умолчанию для %1$s в %2$s?</string>
+    <string name="social_presence_reset_confirm_title">Сбросить настройки присутствия?</string>
     <string name="social_presence_standalone_auto_reply_label">Отдельный автоответ</string>
     <string name="social_presence_standalone_auto_response_summary">Автоматически отвечать на ЛС, оставаясь в сети</string>
     <string name="social_presence_status_chip_action">Статус присутствия: %1$s. Нажмите, чтобы изменить.</string>
@@ -1069,7 +1104,9 @@
     </plurals>
     <string name="world_chat_toast_open_history_action">Открыть недавний локальный чат</string>
     <string name="world_minimap_about_land">О земле</string>
+    <string name="world_minimap_action_inspect_crosshair">Осмотреть участок в прицеле</string>
     <string name="world_minimap_action_inspect_target">Осмотреть %1$s</string>
+    <string name="world_minimap_action_open_pin">Открыть метку %1$s</string>
     <string name="world_minimap_action_teleport_center">Телепортироваться в центр региона</string>
     <string name="world_minimap_action_teleport_target">Телепортироваться к %1$s</string>
     <string name="world_minimap_action_walk_center">Идти к центру региона</string>
@@ -1084,6 +1121,12 @@
     <string name="world_minimap_callout_walk">Идти</string>
     <string name="world_minimap_chat_rings">Кольца дальности чата</string>
     <string name="world_minimap_clear_all_marks">Очистить все метки</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="one">Удалена %1$d метка аватара</item>
+        <item quantity="few">Удалены %1$d метки аватара</item>
+        <item quantity="many">Удалено %1$d меток аватара</item>
+        <item quantity="other">Удалено %1$d метки аватара</item>
+    </plurals>
     <string name="world_minimap_close_cd">Закрыть мини-карту</string>
     <string name="world_minimap_masked_resident_name">Житель</string>
     <string name="world_minimap_menu_cd">Параметры миникарты</string>
@@ -1104,7 +1147,12 @@
     <string name="world_minimap_show_objects">Показать объекты</string>
     <string name="world_minimap_show_parcels_for_sale">Показать участки на продажу</string>
     <string name="world_minimap_show_property_lines">Показать границы участков</string>
+    <string name="world_minimap_soft_key_inspect">Осмотр</string>
+    <string name="world_minimap_soft_key_open_pin">Открыть метку</string>
     <string name="world_minimap_state_camera_up">Камера сверху</string>
+    <string name="world_minimap_state_crosshair_coords">прицел %1$d, %2$d</string>
+    <string name="world_minimap_state_crosshair_hidden">координаты прицела скрыты</string>
+    <string name="world_minimap_state_crosshair_pin">метка %1$s</string>
     <string name="world_minimap_state_north_up">Север сверху</string>
     <string name="world_minimap_state_with_waypoint">%1$s, путевая точка %2$s</string>
     <string name="world_minimap_state_with_waypoint_active">%1$s, путевая точка активна</string>

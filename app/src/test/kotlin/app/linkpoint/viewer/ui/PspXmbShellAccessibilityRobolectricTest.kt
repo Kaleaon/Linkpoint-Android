@@ -79,6 +79,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PspXmbShellAccessibilityRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -1373,7 +1374,6 @@ class PspXmbShellAccessibilityRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun settingsScreenExposesXmbSilkWaveBackdropUnderPspXmb() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -1386,7 +1386,6 @@ class PspXmbShellAccessibilityRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun settingsScreenKeepsOpaqueRootBackgroundUnderNonPspXmbPack() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -1399,7 +1398,6 @@ class PspXmbShellAccessibilityRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun persistentRadarMapPaneExposesXmbSilkWaveBackdropUnderPspXmb() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -1419,7 +1417,6 @@ class PspXmbShellAccessibilityRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun persistentRadarMapHeaderFallsBackToOpaqueUnderPspXmbHighContrast() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -1441,7 +1438,6 @@ class PspXmbShellAccessibilityRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun persistentRadarMapHeaderFallsBackToOpaqueWhenGlassEffectsDisabledUnderPspXmb() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -1462,7 +1458,6 @@ class PspXmbShellAccessibilityRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun persistentRadarMapPaneKeepsOpaqueRootBackgroundUnderNonPspXmbPack() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -1482,7 +1477,6 @@ class PspXmbShellAccessibilityRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun sidePaneToggleRailExposesXmbSilkWaveBackdropUnderPspXmb() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -1509,7 +1503,6 @@ class PspXmbShellAccessibilityRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun sidePaneToggleRailKeepsOpaqueBackgroundUnderDefaultPack() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -1536,7 +1529,6 @@ class PspXmbShellAccessibilityRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun sidePaneToggleRailFallsBackToOpaqueWhenGlassEffectsDisabledUnderPspXmb() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -1564,7 +1556,6 @@ class PspXmbShellAccessibilityRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun sidePaneToggleBarExposesXmbSilkWaveBackdropUnderPspXmb() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -1596,7 +1587,6 @@ class PspXmbShellAccessibilityRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun sidePaneToggleBarKeepsOpaqueBackgroundUnderDefaultPack() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -1628,7 +1618,6 @@ class PspXmbShellAccessibilityRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun sidePaneToggleBarFallsBackToOpaqueWhenGlassEffectsDisabledUnderPspXmb() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -1661,7 +1650,6 @@ class PspXmbShellAccessibilityRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun opaqueOverflowGuttersInPivotStripAndCrossbarBlendWithSurfaceContainerLowWithoutSurfaceSeam() {
         RuntimeEnvironment.setQualifiers("w320dp-h720dp")

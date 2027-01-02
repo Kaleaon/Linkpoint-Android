@@ -72,6 +72,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import org.robolectric.annotation.GraphicsMode
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import kotlin.math.roundToInt
@@ -83,6 +84,7 @@ import kotlin.math.roundToInt
  * touch targets, and visibility gating.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WorldInlineSubViewOverlayTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()

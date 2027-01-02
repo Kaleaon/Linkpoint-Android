@@ -59,6 +59,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w360dp-h800dp")
 class RuleAndRailShellCompactBarRobolectricTest {
     @get:Rule
@@ -96,7 +97,6 @@ class RuleAndRailShellCompactBarRobolectricTest {
     )
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compact360dpDefaultFontScale_keepsEqualWeightSlotsWithoutOverflowScroll() {
         RuntimeEnvironment.setFontScale(1.0f)
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -159,7 +159,6 @@ class RuleAndRailShellCompactBarRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compactElevatedFontScale_activatesHorizontalScrollWithoutEllipsisAndMatchesFadeColor() {
         RuntimeEnvironment.setFontScale(1.5f)
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -263,7 +262,6 @@ class RuleAndRailShellCompactBarRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun wideRail104dp_englishTransactionsAndMuteList_doNotBreakSingleWordsMidWord() {
         verifyWideRailSingleWordLabelsIntact(
             localeQualifiers = "w1024dp-h1080dp-land",
@@ -276,7 +274,6 @@ class RuleAndRailShellCompactBarRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun wideRail104dp_germanTransaktionen_doesNotBreakMidWord() {
         verifyWideRailSingleWordLabelsIntact(
             localeQualifiers = "de-w1024dp-h1080dp-land",
@@ -287,7 +284,6 @@ class RuleAndRailShellCompactBarRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun wideRail104dp_spanishTransacciones_doesNotBreakMidWord() {
         verifyWideRailSingleWordLabelsIntact(
             localeQualifiers = "es-w1024dp-h1080dp-land",
@@ -298,7 +294,6 @@ class RuleAndRailShellCompactBarRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun wideRail104dp_italianAbbigliamento_doesNotBreakMidWord() {
         verifyWideRailSingleWordLabelsIntact(
             localeQualifiers = "it-w1024dp-h1080dp-land",
