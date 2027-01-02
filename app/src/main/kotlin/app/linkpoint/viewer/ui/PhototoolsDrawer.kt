@@ -330,7 +330,7 @@ fun PhototoolsDrawer(
     val displayTelemetry = runtimePolicy.displayTelemetry
     val effectiveBatterySaver = controlCap.batterySaverEnabled
     val thermalProtectionActive = controlCap.thermalProtectionActive
-    val thermalPreThrottle = displayTelemetry.powerState.isThermalPreThrottle
+    val thermalPreThrottle = controlCap.thermalPreThrottle
     val allowedSnapshotFormats = remember(deviceTier, effectiveBatterySaver, thermalProtectionActive) {
         SnapshotCapture.allowedFormats(
             deviceTier = deviceTier,

@@ -179,7 +179,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         batterySaverEnabled = effectiveBatterySaver,
         sunCascadeReduction = currentBudget.sunCascadeReduction,
         gpuOverloaded = framePacing.isGpuOverloaded,
-        thermalThrottling = isThermalThrottling,
+        thermalThrottling = effectiveThermalThrottling,
         deviceTier = deviceTier,
     )
     val frameEffectsBudget = resolveEffectsBudget()
@@ -241,7 +241,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         renderTerrain = shadowRenderTerrain,
         sunCascadeReduction = currentBudget.sunCascadeReduction,
         gpuOverloaded = framePacing.isGpuOverloaded,
-        thermalThrottling = isThermalThrottling,
+        thermalThrottling = effectiveThermalThrottling,
         deviceTier = deviceTier,
         structuralVersion = session.scene.structuralVersion,
         hasDynamicSceneMotion = sunShadowSceneMotionDirty,
@@ -487,9 +487,19 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
                 forceImmediate = forceScaleUpdate,
             )
         val thermalThrottling = effectiveThermalThrottling
+        val thermalPreThrottle = isThermalPreThrottle
         val postProcessingSupported =
             isEs3 && !fboBroken && softwareRendererCaps.allowOffscreenPostProcessing && !pictureInPictureMode
         val allowOptionalPost = softwareRendererCaps.allowOffscreenPostProcessing &&
+            isGlesOptionalPostAllowed(
+                batterySaverEnabled = effectiveBatterySaver,
+                deviceTier = deviceTier,
+                allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                thermalThrottling = thermalThrottling,
+                thermalPreThrottle = thermalPreThrottle,
+            ) && !pictureInPictureMode
+        val allowCoreAntiAliasing = softwareRendererCaps.allowOffscreenPostProcessing &&
             isGlesOptionalPostAllowed(
                 batterySaverEnabled = effectiveBatterySaver,
                 deviceTier = deviceTier,
@@ -527,6 +537,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             deviceTier = deviceTier,
             allowOptionalPostFx = currentBudget.allowOptionalPostFx,
             gpuOverloaded = framePacing.isGpuOverloaded,
+            thermalPreThrottle = thermalPreThrottle,
         )
         val ssaoRequested = activeSsaoQuality != app.linkpoint.viewer.world.SsaoQuality.OFF
         val depthTexUnsupported = post?.isDepthTexUnsupported == true
@@ -561,7 +572,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             dofActive = dofRequested,
             depthTextureRequired = depthTextureRequiredForPost,
             isSoftwareRenderer = softwareRendererCaps.isSoftwareRenderer,
-            allowOptionalPost = allowOptionalPost,
+            allowOptionalPost = allowCoreAntiAliasing,
             msaaUnsupported = post?.isMsaaUnsupported == true,
             es2EglMsaaSamples = glContext.eglConfigSamples,
             preferHdrColorTarget = hdrColorTargetRequested,
@@ -584,6 +595,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             visionSphereActive = wantVisionSphereDepth,
             postProcessingSupported = postProcessingSupported,
             fxaaActive = aaPlan.useFxaa,
+            allowCoreAntiAliasing = allowCoreAntiAliasing,
         )
         val wantOffscreenPost = postBloomProgram != null && hasPostCompositeInputs
         val allowOptionalPostPasses = wantOffscreenPost && allowOptionalPost
@@ -602,46 +614,32 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             isolatedLocalId = effectiveFilter.isolatedLocalId,
             hasTransmissiveItems = buckets.transmissive.isNotEmpty(),
         )
-        val wantParticleSoftDepth = shouldUseGlesParticleSoftDepthFade(
+        val wantParticleSoftDepth = shouldUseGlesParticleSoftDepthForFrame(
             isEs3 = isEs3,
             fboBroken = fboBroken,
             depthTexUnsupported = depthTexUnsupported,
-            allowOffscreenPostProcessing = softwareRendererCaps.allowOffscreenPostProcessing,
-            pictureInPictureMode = pictureInPictureMode,
             hasActiveParticles = particleBatches.isNotEmpty,
-            deviceTier = deviceTier,
-            batterySaverEnabled = effectiveBatterySaver,
-            conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
-            allowOptionalPostFx = currentBudget.allowOptionalPostFx,
-            gpuOverloaded = framePacing.isGpuOverloaded,
+            effectiveBatterySaver = effectiveBatterySaver,
             thermalThrottling = thermalThrottling,
+            thermalPreThrottle = thermalPreThrottle,
         )
-        val wantGodRays = shouldDrawGlesGodRays(
+        val wantGodRays = shouldDrawGlesGodRaysForFrame(
+            effectiveFilter = effectiveFilter,
             allowScreenSpaceOverlays = !stereoPreviewEnabled,
-            showSky = effectiveFilter.showSky,
             studioOverride = studioOverride,
-            showGodRays = effectiveFilter.showGodRays,
-            isolatedLocalId = effectiveFilter.isolatedLocalId,
             godRaysStrength = aurora.godRaysStrength,
-            batterySaverEnabled = effectiveBatterySaver,
-            deviceTier = deviceTier,
-            allowOptionalPostFx = currentBudget.allowOptionalPostFx,
-            gpuOverloaded = framePacing.isGpuOverloaded,
+            effectiveBatterySaver = effectiveBatterySaver,
             thermalThrottling = thermalThrottling,
+            thermalPreThrottle = thermalPreThrottle,
         )
-        val wantGodRaysDepth = shouldUseGlesGodRaysDepthOcclusion(
+        val wantGodRaysDepth = shouldUseGlesGodRaysDepthForFrame(
             isEs3 = isEs3,
             fboBroken = fboBroken,
             depthTexUnsupported = depthTexUnsupported,
-            allowOffscreenPostProcessing = softwareRendererCaps.allowOffscreenPostProcessing,
-            pictureInPictureMode = pictureInPictureMode,
             drawGodRays = wantGodRays,
-            deviceTier = deviceTier,
-            batterySaverEnabled = effectiveBatterySaver,
-            conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
-            allowOptionalPostFx = currentBudget.allowOptionalPostFx,
-            gpuOverloaded = framePacing.isGpuOverloaded,
+            effectiveBatterySaver = effectiveBatterySaver,
             thermalThrottling = thermalThrottling,
+            thermalPreThrottle = thermalPreThrottle,
         )
         val wantOffscreenScene =
             wantOffscreenPost || aaPlan.requiresOffscreenScene || isScaled || wantWaterRefraction || wantParticleSoftDepth || wantGodRaysDepth || wantVisionSphereDepth
@@ -897,11 +895,15 @@ private fun GlesWorldRenderer.planGlesOffscreenPassesForFrame(
     cubemapActive: Boolean,
     stereoActive: Boolean,
 ): OffscreenPassFramePlan {
-    val thermalThrottling = isThermalThrottling
+    val thermalThrottling = effectiveThermalThrottling
+    val thermalPreThrottle = isThermalPreThrottle
     val moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL
     val powerPolicy = FilamentPowerLoadPolicy(
         batterySaverEnabled = effectiveBatterySaver,
+        gpuOverloaded = framePacing.isGpuOverloaded,
         thermalThrottling = thermalThrottling,
+        conserveMode = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        thermalPreThrottle = thermalPreThrottle,
     )
     val sunEligibility = env.evaluateSunShadowRedrawEligibility(
         depthProgram = sunShadowDepthProgram,
@@ -953,6 +955,7 @@ private fun GlesWorldRenderer.planGlesOffscreenPassesForFrame(
                     allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                     gpuOverloaded = framePacing.isGpuOverloaded,
                     thermalThrottling = thermalThrottling,
+                    thermalPreThrottle = thermalPreThrottle,
                 )
         val structuralVer = reflectionCacheVersion()
         val precheckW = if (lastMonoRenderWidth > 0) lastMonoRenderWidth else viewportWidth
@@ -1181,7 +1184,8 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                 deviceTier = deviceTier,
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 gpuOverloaded = framePacing.isGpuOverloaded,
-                thermalThrottling = isThermalThrottling,
+                thermalThrottling = effectiveThermalThrottling,
+                thermalPreThrottle = isThermalPreThrottle,
             )
 
     // 0. Optional half-resolution ES 3.0 planar water reflection pass (before main opaque rendering)
@@ -1250,7 +1254,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                 presetLevel = basePresetLevel,
                 deviceTier = deviceTier,
                 batterySaverEnabled = effectiveBatterySaver,
-                thermalThrottling = isThermalThrottling,
+                thermalThrottling = effectiveThermalThrottling,
                 gpuOverloaded = framePacing.isGpuOverloaded,
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 postProcessingSupported = softwareRendererCaps.allowOffscreenPostProcessing,
@@ -1272,7 +1276,8 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                     deviceTier = deviceTier,
                     allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                     gpuOverloaded = framePacing.isGpuOverloaded,
-                    thermalThrottling = isThermalThrottling,
+                    thermalThrottling = effectiveThermalThrottling,
+                    thermalPreThrottle = isThermalPreThrottle,
                 ) &&
                 !pictureInPictureMode,
             counters = frameCounters,
@@ -1592,7 +1597,8 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                 conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 gpuOverloaded = framePacing.isGpuOverloaded,
-                thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+                thermalThrottling = effectiveThermalThrottling,
+                thermalPreThrottle = isThermalPreThrottle,
             )
         val candidateDepthTexId = post?.waterRefractionDepthTexId ?: 0
         val particleDepthPlan =
@@ -1681,34 +1687,25 @@ internal fun GlesWorldRenderer.renderWorldViewport(
 
     // 8. Sun & Moon crepuscular god rays (additive screen-space scattering)
     if (softwareRendererCaps.allowOffscreenPostProcessing &&
-        shouldDrawGlesGodRays(
+        shouldDrawGlesGodRaysForFrame(
+            effectiveFilter = effectiveFilter,
             allowScreenSpaceOverlays = allowScreenSpaceOverlays,
-            showSky = effectiveFilter.showSky,
             studioOverride = studioOverride,
-            showGodRays = effectiveFilter.showGodRays,
-            isolatedLocalId = effectiveFilter.isolatedLocalId,
             godRaysStrength = aurora.godRaysStrength,
-            batterySaverEnabled = effectiveBatterySaver,
-            deviceTier = deviceTier,
-            allowOptionalPostFx = currentBudget.allowOptionalPostFx,
-            gpuOverloaded = framePacing.isGpuOverloaded,
-            thermalThrottling = isThermalThrottling,
+            effectiveBatterySaver = effectiveBatterySaver,
+            thermalThrottling = effectiveThermalThrottling,
+            thermalPreThrottle = isThermalPreThrottle,
         )
     ) {
         // Track whether particles captured the depth snapshot when particles block ran above.
-        val allowGodRaysDepth = shouldUseGlesGodRaysDepthOcclusion(
+        val allowGodRaysDepth = shouldUseGlesGodRaysDepthForFrame(
             isEs3 = es3Pipeline,
             fboBroken = post?.isFboBroken == true,
             depthTexUnsupported = post?.isDepthTexUnsupported == true,
-            allowOffscreenPostProcessing = softwareRendererCaps.allowOffscreenPostProcessing,
-            pictureInPictureMode = pictureInPictureMode,
             drawGodRays = true,
-            deviceTier = deviceTier,
-            batterySaverEnabled = effectiveBatterySaver,
-            conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
-            allowOptionalPostFx = currentBudget.allowOptionalPostFx,
-            gpuOverloaded = framePacing.isGpuOverloaded,
-            thermalThrottling = isThermalThrottling,
+            effectiveBatterySaver = effectiveBatterySaver,
+            thermalThrottling = effectiveThermalThrottling,
+            thermalPreThrottle = isThermalPreThrottle,
         )
         val candidateGodRaysDepthTexId = post?.waterRefractionDepthTexId ?: 0
         val godRaysDepthPlan = resolveGlesGodRaysDepthPlan(
@@ -1769,3 +1766,74 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         post?.releaseGodRaysTarget()
     }
 }
+
+private fun GlesWorldRenderer.shouldUseGlesParticleSoftDepthForFrame(
+    isEs3: Boolean,
+    fboBroken: Boolean,
+    depthTexUnsupported: Boolean,
+    hasActiveParticles: Boolean,
+    effectiveBatterySaver: Boolean,
+    thermalThrottling: Boolean,
+    thermalPreThrottle: Boolean,
+): Boolean = shouldUseGlesParticleSoftDepthFade(
+    isEs3 = isEs3,
+    fboBroken = fboBroken,
+    depthTexUnsupported = depthTexUnsupported,
+    allowOffscreenPostProcessing = softwareRendererCaps.allowOffscreenPostProcessing,
+    pictureInPictureMode = pictureInPictureMode,
+    hasActiveParticles = hasActiveParticles,
+    deviceTier = deviceTier,
+    batterySaverEnabled = effectiveBatterySaver,
+    conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+    allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+    gpuOverloaded = framePacing.isGpuOverloaded,
+    thermalThrottling = thermalThrottling,
+    thermalPreThrottle = thermalPreThrottle,
+)
+
+private fun GlesWorldRenderer.shouldDrawGlesGodRaysForFrame(
+    effectiveFilter: RenderDebugFilter,
+    allowScreenSpaceOverlays: Boolean,
+    studioOverride: Boolean,
+    godRaysStrength: Float,
+    effectiveBatterySaver: Boolean,
+    thermalThrottling: Boolean,
+    thermalPreThrottle: Boolean,
+): Boolean = shouldDrawGlesGodRays(
+    allowScreenSpaceOverlays = allowScreenSpaceOverlays,
+    showSky = effectiveFilter.showSky,
+    studioOverride = studioOverride,
+    showGodRays = effectiveFilter.showGodRays,
+    isolatedLocalId = effectiveFilter.isolatedLocalId,
+    godRaysStrength = godRaysStrength,
+    batterySaverEnabled = effectiveBatterySaver,
+    deviceTier = deviceTier,
+    allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+    gpuOverloaded = framePacing.isGpuOverloaded,
+    thermalThrottling = thermalThrottling,
+    thermalPreThrottle = thermalPreThrottle,
+)
+
+private fun GlesWorldRenderer.shouldUseGlesGodRaysDepthForFrame(
+    isEs3: Boolean,
+    fboBroken: Boolean,
+    depthTexUnsupported: Boolean,
+    drawGodRays: Boolean,
+    effectiveBatterySaver: Boolean,
+    thermalThrottling: Boolean,
+    thermalPreThrottle: Boolean,
+): Boolean = shouldUseGlesGodRaysDepthOcclusion(
+    isEs3 = isEs3,
+    fboBroken = fboBroken,
+    depthTexUnsupported = depthTexUnsupported,
+    allowOffscreenPostProcessing = softwareRendererCaps.allowOffscreenPostProcessing,
+    pictureInPictureMode = pictureInPictureMode,
+    drawGodRays = drawGodRays,
+    deviceTier = deviceTier,
+    batterySaverEnabled = effectiveBatterySaver,
+    conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+    allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+    gpuOverloaded = framePacing.isGpuOverloaded,
+    thermalThrottling = thermalThrottling,
+    thermalPreThrottle = thermalPreThrottle,
+)

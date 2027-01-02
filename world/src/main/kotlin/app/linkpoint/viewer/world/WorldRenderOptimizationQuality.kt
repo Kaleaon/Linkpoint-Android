@@ -29,10 +29,11 @@ internal fun WorldRenderOptimization.resolveAnisotropyLevelImpl(
     conserveMode: Boolean = false,
     gpuOverloaded: Boolean = false,
 ): Float {
+    val hardThermalThrottling = thermalTier == ThermalHeadroomTier.THROTTLED ||
+        (thermalThrottling && thermalTier != ThermalHeadroomTier.PRE_THROTTLE)
     if (
         batterySaverEnabled ||
-        thermalThrottling ||
-        thermalTier == ThermalHeadroomTier.THROTTLED ||
+        hardThermalThrottling ||
         deviceTier == DeviceTier.CONSTRAINED ||
         conserveMode ||
         gpuOverloaded
