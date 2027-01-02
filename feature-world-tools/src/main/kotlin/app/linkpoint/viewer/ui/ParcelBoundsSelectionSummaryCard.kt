@@ -14,7 +14,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelSelectionBounds
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -44,14 +43,14 @@ fun ParcelBoundsSelectionSummaryCard(
             Text(
                 text = if (selectedBounds != null) {
                     stringResource(
-                        ViewerResourceBridge.stringResByName("settings_parcel_bounds_coords", "W %1\$dm · S %2\$dm · E %3\$dm · N %4\$dm"),
+                        FeatureWorldToolsR.string.settings_parcel_bounds_coords,
                         selectedBounds.west.toInt(),
                         selectedBounds.south.toInt(),
                         selectedBounds.east.toInt(),
                         selectedBounds.north.toInt(),
                     )
                 } else {
-                    stringResource(ViewerResourceBridge.stringResByName("settings_parcel_bounds_no_selection", "Drag across the map to select a 4m-aligned parcel area."))
+                    stringResource(FeatureWorldToolsR.string.settings_parcel_bounds_no_selection)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,

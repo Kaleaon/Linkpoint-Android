@@ -1692,6 +1692,14 @@
     <string name="settings_parcel_bounds_subdivide_confirmed">地块已拆分（模拟器已确认）。</string>
     <string name="settings_parcel_bounds_subdividing">正在发送拆分请求…</string>
     <string name="settings_parcel_bounds_subtitle">在 256m 区域地图上拖动以选择 4m 对齐矩形进行拆分或合并。</string>
+    <string name="settings_parcel_bounds_terrain_applied">已对所选 %2$s 平方米区域应用%1$s。</string>
+    <string name="settings_parcel_bounds_terrain_apply">对所选区域应用%1$s</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_message">确定要对所选 %2$s 平方米区域（西 %3$d米、南 %4$d米、东 %5$d米、北 %6$d米）应用%1$s吗？</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_title">对所选区域应用%1$s？</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_message">确定要将所选 %1$s 平方米区域（西 %2$d米、南 %3$d米、东 %4$d米、北 %5$d米）的地形恢复为区域烘焙高度图吗？</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_title">恢复所选地形？</string>
+    <string name="settings_parcel_bounds_terrain_strength">强度</string>
+    <string name="settings_parcel_bounds_terrain_title">所选区域地形</string>
     <string name="settings_parcel_bounds_timeout">已发送边界请求，但尚未收到模拟器响应。</string>
     <string name="settings_parcel_bounds_title">地块边界选择器（4m 网格）</string>
     <string name="settings_parcel_bounds_unauthorized">只有地块所有者、领地所有者或拥有土地拆分/合并权限的群组管理员才能拆分或合并地块。</string>
