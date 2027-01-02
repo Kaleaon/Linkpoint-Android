@@ -70,15 +70,241 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UnsavedDraftDiscardDialog
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.nextHalfHourLocalDateTime
+import app.linkpoint.viewer.ui.components.rememberUnsavedDraftDismissGuard
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
 import app.linkpoint.feature.social.R as FeatureSocialR
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CalendarNewEventSheet(
+    title: String,
+    onTitleChange: (String) -> Unit,
+    titleError: String?,
+    startDateTime: LocalDateTime,
+    initialStartDateTime: LocalDateTime,
+    onStartDateTimeChange: (LocalDateTime) -> Unit,
+    startError: String?,
+    minutes: String,
+    onMinutesChange: (String) -> Unit,
+    minutesError: String?,
+    where: String,
+    onWhereChange: (String) -> Unit,
+    details: String,
+    onDetailsChange: (String) -> Unit,
+    newEventExportState: CalendarExportState,
+    onValidateAndBuildDraft: () -> CalendarEventDraft?,
+    onOpenReminderDraft: (CalendarEventDraft) -> Unit,
+    onCloseAfterSave: () -> Unit,
+    onConfirmDiscard: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val hasUnsavedNewEventDraft =
+        title.isNotBlank() ||
+            where.isNotBlank() ||
+            details.isNotBlank() ||
+            minutes != "60" ||
+            startDateTime != initialStartDateTime
+    val newEventDismissGuard = rememberUnsavedDraftDismissGuard(
+        hasUnsavedChanges = hasUnsavedNewEventDraft,
+        onConfirmDiscard = onConfirmDiscard,
+    )
+    ThemedBottomSheet(
+        onDismissRequest = newEventDismissGuard::requestDismiss,
+        canDismiss = newEventDismissGuard.canDismiss,
+        onDismissBlocked = newEventDismissGuard::onDismissBlocked,
+        title = stringResource(R.string.event_planner_new_event_title),
+        closeTestTag = "calendar_new_event_close",
+        scrollableBody = true,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        modifier = Modifier.testTag("calendar_new_event_sheet"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            ThemedTextField(
+                value = title,
+                onValueChange = onTitleChange,
+                label = { Text(stringResource(R.string.shell_more_title)) },
+                isError = titleError != null,
+                supportingText = titleError?.let { err -> { Text(err) } },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .linkpointFieldError(titleError)
+                    .testTag("calendar_title_input"),
+            )
+
+            ThemedDateTimePickerRow(
+                dateTime = startDateTime,
+                onDateTimeChange = onStartDateTimeChange,
+                dateLabel = stringResource(R.string.calendar_start_date_label),
+                timeLabel = stringResource(R.string.calendar_start_time_label),
+                dateTestTag = "calendar_start_date_button",
+                timeTestTag = "calendar_start_time_button",
+                modifier = Modifier.linkpointFieldError(startError),
+            )
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.calendar_duration_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    val selectedDuration = minutes.toIntOrNull()
+                    CALENDAR_DURATION_PRESETS_MINUTES.forEach { preset ->
+                        val isSelected = selectedDuration == preset
+                        ThemedChip(
+                            selected = isSelected,
+                            onClick = { onMinutesChange(preset.toString()) },
+                            leadingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Status.Confirm,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            label = {
+                                Text(stringResource(R.string.calendar_duration_minutes_chip, preset))
+                            },
+                            modifier = Modifier.testTag("calendar_duration_chip_$preset"),
+                        )
+                    }
+                }
+                ThemedTextField(
+                    value = minutes,
+                    onValueChange = { onMinutesChange(it.filter(Char::isDigit).take(4)) },
+                    label = { Text(stringResource(R.string.calendar_duration_custom_label)) },
+                    isError = minutesError != null,
+                    supportingText = minutesError?.let { err -> { Text(err) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .widthIn(min = 144.dp, max = 180.dp)
+                        .linkpointFieldError(minutesError)
+                        .testTag("calendar_minutes_input"),
+                )
+            }
+
+            ThemedTextField(
+                value = where,
+                onValueChange = onWhereChange,
+                label = { Text(stringResource(R.string.shell_more_where_region_slurl)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("calendar_where_input"),
+            )
+
+            ThemedTextField(
+                value = details,
+                onValueChange = onDetailsChange,
+                label = { Text(stringResource(R.string.shell_bug_report_details)) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("calendar_details_input"),
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = LocalLinkpointDensity.current.microSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                ThemedButton(
+                    enabled = !newEventExportState.isExporting,
+                    onClick = {
+                        val draft = onValidateAndBuildDraft() ?: return@ThemedButton
+                        newEventExportState.exportDraft(draft) {
+                            onCloseAfterSave()
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("calendar_save_native_button"),
+                ) {
+                    Text(stringResource(R.string.event_action_save_to_calendar))
+                }
+                AdaptiveActionButtonGroup(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) { itemModifier ->
+                    ThemedButton(
+                        onClick = {
+                            val draft = onValidateAndBuildDraft() ?: return@ThemedButton
+                            onOpenReminderDraft(draft)
+                        },
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = itemModifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("calendar_remind_me_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Comms.Notifications,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                        Text(stringResource(R.string.event_action_remind_me))
+                    }
+                    ThemedButton(
+                        enabled = !newEventExportState.isExporting,
+                        onClick = {
+                            if (newEventExportState.isExporting) return@ThemedButton
+                            val draft = onValidateAndBuildDraft() ?: return@ThemedButton
+                            val ics = Ics.build(
+                                e = draft.toIcsEvent(reminders = listOf(15), context = ctx),
+                                labels = EventCalendarIntents.icsLabels(ctx),
+                            )
+                            val fileName = Ics.fileName(draft.title)
+                            newEventExportState.exportIcs(fileName, ics)
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = itemModifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("calendar_export_ics_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                        Text(stringResource(R.string.calendar_share_ics_short))
+                    }
+                }
+            }
+
+            CalendarExportErrorBanner(
+                state = newEventExportState,
+                modifier = Modifier.testTag("calendar_export_error"),
+                retryButtonTestTag = "calendar_export_retry",
+            )
+        }
+    }
+    UnsavedDraftDiscardDialog(state = newEventDismissGuard)
+}
 
 internal data class CalendarFormValidation(
     val titleError: UiText? = null,
@@ -184,7 +410,8 @@ internal fun CalendarScreen(
     var title by remember { mutableStateOf("") }
     var where by remember { mutableStateOf("") }
     var details by remember { mutableStateOf("") }
-    var startDateTime by remember(clock) { mutableStateOf(nextHalfHourLocalDateTime(nowMs = clock())) }
+    var initialNewEventStartDateTime by remember(clock) { mutableStateOf(nextHalfHourLocalDateTime(nowMs = clock())) }
+    var startDateTime by remember(clock) { mutableStateOf(initialNewEventStartDateTime) }
     var minutes by remember { mutableStateOf("60") }
     var titleError by remember { mutableStateOf<String?>(null) }
     var startError by remember { mutableStateOf<String?>(null) }
@@ -277,8 +504,10 @@ internal fun CalendarScreen(
                         trailing = {
                             ThemedButton(
                                 onClick = {
-                                    if (title.isBlank()) {
-                                        startDateTime = nextHalfHourLocalDateTime(nowMs = clock())
+                                    if (title.isBlank() && where.isBlank() && details.isBlank() && minutes == "60") {
+                                        val freshStart = nextHalfHourLocalDateTime(nowMs = clock())
+                                        startDateTime = freshStart
+                                        initialNewEventStartDateTime = freshStart
                                     }
                                     titleError = null
                                     startError = null
@@ -460,213 +689,58 @@ internal fun CalendarScreen(
     }
 
     if (showNewEventSheet) {
-        ThemedBottomSheet(
-            onDismissRequest = { showNewEventSheet = false },
-            title = stringResource(R.string.event_planner_new_event_title),
-            closeTestTag = "calendar_new_event_close",
-            scrollableBody = true,
-            archetype = AdaptiveSheetArchetype.CONTENT_READER,
-            modifier = Modifier.testTag("calendar_new_event_sheet"),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedTextField(
-                    value = title,
-                    onValueChange = {
-                        title = it
-                        titleError = null
-                        newEventExportState.clearError()
-                    },
-                    label = { Text(stringResource(R.string.shell_more_title)) },
-                    isError = titleError != null,
-                    supportingText = titleError?.let { err -> { Text(err) } },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointFieldError(titleError)
-                        .testTag("calendar_title_input"),
-                )
-
-                ThemedDateTimePickerRow(
-                    dateTime = startDateTime,
-                    onDateTimeChange = {
-                        startDateTime = it
-                        startError = null
-                        newEventExportState.clearError()
-                    },
-                    dateLabel = stringResource(R.string.calendar_start_date_label),
-                    timeLabel = stringResource(R.string.calendar_start_time_label),
-                    dateTestTag = "calendar_start_date_button",
-                    timeTestTag = "calendar_start_time_button",
-                    modifier = Modifier.linkpointFieldError(startError),
-                )
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Text(
-                        text = stringResource(R.string.calendar_duration_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        val selectedDuration = minutes.toIntOrNull()
-                        CALENDAR_DURATION_PRESETS_MINUTES.forEach { preset ->
-                            val isSelected = selectedDuration == preset
-                            ThemedChip(
-                                selected = isSelected,
-                                onClick = {
-                                    minutes = preset.toString()
-                                    minutesError = null
-                                    newEventExportState.clearError()
-                                },
-                                leadingIcon = if (isSelected) {
-                                    {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Status.Confirm,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                label = {
-                                    Text(stringResource(R.string.calendar_duration_minutes_chip, preset))
-                                },
-                                modifier = Modifier.testTag("calendar_duration_chip_$preset"),
-                            )
-                        }
-                    }
-                    ThemedTextField(
-                        value = minutes,
-                        onValueChange = {
-                            minutes = it.filter(Char::isDigit).take(4)
-                            minutesError = null
-                            newEventExportState.clearError()
-                        },
-                        label = { Text(stringResource(R.string.calendar_duration_custom_label)) },
-                        isError = minutesError != null,
-                        supportingText = minutesError?.let { err -> { Text(err) } },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier
-                            .widthIn(min = 144.dp, max = 180.dp)
-                            .linkpointFieldError(minutesError)
-                            .testTag("calendar_minutes_input"),
-                    )
-                }
-
-                ThemedTextField(
-                    value = where,
-                    onValueChange = {
-                        where = it
-                        newEventExportState.clearError()
-                    },
-                    label = { Text(stringResource(R.string.shell_more_where_region_slurl)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("calendar_where_input"),
-                )
-
-                ThemedTextField(
-                    value = details,
-                    onValueChange = {
-                        details = it
-                        newEventExportState.clearError()
-                    },
-                    label = { Text(stringResource(R.string.shell_bug_report_details)) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("calendar_details_input"),
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = LocalLinkpointDensity.current.microSpacing),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ThemedButton(
-                        enabled = !newEventExportState.isExporting,
-                        onClick = {
-                            val draft = validateAndBuildDraft() ?: return@ThemedButton
-                            newEventExportState.exportDraft(draft) {
-                                showNewEventSheet = false
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("calendar_save_native_button"),
-                    ) {
-                        Text(stringResource(R.string.event_action_save_to_calendar))
-                    }
-                    AdaptiveActionButtonGroup(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                    ) { itemModifier ->
-                        ThemedButton(
-                            onClick = {
-                                val draft = validateAndBuildDraft() ?: return@ThemedButton
-                                reminderDraft = draft
-                            },
-                            variant = ThemedButtonVariant.TONAL,
-                            modifier = itemModifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("calendar_remind_me_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Comms.Notifications,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                            Text(stringResource(R.string.event_action_remind_me))
-                        }
-                        ThemedButton(
-                            enabled = !newEventExportState.isExporting,
-                            onClick = {
-                                if (newEventExportState.isExporting) return@ThemedButton
-                                val draft = validateAndBuildDraft() ?: return@ThemedButton
-                                val ics = Ics.build(
-                                    e = draft.toIcsEvent(reminders = listOf(15), context = ctx),
-                                    labels = EventCalendarIntents.icsLabels(ctx),
-                                )
-                                val fileName = Ics.fileName(draft.title)
-                                newEventExportState.exportIcs(fileName, ics)
-                            },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = itemModifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("calendar_export_ics_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Share,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                            Text(stringResource(R.string.calendar_share_ics_short))
-                        }
-                    }
-                }
-
-                CalendarExportErrorBanner(
-                    state = newEventExportState,
-                    modifier = Modifier.testTag("calendar_export_error"),
-                    retryButtonTestTag = "calendar_export_retry",
-                )
-            }
-        }
+        CalendarNewEventSheet(
+            title = title,
+            onTitleChange = {
+                title = it
+                titleError = null
+                newEventExportState.clearError()
+            },
+            titleError = titleError,
+            startDateTime = startDateTime,
+            initialStartDateTime = initialNewEventStartDateTime,
+            onStartDateTimeChange = {
+                startDateTime = it
+                startError = null
+                newEventExportState.clearError()
+            },
+            startError = startError,
+            minutes = minutes,
+            onMinutesChange = {
+                minutes = it
+                minutesError = null
+                newEventExportState.clearError()
+            },
+            minutesError = minutesError,
+            where = where,
+            onWhereChange = {
+                where = it
+                newEventExportState.clearError()
+            },
+            details = details,
+            onDetailsChange = {
+                details = it
+                newEventExportState.clearError()
+            },
+            newEventExportState = newEventExportState,
+            onValidateAndBuildDraft = ::validateAndBuildDraft,
+            onOpenReminderDraft = { reminderDraft = it },
+            onCloseAfterSave = { showNewEventSheet = false },
+            onConfirmDiscard = {
+                val freshStart = nextHalfHourLocalDateTime(nowMs = clock())
+                title = ""
+                where = ""
+                details = ""
+                minutes = "60"
+                startDateTime = freshStart
+                initialNewEventStartDateTime = freshStart
+                titleError = null
+                startError = null
+                minutesError = null
+                newEventExportState.clearError()
+                showNewEventSheet = false
+            },
+        )
     }
 
     reminderDraft?.let { draft ->

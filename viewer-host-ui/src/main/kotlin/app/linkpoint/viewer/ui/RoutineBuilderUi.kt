@@ -77,7 +77,9 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UnsavedDraftDiscardDialog
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberUnsavedDraftDismissGuard
 import app.linkpoint.viewer.world.HudTapMacro
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -342,6 +344,61 @@ private const val STUDIO_TAB_BUILD = "build"
 private const val STUDIO_TAB_DRY_RUN = "dry_run"
 private const val STUDIO_TAB_SHARE = "share"
 
+private fun hasUnsavedRoutineDraft(
+    initialRoutine: QuickRoutine?,
+    name: String,
+    selectedIcon: QuickRoutineIcon,
+    steps: List<QuickRoutineStep>,
+    editingStepIndex: Int?,
+    textParam: String,
+    selectedOutfitFolderUuid: String?,
+    selectedHudMacroId: String?,
+    isHomeTeleportSelected: Boolean,
+    selectedSchemaToolName: String?,
+    schemaParamValues: Map<String, String>,
+): Boolean {
+    val hasInProgressStepDraft =
+        editingStepIndex != null ||
+            textParam.isNotBlank() ||
+            selectedOutfitFolderUuid != null ||
+            selectedHudMacroId != null ||
+            isHomeTeleportSelected ||
+            (selectedSchemaToolName != null && schemaParamValues.values.any { it.isNotBlank() })
+    return name != initialRoutine?.name.orEmpty() ||
+        selectedIcon != (initialRoutine?.icon ?: QuickRoutineIcon.AUTO_AWESOME) ||
+        steps != (initialRoutine?.steps ?: emptyList<QuickRoutineStep>()) ||
+        hasInProgressStepDraft
+}
+
+@Composable
+private fun rememberRoutineStudioTabs(): List<SubViewEntry> {
+    val buildTabLabel = stringResource(UiComponentsR.string.routine_studio_tab_build)
+    val dryRunTabLabel = stringResource(UiComponentsR.string.routine_studio_tab_dry_run)
+    val shareTabLabel = stringResource(UiComponentsR.string.routine_studio_tab_share)
+    return remember(buildTabLabel, dryRunTabLabel, shareTabLabel) {
+        listOf(
+            SubViewEntry(id = STUDIO_TAB_BUILD, label = buildTabLabel),
+            SubViewEntry(id = STUDIO_TAB_DRY_RUN, label = dryRunTabLabel),
+            SubViewEntry(id = STUDIO_TAB_SHARE, label = shareTabLabel),
+        )
+    }
+}
+
+private val ROUTINE_BUILDER_STEP_KINDS: List<AutomationStepKind> = listOf(
+    AutomationStepKind.OUTFIT,
+    AutomationStepKind.AO_SET,
+    AutomationStepKind.EEP_ENVIRONMENT,
+    AutomationStepKind.LANDMARK,
+    AutomationStepKind.PRESENCE,
+    AutomationStepKind.CAMERA,
+    AutomationStepKind.WEATHER,
+    AutomationStepKind.GRAPHICS,
+    AutomationStepKind.HUD_TAP,
+    AutomationStepKind.STOP_MOVEMENT,
+    AutomationStepKind.EXTERNAL_BROADCAST,
+    AutomationStepKind.LOCAL_WEBHOOK,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RoutineBuilderSheet(
@@ -389,22 +446,7 @@ fun RoutineBuilderSheet(
     var outboundLastTestResult by remember { mutableStateOf<OutboundDeliveryResult?>(null) }
     var editingStepIndex by remember(initialRoutine) { mutableStateOf<Int?>(null) }
 
-    val builderKinds = remember {
-        listOf(
-            AutomationStepKind.OUTFIT,
-            AutomationStepKind.AO_SET,
-            AutomationStepKind.EEP_ENVIRONMENT,
-            AutomationStepKind.LANDMARK,
-            AutomationStepKind.PRESENCE,
-            AutomationStepKind.CAMERA,
-            AutomationStepKind.WEATHER,
-            AutomationStepKind.GRAPHICS,
-            AutomationStepKind.HUD_TAP,
-            AutomationStepKind.STOP_MOVEMENT,
-            AutomationStepKind.EXTERNAL_BROADCAST,
-            AutomationStepKind.LOCAL_WEBHOOK,
-        )
-    }
+    val builderKinds = ROUTINE_BUILDER_STEP_KINDS
 
     val selectedSchemaTool: McpToolDefinition? = remember(selectedSchemaToolName) {
         selectedSchemaToolName?.let { toolName ->
@@ -648,23 +690,33 @@ fun RoutineBuilderSheet(
         )
     }
 
-    val buildTabLabel = stringResource(UiComponentsR.string.routine_studio_tab_build)
-    val dryRunTabLabel = stringResource(UiComponentsR.string.routine_studio_tab_dry_run)
-    val shareTabLabel = stringResource(UiComponentsR.string.routine_studio_tab_share)
-    val studioTabs = remember(buildTabLabel, dryRunTabLabel, shareTabLabel) {
-        listOf(
-            SubViewEntry(id = STUDIO_TAB_BUILD, label = buildTabLabel),
-            SubViewEntry(id = STUDIO_TAB_DRY_RUN, label = dryRunTabLabel),
-            SubViewEntry(id = STUDIO_TAB_SHARE, label = shareTabLabel),
-        )
-    }
-
+    val studioTabs = rememberRoutineStudioTabs()
     val dryRunReport: RoutineSimulationReport = remember(draftRoutine, onSimulateRoutine, dryRunNonce) {
         onSimulateRoutine?.invoke(draftRoutine) ?: buildOfflineSchemaSimulationReport(draftRoutine)
     }
+    val hasUnsavedChanges = hasUnsavedRoutineDraft(
+        initialRoutine = initialRoutine,
+        name = name,
+        selectedIcon = selectedIcon,
+        steps = steps,
+        editingStepIndex = editingStepIndex,
+        textParam = textParam,
+        selectedOutfitFolderUuid = selectedOutfitFolderUuid,
+        selectedHudMacroId = selectedHudMacroId,
+        isHomeTeleportSelected = isHomeTeleportSelected,
+        selectedSchemaToolName = selectedSchemaToolName,
+        schemaParamValues = schemaParamValues,
+    )
+    val dismissGuard = rememberUnsavedDraftDismissGuard(
+        hasUnsavedChanges = hasUnsavedChanges,
+        onConfirmDiscard = onDismiss,
+        key = initialRoutine,
+    )
 
     ThemedBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismissGuard::requestDismiss,
+        canDismiss = dismissGuard.canDismiss,
+        onDismissBlocked = dismissGuard::onDismissBlocked,
         title = stringResource(
             if (initialRoutine == null) {
                 UiComponentsR.string.automation_builder_new_title
@@ -916,7 +968,7 @@ fun RoutineBuilderSheet(
                 routineSaveHint = routineSaveHint,
                 onShareOrDismiss = {
                     if (studioTab == STUDIO_TAB_SHARE || steps.isEmpty()) {
-                        onDismiss()
+                        dismissGuard.requestDismiss()
                     } else {
                         studioTab = STUDIO_TAB_SHARE
                     }
@@ -925,6 +977,7 @@ fun RoutineBuilderSheet(
             )
         }
     }
+    UnsavedDraftDiscardDialog(state = dismissGuard)
 }
 
 @Composable

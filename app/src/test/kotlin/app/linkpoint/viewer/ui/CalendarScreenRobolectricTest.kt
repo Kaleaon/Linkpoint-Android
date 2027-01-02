@@ -1,18 +1,22 @@
 package app.linkpoint.viewer.ui
 
 import android.Manifest
+import androidx.activity.ComponentDialog
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -43,7 +47,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
+import org.robolectric.shadows.ShadowDialog
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -560,5 +566,65 @@ class CalendarScreenRobolectricTest {
         val updated = EventReminderStore.loadAll(app).firstOrNull { it.id == "kit_card_1" }
         assertNotNull(updated)
         assertTrue(updated!!.readyKit?.sendOfflineSlurl == true)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun newEventSheetCleanDismissesImmediatelyAndDirtyPromptsOnScrimAndBack() {
+        val fixedClockMs = 1_750_000_000_000L
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CalendarScreen(
+                    host = app.host,
+                    clock = { fixedClockMs },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open new event sheet cleanly -> scrim tap dismisses immediately without prompt.
+        val _ = composeRule.onNodeWithTag("calendar_new_event_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("calendar_new_event_sheet").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal_scrim").performTouchInput {
+            click(Offset(8f, 8f))
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("calendar_new_event_sheet").assertDoesNotExist()
+        composeRule.onNodeWithTag("form_discard_confirm").assertDoesNotExist()
+
+        // Re-open, enter a title -> scrim tap blocks dismissal and shows discard confirmation.
+        val _ = composeRule.onNodeWithTag("calendar_new_event_button").performClick()
+        composeRule.waitForIdle()
+        val sheetDialog = ShadowDialog.getLatestDialog() as ComponentDialog
+        composeRule.onNodeWithTag("calendar_title_input").performScrollTo().performTextInput("Harbor Gala")
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal_scrim").performTouchInput {
+            click(Offset(8f, 8f))
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("calendar_new_event_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("form_discard_confirm").assertIsDisplayed()
+
+        // Keep Editing keeps the sheet open and preserves the draft title.
+        val _ = composeRule.onNodeWithTag("form_discard_keep_editing").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("form_discard_confirm").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("calendar_title_input").assertTextContains("Harbor Gala")
+
+        // Back press while dirty opens confirmation, and Confirm discards and closes cleanly.
+        composeRule.runOnUiThread {
+            sheetDialog.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("form_discard_confirm").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("form_discard_confirm").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("calendar_new_event_sheet").assertDoesNotExist()
+        composeRule.onNodeWithTag("form_discard_confirm").assertDoesNotExist()
     }
 }
