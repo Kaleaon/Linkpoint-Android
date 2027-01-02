@@ -38,7 +38,6 @@ import app.linkpoint.core.chat.EmojiDictionary
 import app.linkpoint.core.chat.EmojiEntry
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveGrid
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveGridSection
@@ -123,7 +122,7 @@ fun ChatEmojiPickerSheet(
         title = stringResource(FeatureSocialR.string.social_chat_emoji_picker_title),
         closeTestTag = "chat_emoji_picker_close",
         scrollableBody = false,
-        compactBodyHeaderReserve = EMOJI_PICKER_HEADER_RESERVE * currentEffectiveFontScale().coerceAtLeast(1f),
+        compactBodyHeaderReserve = EMOJI_PICKER_HEADER_RESERVE,
         archetype = archetype,
         modifier = Modifier.testTag("chat_emoji_picker_sheet"),
     ) {

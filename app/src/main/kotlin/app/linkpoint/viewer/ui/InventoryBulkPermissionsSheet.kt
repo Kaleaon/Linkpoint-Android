@@ -33,7 +33,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -156,7 +155,7 @@ internal fun InventoryBulkPermissionsSheet(
         canDismiss = !applying,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 140.dp * currentEffectiveFontScale().coerceAtLeast(1f),
+        compactBodyHeaderReserve = 140.dp,
         modifier = Modifier.testTag("inventory_bulk_permissions_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         footer = {

@@ -90,6 +90,7 @@ import app.linkpoint.viewer.ui.asString
 import app.linkpoint.viewer.ui.bindCameraXSession
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
@@ -505,13 +506,29 @@ fun PoseCaptureDialog(
         PoseCaptureMode.BODY -> liveLandmarks.isNotEmpty()
         PoseCaptureMode.FACE -> liveFace != null && liveFace.blendshapes.isNotEmpty() && onFaceCaptured != null
     }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    val performDismiss: () -> Unit = {
+        showDiscardConfirm = false
+        mocapRecorder.cancel()
+        isRecordingState.value = false
+        onDismiss()
+    }
+    val requestDismiss: () -> Unit = {
+        when {
+            isProcessing -> Unit
+            isRecording -> showDiscardConfirm = true
+            else -> performDismiss()
+        }
+    }
 
     ThemedDialog(
         title = stringResource(R.string.world_poser_capture_dialog_title),
-        onDismissRequest = {
-            mocapRecorder.cancel()
-            isRecordingState.value = false
-            onDismiss()
+        onDismissRequest = requestDismiss,
+        canDismiss = !isRecording && !isProcessing,
+        onDismissBlocked = if (isRecording) {
+            { showDiscardConfirm = true }
+        } else {
+            null
         },
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
@@ -604,11 +621,8 @@ fun PoseCaptureDialog(
         },
         dismissButton = {
             ThemedButton(
-                onClick = {
-                    mocapRecorder.cancel()
-                    isRecordingState.value = false
-                    onDismiss()
-                },
+                onClick = requestDismiss,
+                enabled = !isProcessing,
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -842,52 +856,77 @@ fun PoseCaptureDialog(
                             )
                         }
 
-                        AdaptiveActionButtonGroup(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalSpacing = density.listSpacing,
-                        ) { itemModifier ->
-                            ThemedButton(
-                                onClick = {
-                                    if (!hasCameraHardware) {
-                                        statusMessage.value = cameraUnavailableText
-                                    } else {
-                                        cameraPermissionRequester.request()
-                                    }
-                                },
-                                enabled = !isProcessing,
-                                variant = if (isLive) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
-                                selected = isLive,
-                                modifier = itemModifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("poser_capture_live_camera_button"),
-                            ) {
-                                Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                                Text(stringResource(R.string.world_poser_capture_camera_live))
-                            }
-                            ThemedButton(
-                                onClick = {
-                                    liveCameraActive.value = false
-                                    val _ = photoPickerLauncher.safeLaunch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                    ) {
-                                        statusMessage.value = photoPickerUnavailableText
-                                    }
-                                },
-                                enabled = !isProcessing,
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = itemModifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("poser_capture_pick_photo_button"),
-                            ) {
-                                Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                                Text(stringResource(R.string.world_poser_capture_pick_photo))
-                            }
-                        }
+                        PoseCaptureSourceActionButtons(
+                            isLive = isLive,
+                            isProcessing = isProcessing,
+                            onLiveCameraClick = {
+                                if (!hasCameraHardware) {
+                                    statusMessage.value = cameraUnavailableText
+                                } else {
+                                    cameraPermissionRequester.request()
+                                }
+                            },
+                            onPickPhotoClick = {
+                                liveCameraActive.value = false
+                                val _ = photoPickerLauncher.safeLaunch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                ) {
+                                    statusMessage.value = photoPickerUnavailableText
+                                }
+                            },
+                        )
                     }
                 },
             )
+        }
+    }
+
+    if (showDiscardConfirm && isRecording) {
+        ConfirmDiscardChangesDialog(
+            onDiscard = performDismiss,
+            onKeepEditing = { showDiscardConfirm = false },
+            discardTestTag = "poser_capture_discard_confirm",
+            keepEditingTestTag = "poser_capture_discard_keep_editing",
+        )
+    }
+}
+
+@Composable
+private fun PoseCaptureSourceActionButtons(
+    isLive: Boolean,
+    isProcessing: Boolean,
+    onLiveCameraClick: () -> Unit,
+    onPickPhotoClick: () -> Unit,
+) {
+    val density = LocalLinkpointDensity.current
+    AdaptiveActionButtonGroup(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalSpacing = density.listSpacing,
+    ) { itemModifier ->
+        ThemedButton(
+            onClick = onLiveCameraClick,
+            enabled = !isProcessing,
+            variant = if (isLive) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
+            selected = isLive,
+            modifier = itemModifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("poser_capture_live_camera_button"),
+        ) {
+            Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(density.compactSpacing))
+            Text(stringResource(R.string.world_poser_capture_camera_live))
+        }
+        ThemedButton(
+            onClick = onPickPhotoClick,
+            enabled = !isProcessing,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = itemModifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("poser_capture_pick_photo_button"),
+        ) {
+            Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(density.compactSpacing))
+            Text(stringResource(R.string.world_poser_capture_pick_photo))
         }
     }
 }

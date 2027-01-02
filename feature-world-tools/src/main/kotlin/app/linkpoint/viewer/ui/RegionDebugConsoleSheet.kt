@@ -64,7 +64,6 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CapabilityTechnicalDetailsDisclosure
@@ -306,7 +305,7 @@ fun RegionDebugConsoleSheet(
         // the transcript LazyColumn crushes below the 72dp primary-scroll
         // minimum (overlay matrix: 63/67/46dp at reserve 56dp). Same
         // reserve as ChatEmojiPickerSheet's EMOJI_PICKER_HEADER_RESERVE.
-        compactBodyHeaderReserve = 124.dp * currentEffectiveFontScale().coerceAtLeast(1f),
+        compactBodyHeaderReserve = 124.dp,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = modifier.testTag("region_debug_console_sheet"),
         headerActions = {

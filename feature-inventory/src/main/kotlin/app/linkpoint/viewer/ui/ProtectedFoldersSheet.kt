@@ -112,7 +112,7 @@ fun ProtectedFoldersSheet(
         sheetState = sheetState,
         scrollableBody = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
-        compactBodyHeaderReserve = 220.dp * currentEffectiveFontScale().coerceAtLeast(1f),
+        compactBodyHeaderReserve = 220.dp,
         modifier = Modifier.testTag("protected_folders_sheet"),
     ) {
         ProtectedFoldersSheetContent(

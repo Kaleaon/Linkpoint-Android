@@ -7986,10 +7986,10 @@ class ModalScrollAndDismissGuardrailTests(unittest.TestCase):
             ),
             [],
         )
-        # MarketplaceComplianceSheet.kt must NOT be in the allowlist.
-        self.assertNotIn(
-            "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/MarketplaceComplianceSheet.kt",
+        # DOUBLE_SCALED_COMPACT_HEADER_RESERVE_ALLOWLIST must stay empty now that all 13 sheets are migrated.
+        self.assertEqual(
             invariants.DOUBLE_SCALED_COMPACT_HEADER_RESERVE_ALLOWLIST,
+            frozenset(),
         )
 
     def test_unguarded_sheet_state_with_can_dismiss_rejects_and_allows_guarded(self) -> None:
@@ -8127,6 +8127,121 @@ class ModalScrollAndDismissGuardrailTests(unittest.TestCase):
                 bad_direct_src, rel, allowlist=frozenset({rel})
             ),
             [],
+        )
+
+    def test_non_adaptive_bottom_sheet_chrome_invariant_and_stale_allowlist_checks(self) -> None:
+        bad_pinned_chrome_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun BadPinnedSheet() {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            "        title = \"Properties\",\n"
+            "        compactHeightScrollAdaptive = false,\n"
+            "        footer = { ThemedButton(onClick = {}) {} },\n"
+            "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+            "    ) { Text(\"Body\") }\n"
+            "}\n"
+        )
+        bad_inner_scroll_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun BadInnerScrollSheet() {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            "        title = \"Vault\",\n"
+            "        scrollableBody = false,\n"
+            "        compactHeightScrollAdaptive = false,\n"
+            "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+            "    ) {\n"
+            "        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {}\n"
+            "    }\n"
+            "}\n"
+        )
+        good_adaptive_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun GoodAdaptiveSheet() {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            "        title = \"Properties\",\n"
+            "        scrollableBody = true,\n"
+            "        compactHeightScrollAdaptive = true,\n"
+            "        footer = { ThemedButton(onClick = {}) {} },\n"
+            "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+            "    ) { Column {} }\n"
+            "}\n"
+        )
+        good_opt_out_lazy_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun GoodOptOutLazySheet() {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            "        title = \"Lazy\",\n"
+            "        scrollableBody = false,\n"
+            "        compactHeightScrollAdaptive = false,\n"
+            "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+            "    ) { LazyColumn {} }\n"
+            "}\n"
+        )
+        rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticSheet.kt"
+        pinned_hits = invariants.find_non_adaptive_bottom_sheet_chrome_violations(
+            bad_pinned_chrome_src, rel
+        )
+        self.assertEqual(len(pinned_hits), 1)
+        self.assertIn("pinned title + footer", pinned_hits[0])
+
+        scroll_hits = invariants.find_non_adaptive_bottom_sheet_chrome_violations(
+            bad_inner_scroll_src, rel
+        )
+        self.assertEqual(len(scroll_hits), 1)
+        self.assertIn("inner verticalScroll", scroll_hits[0])
+
+        self.assertEqual(
+            invariants.find_non_adaptive_bottom_sheet_chrome_violations(good_adaptive_src, rel),
+            [],
+        )
+        self.assertEqual(
+            invariants.find_non_adaptive_bottom_sheet_chrome_violations(good_opt_out_lazy_src, rel),
+            [],
+        )
+        # Allowlisted files are exempt regardless of count (no numeric count ceiling).
+        self.assertEqual(
+            invariants.find_non_adaptive_bottom_sheet_chrome_violations(
+                bad_pinned_chrome_src + "\n" + bad_inner_scroll_src,
+                rel,
+                allowlist=frozenset({rel}),
+            ),
+            [],
+        )
+        # Stale allowlist entries fail when cleaned up or missing.
+        self.assertEqual(
+            invariants.find_stale_non_adaptive_bottom_sheet_chrome_allowlist_entries(
+                {rel: bad_inner_scroll_src},
+                {rel: rel},
+                allowlist=frozenset({rel}),
+            ),
+            [],
+        )
+        stale_clean = invariants.find_stale_non_adaptive_bottom_sheet_chrome_allowlist_entries(
+            {rel: good_adaptive_src},
+            {rel: rel},
+            allowlist=frozenset({rel}),
+        )
+        self.assertEqual(len(stale_clean), 1)
+        self.assertIn("0 matching ThemedBottomSheet sites remaining", stale_clean[0])
+        stale_missing = invariants.find_stale_non_adaptive_bottom_sheet_chrome_allowlist_entries(
+            {},
+            {},
+            allowlist=frozenset({rel}),
+        )
+        self.assertEqual(len(stale_missing), 1)
+        self.assertIn("file not found", stale_missing[0])
+        # Migrated sheets must not remain in the allowlist.
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt",
+            invariants.NON_ADAPTIVE_BOTTOM_SHEET_CHROME_ALLOWLIST,
+        )
+        self.assertNotIn(
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ResidentVaultBackupSheets.kt",
+            invariants.NON_ADAPTIVE_BOTTOM_SHEET_CHROME_ALLOWLIST,
         )
 
     def test_raw_brutalist_wireframe_gating_guardrail(self) -> None:

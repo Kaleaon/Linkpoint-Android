@@ -2545,6 +2545,7 @@ def check_repo(
         violations.extend(find_double_scaled_compact_header_reserve_violations(source, rel_repo))
         violations.extend(find_unguarded_sheet_state_with_can_dismiss_violations(source, rel_repo))
         violations.extend(find_adaptive_dialog_list_without_reserve_violations(source, rel_repo))
+        violations.extend(find_non_adaptive_bottom_sheet_chrome_violations(source, rel_repo))
         if ui_rel_path.as_posix() in RAW_RUN_CATCHING_UI_COROUTINE_ROOTS:
             violations.extend(
                 find_raw_run_catching_in_ui_coroutines_violations(source, rel_repo)
@@ -2570,6 +2571,13 @@ def check_repo(
             )
 
     violations.extend(find_world_modal_tool_sheet_scroll_contract_violations(ui_sources))
+    if strict_manifest_checks:
+        violations.extend(
+            find_stale_non_adaptive_bottom_sheet_chrome_allowlist_entries(
+                ui_sources,
+                ui_display_paths,
+            )
+        )
 
     violations.extend(
         check_ui_semantic_token_invariants(
@@ -3299,25 +3307,21 @@ def find_frosted_host_reset_missing_aero_gloss_reset_violations(
     return violations
 
 
-DOUBLE_SCALED_COMPACT_HEADER_RESERVE_ALLOWLIST: frozenset[str] = frozenset(
-    {
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryBulkPermissionsSheet.kt",
-        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerPickerSheet.kt",
-        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt",
-        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ProtectedFoldersSheet.kt",
-        "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/LanguagePicker.kt",
-        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatEmojiPickerSheet.kt",
-        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt",
-        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupNotificationRulesSheet.kt",
-        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/RegionDebugConsoleSheet.kt",
-        "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventoryAssetPickerSheet.kt",
-        "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt",
-        "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/ProfileInventoryTexturePicker.kt",
-        "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
-    }
-)
+DOUBLE_SCALED_COMPACT_HEADER_RESERVE_ALLOWLIST: frozenset[str] = frozenset()
 
 UNGUARDED_SHEET_STATE_WITH_CAN_DISMISS_ALLOWLIST: frozenset[str] = frozenset()
+
+NON_ADAPTIVE_BOTTOM_SHEET_CHROME_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryCreateMenuSheet.kt",
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt",
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/PostUnpackTriageSheet.kt",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/TryOnSandboxUi.kt",
+        "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/BackupRestoreResetSection.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/PreTeleportReadinessSheet.kt",
+    }
+)
 
 ADAPTIVE_DIALOG_LIST_WITHOUT_RESERVE_ALLOWLIST: frozenset[str] = frozenset(
     {
@@ -3339,6 +3343,11 @@ _REMEMBER_MODAL_SHEET_STATE_RE = re.compile(r"\brememberModalBottomSheetState\s*
 _CONFIRM_VALUE_CHANGE_ARG_RE = re.compile(r"\bconfirmValueChange\s*=")
 _SIMPLE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _FUN_NAME_CALL_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+_COMPACT_HEIGHT_ADAPTIVE_FALSE_ARG_RE = re.compile(r"^\s*compactHeightScrollAdaptive\s*=\s*false\b")
+_TITLE_NAMED_ARG_RE = re.compile(r"^\s*title\s*=\s*(?!null\b)")
+_FOOTER_NAMED_ARG_RE = re.compile(r"^\s*footer\s*=\s*(?!null\b)")
+_CONTENT_NAMED_ARG_RE = re.compile(r"^\s*content\s*=")
+_INNER_VERTICAL_SCROLL_RE = re.compile(r"\bverticalScroll\s*\(")
 
 
 def _extract_named_arg_value_end(text: str, value_start: int) -> int:
@@ -3527,6 +3536,85 @@ def find_adaptive_dialog_list_without_reserve_violations(
                 f"{rel_repo}:{line_no}: ThemedDialog(scrollableBody = false) calling "
                 "adaptiveDialogListHeight must declare compactBodyHeaderReserve so pinned chrome "
                 "unpins before lists starve on compact or IME viewports"
+            )
+    return violations
+
+
+def _find_non_adaptive_bottom_sheet_chrome_sites(source: str, rel_repo: str) -> list[str]:
+    """Return violations for ThemedBottomSheet calls combining compactHeightScrollAdaptive = false with pinned title+footer or inner verticalScroll."""
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "ThemedBottomSheet" not in masked or "compactHeightScrollAdaptive" not in masked:
+        return []
+    violations: list[str] = []
+    for match in _THEMED_BOTTOM_SHEET_CALL_RE.finditer(masked):
+        extracted = _extract_balanced_call_args(masked, match.end() - 1)
+        if extracted is None:
+            continue
+        call_args_wrapped, call_end = extracted
+        args_inner = call_args_wrapped[1:-1]
+        top_args = [seg for _, seg in _split_top_level_commas(args_inner)]
+        if not any(_COMPACT_HEIGHT_ADAPTIVE_FALSE_ARG_RE.match(arg) for arg in top_args):
+            continue
+        has_title = any(_TITLE_NAMED_ARG_RE.match(arg) for arg in top_args)
+        has_footer = any(_FOOTER_NAMED_ARG_RE.match(arg) for arg in top_args)
+        body_parts = [arg for arg in top_args if _CONTENT_NAMED_ARG_RE.match(arg)]
+        pos = call_end
+        while pos < len(masked) and masked[pos].isspace():
+            pos += 1
+        if pos < len(masked) and masked[pos] == "{":
+            brace_end = _skip_balanced_braces(masked, pos)
+            if brace_end >= 0:
+                body_parts.append(masked[pos:brace_end])
+        body_region = "\n".join(body_parts)
+        has_inner_vertical_scroll = _INNER_VERTICAL_SCROLL_RE.search(body_region) is not None
+        if (has_title and has_footer) or has_inner_vertical_scroll:
+            reasons: list[str] = []
+            if has_title and has_footer:
+                reasons.append("pinned title + footer")
+            if has_inner_vertical_scroll:
+                reasons.append("inner verticalScroll")
+            line_no = source.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{rel_repo}:{line_no}: ThemedBottomSheet(compactHeightScrollAdaptive = false) "
+                f"combines {' and '.join(reasons)} (use scrollableBody = true with "
+                "compactHeightScrollAdaptive = true so compact/IME viewports unpin chrome)"
+            )
+    return violations
+
+
+def find_non_adaptive_bottom_sheet_chrome_violations(
+    source: str,
+    rel_repo: str,
+    allowlist: Collection[str] = NON_ADAPTIVE_BOTTOM_SHEET_CHROME_ALLOWLIST,
+) -> list[str]:
+    """Flag ThemedBottomSheet calls combining compactHeightScrollAdaptive = false with pinned title+footer or inner verticalScroll."""
+    if rel_repo in allowlist:
+        return []
+    return _find_non_adaptive_bottom_sheet_chrome_sites(source, rel_repo)
+
+
+def find_stale_non_adaptive_bottom_sheet_chrome_allowlist_entries(
+    ui_sources: Mapping[str, str],
+    ui_display_paths: Mapping[str, str],
+    allowlist: Collection[str] = NON_ADAPTIVE_BOTTOM_SHEET_CHROME_ALLOWLIST,
+) -> list[str]:
+    """Flag allowlisted files that no longer exist or have zero non-adaptive bottom sheet chrome sites."""
+    by_repo_path: dict[str, str] = {}
+    for key, source in ui_sources.items():
+        rel_repo = ui_display_paths.get(key, key)
+        by_repo_path[rel_repo] = source
+    violations: list[str] = []
+    for rel_path in sorted(allowlist):
+        source = by_repo_path.get(rel_path)
+        if source is None:
+            violations.append(
+                f"{rel_path}: stale NON_ADAPTIVE_BOTTOM_SHEET_CHROME_ALLOWLIST entry "
+                "(file not found under scanned UI roots; remove it)"
+            )
+        elif not _find_non_adaptive_bottom_sheet_chrome_sites(source, rel_path):
+            violations.append(
+                f"{rel_path}: stale NON_ADAPTIVE_BOTTOM_SHEET_CHROME_ALLOWLIST entry "
+                "(0 matching ThemedBottomSheet sites remaining; remove it)"
             )
     return violations
 
