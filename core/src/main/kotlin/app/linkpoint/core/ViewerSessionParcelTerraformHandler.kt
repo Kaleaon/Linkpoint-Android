@@ -85,6 +85,7 @@ internal fun ViewerSession.setParcelForSaleImpl(
     salePrice: Int,
     authBuyerId: UUID? = null,
 ): Boolean {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
     if (_state.value != ConnectionState.CONNECTED || circuit == null) return false
     val cur = _parcel.value ?: return false
     if (cur.localId < 0 || !canSetParcelSale(cur)) return false
@@ -138,6 +139,7 @@ internal fun ViewerSession.requestParcelAccessListsImpl() {
 }
 
 internal fun ViewerSession.updateParcelAccessListImpl(isBanList: Boolean, entries: List<ParcelAccessEntry>): Boolean {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
     val cur = _parcel.value ?: return false
     if (cur.localId < 0 || !canManageParcel(cur)) return false
     requireConnected()
@@ -195,6 +197,7 @@ internal fun ViewerSession.requestParcelExperienceListsImpl() {
  * (`AL_BLOCK_EXPERIENCE`) Experience list via `ParcelAccessListUpdate` and refreshes both lists.
  */
 internal fun ViewerSession.updateParcelExperienceListImpl(blocked: Boolean, experienceIds: List<UUID>): Boolean {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
     val cur = _parcel.value ?: return false
     if (cur.localId < 0 || !canManageParcel(cur)) return false
     if (!_parcelExperiences.value.capabilitiesAvailable) return false
@@ -298,6 +301,7 @@ internal fun ViewerSession.requestParcelDwellImpl() {
 
 /** Set the parcel's auto-return timer in minutes (`ParcelSetOtherCleanTime`, Low 200; 0 disables). */
 internal fun ViewerSession.setParcelAutoReturnImpl(minutes: Int): Boolean {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
     val cur = _parcel.value ?: return false
     if (cur.localId < 0 || !canManageParcel(cur)) return false
     requireConnected()

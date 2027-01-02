@@ -54,6 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -153,7 +154,7 @@ fun AoDanceDeckPane(
         verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
     ) {
         // 1. Live Beat Clock Card
-        ThemedSurface(
+        ThemedCard(
             containerColor = cs.surfaceContainer,
             useDefaultBorder = true,
             modifier = Modifier
@@ -163,8 +164,7 @@ fun AoDanceDeckPane(
             val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(tokens.cardPadding),
+                    .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(tokens.listSpacing),
             ) {
                 Row(

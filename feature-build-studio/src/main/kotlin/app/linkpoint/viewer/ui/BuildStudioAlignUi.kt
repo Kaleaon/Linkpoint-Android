@@ -48,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /** Atomic multi-object position change recorded for one-tap batch Undo / Redo. */
@@ -344,7 +345,12 @@ fun BuildStudioAlignTab(
                     onCheckedChange = { anchorToRoot = it },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                        .padding(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                            ),
+                        )
                         .testTag("build_align_anchor_switch"),
                 )
             }
