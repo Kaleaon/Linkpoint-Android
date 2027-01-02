@@ -16,6 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 /** Behavioral tests for the session inventory clipboard policy. */
 class InventoryClipboardTest {
@@ -528,7 +529,7 @@ class InventoryClipboardTest {
                 R.plurals.inventory_clipboard_pasted_link_many,
                 2,
                 2,
-                UiText.StringResource(R.string.inventory_picker_root_my_inventory),
+                UiText.StringResource(FeatureInventoryR.string.inventory_picker_root_my_inventory),
             ),
             InventoryClipboardPolicy.formatPasteLinkNotice(
                 InventoryPasteLinkBatchResult(succeededPayloads = listOf(p1, p2), failedPayloads = emptyList()),
